@@ -291,11 +291,11 @@ func TestValidationRegistryImportStateInspectionFailuresDoNotImport(t *testing.T
 					return os.WriteFile(path, validationRegistryDocument(`HKCU\Software\Vendor\Failure`, "current"), 0o600)
 				}
 				originalRead := legacyRestoreReadFileNative
-				legacyRestoreReadFileNative = func(path string) ([]byte, error) {
+				legacyRestoreReadFileNative = func(path string, maxBytes int64) ([]byte, error) {
 					if strings.Contains(filepath.Base(path), "registry-current-") {
 						return nil, errors.New("registry export read denied")
 					}
-					return originalRead(path)
+					return originalRead(path, maxBytes)
 				}
 				t.Cleanup(func() { legacyRestoreReadFileNative = originalRead })
 			},

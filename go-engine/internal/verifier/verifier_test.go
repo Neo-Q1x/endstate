@@ -71,22 +71,14 @@ func TestCheckFileExists_EnvVarExpansion(t *testing.T) {
 
 	t.Setenv("ENDSTATE_TEST_DIR", tmpDir)
 
-	var pathWithEnv string
-	if runtime.GOOS == "windows" {
-		pathWithEnv = "%ENDSTATE_TEST_DIR%\\envtest.txt"
-		// os.ExpandEnv uses $VAR or ${VAR} syntax, not %VAR% — but on
-		// Windows we need to handle the $env: or %VAR% form. Since Go's
-		// os.ExpandEnv only supports $VAR/${VAR}, we test with that syntax.
-		pathWithEnv = "${ENDSTATE_TEST_DIR}\\envtest.txt"
-	} else {
-		pathWithEnv = "${ENDSTATE_TEST_DIR}/envtest.txt"
+	paths := []string{"${ENDSTATE_TEST_DIR}/envtest.txt", "$ENDSTATE_TEST_DIR/envtest.txt"}
+	if runtime.GOOS == "windows" { // as modules write it
+		paths = append(paths, `%ENDSTATE_TEST_DIR%\envtest.txt`)
 	}
-
-	entry := manifest.VerifyEntry{Type: "file-exists", Path: pathWithEnv}
-	result := CheckFileExists(entry)
-
-	if !result.Pass {
-		t.Errorf("expected pass=true with env var expansion, got false: %s", result.Message)
+	for _, path := range paths {
+		if result := CheckFileExists(manifest.VerifyEntry{Type: "file-exists", Path: path}); !result.Pass || result.Path == path {
+			t.Errorf("%s: %+v", path, result)
+		}
 	}
 }
 

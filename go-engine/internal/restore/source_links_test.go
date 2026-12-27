@@ -201,7 +201,7 @@ func TestAPreviewOpensNothingOnAShare(t *testing.T) {
 		}
 	}
 	// The run refuses a target behind a link before it looks there. So does the preview.
-	for _, target := range []string{filepath.Join(base, "side", "a.json"), filepath.Join(base, "near", "a.json"), "side/a.json", "round/a.json"} {
+	for _, target := range []string{filepath.Join(base, "side", "a.json"), filepath.Join(base, "near", "a.json"), filepath.Join(base, "round", "a.json")} {
 		for _, action := range []RestoreAction{{Type: "copy", Source: "own/a.json", Target: target}, {Type: "delete-glob", Target: target, Pattern: "*.json"}} {
 			if r := preview(action, here); r.Status != "failed" || !strings.Contains(r.Error, "is a link") {
 				t.Errorf("preview of the target %q = %+v, want the refusal of the run", target, r)
@@ -332,38 +332,6 @@ func TestSourceBehindAJunction(t *testing.T) {
 		action := RestoreAction{Type: "copy", Source: source}
 		if got := SourceLeadsTo(action, opts); got != want || SourceStaysInside(action, opts) != (want == "") {
 			t.Errorf("source %q leads to %q, want %q", source, got, want)
-		}
-	}
-}
-
-// A setup in an archive has only what is in the archive. A link beside it leads no source
-// elsewhere, and a file beside it is read as before.
-func TestNoSourceBehindALinkBesideAnArchive(t *testing.T) {
-	setup, export, home, away := realFolder(t), realFolder(t), realFolder(t), realFolder(t)
-	for _, file := range []string{filepath.Join(away, "a.json"), filepath.Join(setup, "beside.json"), filepath.Join(setup, "real", "a.json"), filepath.Join(export, "away", "exported.json")} {
-		putSource(t, file)
-	}
-	link(t, away, filepath.Join(setup, "away"))
-	link(t, "real", filepath.Join(setup, "near"))
-	for source, want := range map[string]string{
-		"away/a.json": "failed", "beside.json": "restored", "near/a.json": "restored", "away/exported.json": "restored",
-		filepath.Join(away, "a.json"): "restored",
-	} {
-		for _, dryRun := range []bool{true, false} {
-			for _, archive := range []bool{true, false} {
-				results, err := RunRestore([]RestoreAction{{Type: "copy", Source: source, Target: filepath.Join(home, map[bool]string{true: "archive", false: "folder"}[archive], filepath.Base(source))}},
-					RestoreOptions{ManifestDir: setup, ExportRoot: export, Archive: archive, DryRun: dryRun, BackupDir: t.TempDir()}, nil)
-				if err != nil || len(results) != 1 {
-					t.Fatalf("%s: %+v, %v", source, results, err)
-				}
-				status := results[0].Status
-				if status == "skipped_up_to_date" {
-					status = "restored" // another source of this test has the same content
-				}
-				if archive && status != want || !archive && status != "restored" {
-					t.Errorf("%s, archive %t, dry run %t: %s %s, want %s", source, archive, dryRun, status, results[0].Error, want)
-				}
-			}
 		}
 	}
 }

@@ -4,6 +4,8 @@
 package restore
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -105,6 +107,40 @@ func TestRunRestore_PreviewReadsASetupOnAShare(t *testing.T) {
 	for index, want := range []string{"restored", "restored", "skipped_missing_source"} {
 		if results[index].Status != want || results[index].Reason != "" {
 			t.Errorf("result %d = %q, reason %q; want %q without a reason", index, results[index].Status, results[index].Reason, want)
+		}
+	}
+}
+
+// A preview does not open the file that a target names on a network share, also not behind a
+// link. A run reads it.
+func TestReadTarget_APreviewOpensNothingOnAShare(t *testing.T) {
+	dir := realFolder(t)
+	file := filepath.Join(dir, "a.json")
+	if err := os.WriteFile(file, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	places := []string{asSharePath(file)}
+	if runtime.GOOS != "windows" {
+		link(t, asSharePath(dir), filepath.Join(dir, "away"))
+		places = append(places, filepath.Join(dir, "away", "a.json"))
+	}
+	for _, place := range places {
+		if data, err := ReadTarget(place, RestoreOptions{DryRun: true}); !errors.Is(err, ErrOnNetworkShare) || data != nil {
+			t.Errorf("a preview reads %q from %s: %v", data, place, err)
+		}
+		if runtime.GOOS == "windows" {
+			continue // a run would ask the network
+		}
+		if data, err := ReadTarget(place, RestoreOptions{}); err != nil || string(data) != "content" {
+			t.Errorf("a run reads %q from %s: %v", data, place, err)
+		}
+	}
+	for _, dryRun := range []bool{true, false} {
+		if data, err := ReadTarget(file, RestoreOptions{DryRun: dryRun}); err != nil || string(data) != "content" {
+			t.Errorf("preview %v: %q, %v", dryRun, data, err)
+		}
+		if _, err := ReadTarget(file+".missing", RestoreOptions{DryRun: dryRun}); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("preview %v: a missing file gives %v", dryRun, err)
 		}
 	}
 }
