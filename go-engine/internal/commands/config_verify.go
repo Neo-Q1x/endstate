@@ -6,7 +6,7 @@ package commands
 import (
 	"context"
 	"fmt"
-	"path/filepath"
+	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
@@ -28,11 +28,11 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 	}
 	// Only captured sets need the payload and the pinned module snapshot next to the manifest.
 	if bundle.IsBundle(flags.Manifest) {
-		extracted, err := bundle.ExtractBundleWithValidation(flags.Manifest, currentValidationMode)
-		if err != nil {
-			return nil, envelope.NewError(envelope.ErrManifestParseError, "Cannot read the captured settings bundle.").WithDetail(map[string]string{"reason": err.Error()})
+		extracted, remove, failure := unpackSave(flags.Manifest, "verify.bundle.extraction", mf)
+		if failure != nil {
+			return nil, failure
 		}
-		defer bundle.RemoveExtractedBundleWithValidation(filepath.Dir(extracted), currentValidationMode)
+		defer remove()
 		flags.Manifest = extracted
 	}
 	runtime, envErr := newConfigRestoreRuntime(configRestoreBuildRequest{
@@ -76,7 +76,7 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 		if set.Resolution.Reason != nil {
 			item.Reason = set.Resolution.Reason.String()
 			item.Message = set.Resolution.Message
-			if *set.Resolution.Reason == planner.ReasonUnknownGeneration && set.ExecutionRemediation != "" {
+			if reason := *set.Resolution.Reason; (reason == planner.ReasonUnknownGeneration || reason == planner.ReasonTargetDetectionFailed) && set.ExecutionRemediation != "" {
 				item.Message += " " + set.ExecutionRemediation
 			}
 			if set.Resolution.Status == planner.StatusFailed || *set.Resolution.Reason == planner.ReasonPayloadIntegrityFailed {
@@ -90,6 +90,10 @@ func verifyCapturedConfigurations(flags VerifyFlags, mf *manifest.Manifest, emit
 				item.Status, item.Reason, item.Message = "fail", "payload_integrity_failed", "Captured payload is unavailable."
 			} else {
 				item = verifyCapturedConfigSet(ctx, item, set, source, runtime.catalog.boundTypedCodec(set), runtime.processPatterns(set.Source.ModuleID), processObserver, boundary, stageParent)
+				// The folder of the installed version can be empty while the checked one is right.
+				for _, sentence := range []string{set.Resolution.OtherFolders, set.Resolution.OtherFoldersRemedy} {
+					item.Message = strings.TrimSpace(item.Message + " " + sentence)
+				}
 			}
 		}
 		status := "skipped"

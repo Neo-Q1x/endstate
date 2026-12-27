@@ -4,8 +4,13 @@
 package modules
 
 import (
+	"cmp"
 	"os"
+	slashpath "path"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -140,25 +145,87 @@ func moduleHasCaptureDeclarations(mod *Module) bool {
 	return false
 }
 
+// SavesSettings says whether a capture takes any setting for m.
+func (m *Module) SavesSettings() bool { return moduleHasCaptureDeclarations(m) }
+
+// ProgramOnHost says whether a program that m names in matches.pathExists is there. It
+// starts none. A settings file is no proof, because it stays when the app is removed.
+func (m *Module) ProgramOnHost() bool {
+	return slices.ContainsFunc(m.Matches.PathExists, func(path string) bool {
+		return strings.HasSuffix(strings.ToLower(path), ".exe") && pathExistsOnHost(path)
+	})
+}
+
 // pathExistsOnHost reports whether a matches.pathExists entry resolves to
 // something on this filesystem, after environment expansion.
 //
-// Patterns carrying a wildcard go through filepath.Glob; everything else keeps
-// the original os.Stat. Versioned install roots can only be expressed as
+// FindOnHost looks for the expanded path. Versioned install roots can only be expressed as
 // wildcards — after-effects pins
 // "%ProgramFiles%\Adobe\Adobe After Effects*\Support Files\AfterFX.exe" — and a
 // bare Stat on such a pattern can never succeed, so those modules were silently
 // undetectable. Glob is existence-checked by definition, so a wildcard that
 // resolves to nothing stays unmatched rather than becoming a blanket match.
 func pathExistsOnHost(pathPattern string) bool {
-	expandedPath := config.ExpandEnvVars(pathPattern)
-	expandedPath = os.ExpandEnv(expandedPath)
+	_, found := FindOnHost(config.ExpandVariables(pathPattern))
+	return found
+}
 
-	if strings.ContainsAny(expandedPath, "*?[") {
-		matches, err := filepath.Glob(expandedPath)
-		return err == nil && len(matches) > 0
+// FindOnHost gives the first thing on this computer that path names, or path itself when there is none.
+// path is expanded. In a name of it, "*" stands for any text, "?" for one character and "[0-9]" for one digit.
+// Any other character is itself, as the brackets in "App [x64]". A name that has a wildcard of its own comes first.
+func FindOnHost(path string) (found string, exists bool) {
+	if _, err := os.Stat(path); err == nil {
+		return path, true
 	}
+	volume := filepath.VolumeName(path) // it can have a "?" of its own
+	if found, exists := findBelow(volume, path[len(volume):]); exists {
+		return found, true
+	}
+	return path, false
+}
 
-	_, err := os.Stat(expandedPath)
-	return err == nil
+var wildcard = regexp.MustCompile(`[*?]|\[0-9\]`)
+
+// WithoutWildcards gives the folder of path above the first name with a wildcard, which the system could
+// not follow. It gives the whole path when no name has one.
+func WithoutWildcards(path string) string {
+	for wildcard.MatchString(path[len(filepath.VolumeName(path)):]) && filepath.Dir(path) != path {
+		path = filepath.Dir(path)
+	}
+	return path
+}
+
+// findBelow gives the first thing whose path is start and then rest, which can have wildcards.
+func findBelow(start, rest string) (found string, exists bool) {
+	first := wildcard.FindStringIndex(rest)
+	if first == nil {
+		_, err := os.Stat(start + rest)
+		return start + rest, err == nil
+	}
+	name, end := first[0], first[1]
+	for name > 0 && !os.IsPathSeparator(rest[name-1]) {
+		name--
+	}
+	for end < len(rest) && !os.IsPathSeparator(rest[end]) {
+		end++
+	}
+	folder := start + rest[:name]
+	entries, _ := os.ReadDir(cmp.Or(folder, "."))
+	for _, entry := range entries {
+		if isNamed(entry.Name(), rest[name:end], runtime.GOOS == "windows") {
+			if found, exists := findBelow(folder+entry.Name(), rest[end:]); exists {
+				return found, true
+			}
+		}
+	}
+	return "", false
+}
+
+// isNamed says whether pattern stands for name. Windows takes an upper and a lower case letter as the same.
+func isNamed(name, pattern string, anyCase bool) bool {
+	if anyCase {
+		name, pattern = strings.ToLower(name), strings.ToLower(pattern)
+	}
+	matched, err := slashpath.Match(strings.NewReplacer("[0-9]", "[0-9]", `\`, `\\`, "[", `\[`).Replace(pattern), name)
+	return err == nil && matched
 }

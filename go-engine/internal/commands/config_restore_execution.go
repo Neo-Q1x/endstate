@@ -16,18 +16,20 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/configrestore"
 	"github.com/Artexis10/endstate/go-engine/internal/configtarget"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings/kconfig"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
-	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/migration"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -101,6 +103,8 @@ type configRestoreExecutionOptions struct {
 	PrepareHomeManager   func(*planner.ConfigPlan, []preparedConfigRestoreExecution) []string
 	// HomeManagerNotEvaluated says that PrepareHomeManager evaluated nothing.
 	HomeManagerNotEvaluated bool
+	// homeModulePlaces is what the function of that name gives.
+	homeModulePlaces []string
 }
 
 // HomeManagerBlock is why the selected Home Manager activation must not run; it is
@@ -156,6 +160,9 @@ func (session *configRestoreExecutionSession) Execute(
 	}
 	// An error keeps what the run restored before it.
 	defer func() { result.Results = append(result.Results, result.RestoreItems...) }()
+	if options.RestoreEnabled {
+		session.runtime.notes.add(waitForLibreOffice(&session.runtime.inputs, configRestoreActionOptions(options))...)
+	}
 	if options.Emitter != nil && shouldFrameConfigRestoreEvents(session.runtime.inputs, options.RestoreEnabled) {
 		options.Emitter.EmitPhase("restore")
 		defer func() {
@@ -208,6 +215,7 @@ func (session *configRestoreExecutionSession) Execute(
 			options.HomeManagerTargets = options.PrepareHomeManager(&result.Plan, prepared)
 		}
 		consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
+		options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared)
 		prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 		collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
 		result.HomeManagerBlock = collisions.homeManagerBlock
@@ -256,6 +264,7 @@ func (session *configRestoreExecutionSession) Execute(
 	}
 	if !needsGuard {
 		emitGenerationConfigResolutions(options.Emitter, result.Plan)
+		emitGenerationConfigResolutions(options.Emitter, legacyPreview)
 		result.Plan = mergeConfigRestorePlans(result.Plan, legacyPreview)
 		recomputeConfigPlanSummary(&result.Plan)
 		return result, nil
@@ -297,6 +306,7 @@ func (session *configRestoreExecutionSession) Execute(
 	}
 	// The Home Manager consumer emits the one final resolution for each set it accepted.
 	consumerOwned := homeManagerConsumerSets(result.Plan, prepared)
+	options.homeModulePlaces = homeModulePlaces(consumerOwned, prepared)
 	prepared = executablePreparedConfigRestoreSets(result.Plan, prepared)
 	aside := guard.SetAside()
 	collisions := applyUnifiedConcreteConfigRestoreCollisions(&result.Plan, prepared, session.runtime.inputs, options, aside, session.runtime.notes.keptSettings())
@@ -451,9 +461,9 @@ func (session *configRestoreExecutionSession) Execute(
 			return result, configRestoreJournalError(err)
 		}
 		legacy, ordinary, eventResults, runErr := executeLegacyAndOrdinaryConfigRestores(session.runtime.inputs, options, collisions)
-		legacyItems := append(append([]restore.RestoreResult{}, legacy.RestoreItems...), ordinary...)
-		// A held item wrote nothing, so it must not become the newest restore to undo.
-		legacyItems = slices.DeleteFunc(legacyItems, func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] })
+		// A held item wrote nothing, so it must not become the newest restore to undo. An item of a module
+		// can have the same ID.
+		legacyItems := slices.Concat(legacy.RestoreItems, slices.DeleteFunc(slices.Clone(ordinary), func(item restore.RestoreResult) bool { return collisions.heldItems[item.ID] }))
 		if allLegacyConfigRestoreResultsUpToDate(legacyItems) {
 			legacyItems = nil
 		}
@@ -723,7 +733,7 @@ func selectedGenerationConfigRestoreExists(plan planner.ConfigPlan) bool {
 
 func configStageParent(stateDir string, validation *validationmode.Context) (string, error) {
 	if validation == nil {
-		return "", nil
+		return bundle.UnpackFolder()
 	}
 	parent := filepath.Join(stateDir, "config-staging")
 	if err := validation.ValidateSandboxPath(parent); err != nil {
@@ -777,7 +787,7 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 			if migration.CodeOf(err) == migration.CodePayloadIntegrityFailed {
 				reason = planner.ReasonPayloadIntegrityFailed
 			}
-			markConfigRestoreFailure(set, reason, planner.StatusFailed)
+			markConfigRestoreRefused(set, reason, planner.StatusFailed, configdoc.TooLargeText(err))
 			continue
 		}
 		if set.SettingsStrategy == modules.RealizationHomeManager {
@@ -812,8 +822,11 @@ func (session *configRestoreExecutionSession) stageAndMaterialize(
 			case configrestore.CodeTargetOverlap:
 				reason = planner.ReasonTargetCollision
 			}
-			markConfigRestoreFailure(set, reason, status)
+			markConfigRestoreRefused(set, reason, status, cmp.Or(configdoc.TooLargeText(err), refusedMergeOfSet(err)))
 			continue
+		}
+		if options.HostBoundary == nil {
+			nameSourcesInSetup(materialized, stage.Root, source.payloadRoot, configRestoreActionOptions(options))
 		}
 		prepared = append(prepared, preparedConfigRestoreExecution{setIndex: index, stage: stage, materialized: materialized})
 	}
@@ -851,6 +864,10 @@ func homeManagerConsumerSets(plan planner.ConfigPlan, prepared []preparedConfigR
 	return owned
 }
 
+// setPreviewPrefix starts the name of the folder with the files that a preview of a config set writes. The
+// process that made it follows.
+const setPreviewPrefix = ".endstate-config-dry-run-"
+
 func inspectDryRunConfigRestoreSet(
 	ctx context.Context,
 	set *configrestore.MaterializedSet,
@@ -858,9 +875,12 @@ func inspectDryRunConfigRestoreSet(
 	boundary configrestore.HostBoundary,
 	stateDir string,
 ) configRestoreSetOutcome {
-	parent := ""
-	if boundary != nil {
-		parent = stateDir
+	parent, err := stateDir, error(nil)
+	if boundary == nil {
+		if parent, err = bundle.UnpackFolder(); err != nil {
+			return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
+		}
+	} else {
 		if err := boundary.ValidateFilesystemTarget(parent); err != nil {
 			return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
 		}
@@ -868,7 +888,7 @@ func inspectDryRunConfigRestoreSet(
 			return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
 		}
 	}
-	root, err := os.MkdirTemp(parent, ".endstate-config-dry-run-")
+	root, err := os.MkdirTemp(parent, safepath.Mine(setPreviewPrefix))
 	if err != nil {
 		return failedConfigRestoreSet(planner.ReasonBackupFailed, err, true, nil)
 	}
@@ -906,7 +926,23 @@ func applyConfigRestoreSetOutcome(set *planner.PlanSet, outcome configRestoreSet
 }
 
 func markConfigRestoreFailure(set *planner.PlanSet, reason planner.ResolutionReason, status planner.TerminalStatus) {
-	applyConfigRestoreSetOutcome(set, configRestoreSetOutcome{Status: status, Reason: &reason, CanContinue: true})
+	markConfigRestoreRefused(set, reason, status, "")
+}
+
+// markConfigRestoreRefused is markConfigRestoreFailure with the cause, or "" when a person has no use for it.
+// refusedMergeOfSet gives the text for a config set of which one file cannot be merged, with the name of that
+// file, or "". The text names the next step for the file.
+func refusedMergeOfSet(err error) string {
+	text := restore.RefusedMergeText(err)
+	var of *configrestore.Error
+	if text != "" && errors.As(err, &of) && of.Target != "" {
+		text = filepath.Base(of.Target) + ": " + text
+	}
+	return text
+}
+
+func markConfigRestoreRefused(set *planner.PlanSet, reason planner.ResolutionReason, status planner.TerminalStatus, cause string) {
+	applyConfigRestoreSetOutcome(set, configRestoreSetOutcome{Status: status, Reason: &reason, CanContinue: true, Refusal: cause})
 }
 
 func markConfigRestoreRecoveryRequired(set *planner.PlanSet) {
@@ -939,6 +975,23 @@ func kdeAppliesLaterWarning(target desktopsettings.Target) string {
 // for a setting that this machine has one for. It reads true before and after the write.
 const desktopChoiceRemovedWarning = "Your own choice for this setting is removed, and the desktop's default applies."
 
+// nameSourcesInSetup gives each action of a set the name of its source in the setup. The action reads a
+// copy, which is gone when the command answers. For a file that a migration made it is the payload root.
+func nameSourcesInSetup(materialized *configrestore.MaterializedSet, copies, payload string, options restore.RestoreOptions) {
+	for index := range materialized.Actions {
+		action := &materialized.Actions[index]
+		relative, err := filepath.Rel(copies, action.Source)
+		if action.Source == "" || err != nil || !filepath.IsLocal(relative) {
+			continue
+		}
+		named := filepath.Join(payload, relative)
+		if _, err := os.Lstat(named); err != nil {
+			named = payload
+		}
+		action.SourceInSetup, _ = options.InSetup(named)
+	}
+}
+
 // configRestoreResultsForSet projects one config set's outcome onto its
 // concrete restore items. preview is the run's dry-run flag: a preview's prior
 // snapshots live in a disposable root that is deleted after inspection, so a
@@ -956,6 +1009,19 @@ func configRestoreResultsForSet(
 	if outcome.Prepared != nil {
 		prepared = outcome.Prepared.Actions()
 	}
+	failure := ""
+	if outcome.Err != nil {
+		targets := make([]string, 0, len(materialized.Actions))
+		for _, action := range materialized.Actions {
+			targets = append(targets, action.Target)
+		}
+		failure = restore.FailureText(outcome.Err, targets)
+		for _, action := range materialized.Actions {
+			if action.SourceInSetup != "" {
+				failure = strings.ReplaceAll(failure, action.Source, action.SourceInSetup)
+			}
+		}
+	}
 	results := make([]restore.RestoreResult, 0, len(materialized.Actions))
 	for index, action := range materialized.Actions {
 		status := "restored"
@@ -970,7 +1036,7 @@ func configRestoreResultsForSet(
 		}
 		item := restore.RestoreResult{
 			ID:     fmt.Sprintf("config:%s:%06d", set.Source.CaptureID, index),
-			Source: action.Source, Target: action.Target, Status: status, RestoreType: action.Strategy,
+			Source: cmp.Or(action.SourceInSetup, action.Source), Target: action.Target, Status: status, RestoreType: action.Strategy,
 			Label: action.Label, CaptureID: set.Source.CaptureID, ConfigSetID: set.Source.ConfigSetID,
 			TargetInstanceID: set.Resolution.TargetInstanceID,
 			SourceGeneration: set.Source.Generation, TargetGeneration: set.Resolution.TargetGeneration,
@@ -978,9 +1044,7 @@ func configRestoreResultsForSet(
 		if action.RegistryValue != nil {
 			item.RegistryKey, item.RegistryValueName = action.RegistryValue.Key, action.RegistryValue.ValueName
 		}
-		if outcome.Err != nil {
-			item.Error = outcome.Err.Error()
-		}
+		item.Error = failure
 		if status == "restored" && !preview && action.DesktopTarget != nil && action.DesktopTarget.Backend() == "kconfig" {
 			item.Warnings = append(item.Warnings, kdeAppliesLaterWarning(*action.DesktopTarget))
 		}
@@ -1067,6 +1131,7 @@ type ownedConfigRestoreClaim struct {
 	setIndex    int
 	captureID   string
 	actionIndex int
+	action      *restore.RestoreAction
 	block       configRestoreBlock // of a held claim: what it does to a writer
 	backing     bool               // of a held claim, see heldClaim
 }
@@ -1082,9 +1147,129 @@ func (claim ownedConfigRestoreClaim) ownerKey() string {
 	}
 }
 
+// collidingClaims gives the claims that concreteConfigRestoreClaimsOverlap finds in conflict
+// with another one of the list. It looks each claim up by the names above it, so the work
+// grows with the list and not with its square.
+//
+// Exact repeated targets within one lane are ordered and journaled as a reversible state
+// chain. Parent/child overlaps are not: changing a child also changes the parent's captured
+// tree state, so they collide also within one lane, before any forward mutation.
+func collidingClaims(claims []ownedConfigRestoreClaim) map[string]bool {
+	colliding, owners := map[string]bool{}, make(map[string]string, len(claims))
+	desktop := map[string][]string{} // the claims of desktop values by the file that stores them
+	for _, one := range claims {
+		key := one.ownerKey()
+		if first, seen := owners[one.claim]; seen {
+			if first != key {
+				colliding[one.claim] = true
+			}
+			continue
+		}
+		owners[one.claim] = key
+		if value, ok := strings.CutPrefix(one.claim, "desktop\x00"); ok {
+			_, backing, _ := strings.Cut(value, "\x00")
+			desktop[backing] = append(desktop[backing], one.claim)
+		}
+	}
+	for claim := range owners {
+		for _, above := range claimsAbove(claim) {
+			if _, there := owners[above]; there {
+				colliding[claim], colliding[above] = true, true
+			}
+		}
+	}
+	for _, values := range desktop {
+		covered := false
+		for claim := range owners {
+			if desktopClaimCoversBacking(values[0], claim) {
+				colliding[claim], covered = true, true
+			}
+		}
+		for _, value := range values {
+			colliding[value] = colliding[value] || covered
+		}
+	}
+	return colliding
+}
+
+// claimsAbove gives the other claims that would change what claim changes: the folders of a
+// file, and the registry keys that hold a key or a value.
+func claimsAbove(claim string) (above []string) {
+	kind, place, _ := strings.Cut(claim, "\x00")
+	separator := byte('\\')
+	switch kind {
+	case "file":
+		separator = '/'
+	case "registry-key":
+	case "registry-value":
+		kind = "registry-key"
+		place, _, _ = strings.Cut(place, "\x00")
+		above = append(above, kind+"\x00"+place)
+	default:
+		return nil
+	}
+	for index := range len(place) {
+		if place[index] == separator {
+			above = append(above, kind+"\x00"+place[:index])
+		}
+	}
+	return above
+}
+
+// holdBesideModules holds back each entry without a module that meets a place of a module: the same one,
+// one in it or one around it. It gives the claims of all others, so the module is restored as if that
+// entry were not there. colliding is of claims, and placed are the files that Home Manager places for a
+// module.
+func (state *configRestoreCollisionState) holdBesideModules(claims []ownedConfigRestoreClaim, colliding map[string]bool, ordinary []restore.RestoreAction, placed []string) (others []ownedConfigRestoreClaim) {
+	places := slices.Clone(placed)
+	for _, owner := range claims {
+		if owner.kind != "ordinary" && colliding[owner.claim] {
+			places = append(places, owner.claim)
+		}
+	}
+	for _, owner := range claims {
+		if owner.kind != "ordinary" || !colliding[owner.claim] && len(placed) == 0 || !anyClaimOverlaps(places, owner.claim) {
+			others = append(others, owner)
+			continue
+		}
+		action := ordinary[owner.actionIndex]
+		state.ordinaryActions[owner.actionIndex] = configRestoreBlock{reason: planner.ReasonTargetCollision}
+		state.heldItems[action.ID] = true
+		target := action.Target
+		if action.Type == "registry-set" {
+			target = action.Key + `\` + action.ValueName
+		}
+		warning := CommandWarning{
+			Code:    WarningRestoreEntryBesideModule,
+			Message: target + " is not restored, because an app of this setup has its settings at that place, in it or around it. It stays in the setup.",
+			Target:  restore.DescribeTarget(action),
+		}
+		// The word does not select an entry that belongs to a module by the folder of its source.
+		if !restoreSourceModulePattern.MatchString(normalizeRestoreSource(action.Source)) {
+			warning.TerminalHint = "To restore it, run the command again with --restore-filter " + manifestEntriesWord + "." +
+				" That writes every entry of the setup that names no app, and it may write over the settings of an app." +
+				" To undo it after the app: run revert, remove the empty folder that this leaves, if there is one, and run revert again for the app."
+		}
+		state.heldItemWarnings = append(state.heldItemWarnings, warning)
+	}
+	return others
+}
+
+// homeModulePlaces gives the claims of the files that Home Manager places for the modules of sets.
+func homeModulePlaces(sets map[int]bool, prepared []preparedConfigRestoreExecution) (places []string) {
+	for _, item := range prepared {
+		if sets[item.setIndex] {
+			for _, file := range item.homeFiles {
+				places = append(places, homeTargetClaims(file.Target)...)
+			}
+		}
+	}
+	return places
+}
+
 // applyUnifiedConcreteConfigRestoreCollisions blocks every owner whose targets meet
 // those of another owner, of an interrupted restore that recovery set aside, or of a
-// desktop value that recovery kept.
+// desktop value that recovery kept. An entry without a module never blocks a module.
 func applyUnifiedConcreteConfigRestoreCollisions(
 	plan *planner.ConfigPlan,
 	prepared []preparedConfigRestoreExecution,
@@ -1098,9 +1283,10 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		named: make(map[*configrestore.PendingRevert]bool), heldItems: make(map[string]bool),
 	}
 	claims, unread := []ownedConfigRestoreClaim{}, []ownedConfigRestoreClaim{}
+	names := restore.NewTargetNames()
 	for _, item := range prepared {
 		for _, action := range item.materialized.Actions {
-			claim := concreteConfigRestoreClaim(action)
+			claim := configRestoreClaimIn(names, action)
 			if claim == "" {
 				if action.Target != "" {
 					// A folder above the target cannot be listed. Its path as given still
@@ -1120,7 +1306,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 		laneClaims := []ownedConfigRestoreClaim{}
 		valid := true
 		for _, action := range convertToActions(lane.restoreEntries) {
-			claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
+			claim, err := legacyRestoreClaimIn(names, action, restoreOptions)
 			if err != nil {
 				state.legacyCaptures[lane.captureID] = configRestoreBlock{
 					reason: planner.ReasonStagingValidationFailed,
@@ -1130,7 +1316,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 				break
 			}
 			if claim != "" {
-				laneClaims = append(laneClaims, ownedConfigRestoreClaim{claim: claim, kind: "legacy", captureID: lane.captureID})
+				laneClaims = append(laneClaims, ownedConfigRestoreClaim{claim: claim, kind: "legacy", captureID: lane.captureID, action: &action})
 			}
 		}
 		if valid {
@@ -1139,7 +1325,7 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 	}
 	ordinary := convertToActions(inputs.ordinaryRestores)
 	for index, action := range ordinary {
-		claim, err := concreteLegacyRestoreClaim(action, restoreOptions)
+		claim, err := legacyRestoreClaimIn(names, action, restoreOptions)
 		if err != nil {
 			state.ordinaryActions[index] = configRestoreBlock{reason: planner.ReasonStagingValidationFailed, fault: err.Error()}
 			continue
@@ -1180,20 +1366,20 @@ func applyUnifiedConcreteConfigRestoreCollisions(
 			state.ordinaryActions[owner.actionIndex] = block
 		}
 	}
-	for left := 0; left < len(claims); left++ {
-		for right := left + 1; right < len(claims); right++ {
-			if !concreteConfigRestoreClaimsOverlap(claims[left].claim, claims[right].claim) {
-				continue
-			}
-			// Exact repeated targets within one lane are ordered and journaled as a
-			// reversible state chain. Parent/child overlaps are not: changing a
-			// child also changes the parent's captured tree state, so reject those
-			// before any forward mutation.
-			if claims[left].ownerKey() == claims[right].ownerKey() && claims[left].claim == claims[right].claim {
-				continue
-			}
-			blockOwner(claims[left])
-			blockOwner(claims[right])
+	colliding := collidingClaims(claims)
+	// A file of a module that the run refuses writes nothing, so nobody waits for it. A config set with
+	// such a file is refused before this and has no claims.
+	if writes := slices.DeleteFunc(slices.Clone(claims), func(owner ownedConfigRestoreClaim) bool {
+		return owner.action != nil && colliding[owner.claim] && restore.Refuses(*owner.action, restoreOptions)
+	}); len(writes) < len(claims) {
+		claims, colliding = writes, collidingClaims(writes)
+	}
+	if withoutOwn := state.holdBesideModules(claims, colliding, ordinary, options.homeModulePlaces); len(withoutOwn) < len(claims) {
+		claims, colliding = withoutOwn, collidingClaims(withoutOwn)
+	}
+	for _, owner := range claims {
+		if colliding[owner.claim] {
+			blockOwner(owner)
 		}
 	}
 	// Home Manager handles overlaps within its own atomic activation, so its
@@ -1356,6 +1542,10 @@ func claimSpellings(claim string) []string {
 }
 
 func concreteConfigRestoreClaim(action configrestore.Action) string {
+	return configRestoreClaimIn(restore.NewTargetNames(), action)
+}
+
+func configRestoreClaimIn(names *restore.TargetNames, action configrestore.Action) string {
 	if action.Kind == configrestore.ActionDesktopValue && action.DesktopTarget != nil {
 		return desktopConfigRestoreClaim(*action.DesktopTarget)
 	}
@@ -1365,7 +1555,7 @@ func concreteConfigRestoreClaim(action configrestore.Action) string {
 	if action.Target == "" {
 		return ""
 	}
-	concrete, err := restore.ConcreteFilesystemTarget(action.Target)
+	concrete, err := names.Concrete(action.Target)
 	if err != nil {
 		return ""
 	}
@@ -1413,6 +1603,10 @@ func desktopClaimCoversBacking(desktop, file string) bool {
 }
 
 func concreteLegacyRestoreClaim(action restore.RestoreAction, options restore.RestoreOptions) (string, error) {
+	return legacyRestoreClaimIn(restore.NewTargetNames(), action, options)
+}
+
+func legacyRestoreClaimIn(names *restore.TargetNames, action restore.RestoreAction, options restore.RestoreOptions) (string, error) {
 	restoreType := action.Type
 	if restoreType == "" {
 		restoreType = "copy"
@@ -1443,7 +1637,7 @@ func concreteLegacyRestoreClaim(action restore.RestoreAction, options restore.Re
 		concrete := descriptor.Target
 		if !descriptor.TargetUnchecked {
 			var err error
-			if concrete, err = restore.ConcreteFilesystemTarget(concrete); err != nil {
+			if concrete, err = names.Concrete(concrete); err != nil {
 				return "", err
 			}
 		}
@@ -1515,6 +1709,7 @@ func previewLegacyConfigRestorePlan(inputs configRestoreInputs, restoreEnabled b
 				MigrationPath: []string{}, ResolvedTargets: []string{}, Status: status,
 			},
 		}
+		set.CauseDetail, set.ExecutionRemediation = lane.cause, lane.remedy
 		set.Resolution = planner.ProjectConfigResolution(set)
 		plan.Sets = append(plan.Sets, set)
 	}
@@ -1574,6 +1769,9 @@ func executeLegacyAndOrdinaryConfigRestores(
 					Status: "failed", Error: block.text(), RestoreType: descriptor.RestoreType,
 					TargetExistedBefore: descriptor.TargetExisted, Label: descriptor.Label,
 				}
+				if block.reason == planner.ReasonTargetCollision {
+					result.Reason = block.reason.String() // nothing tried to write it, so it is no restore_failed
+				}
 				ordinary = append(ordinary, result)
 				eventResults = append(eventResults, result)
 				emitConfigRestoreItems(options.Emitter, []restore.RestoreResult{result}, "", options.DryRun)
@@ -1594,7 +1792,8 @@ func executeLegacyAndOrdinaryConfigRestores(
 
 func configRestoreActionOptions(options configRestoreExecutionOptions) restore.RestoreOptions {
 	return restore.RestoreOptions{
-		DryRun: options.DryRun, BackupDir: options.BackupDir, ManifestDir: options.ManifestDir, Archive: manifest.IsBundlePath(options.ManifestPath),
+		DryRun: options.DryRun, BackupDir: options.BackupDir, ManifestDir: options.ManifestDir,
+		Unpacked:   bundle.IsUnpacked(options.ManifestDir),
 		ExportRoot: options.ExportRoot, RunID: options.RunID, ValidationContext: options.ValidationContext,
 		Recorder: options.recorder,
 	}
@@ -1659,7 +1858,7 @@ func emitGenerationConfigRestoreStarts(
 		emitter.EmitRestoreItem(events.RestoreItemProgress{
 			ID:     fmt.Sprintf("config:%s:%06d", set.Source.CaptureID, index),
 			Module: set.Source.ModuleID, Restorer: action.Strategy,
-			Source: action.Source, Target: action.Target, Status: events.RestoreItemRestoring,
+			Source: cmp.Or(action.SourceInSetup, action.Source), Target: action.Target, Status: events.RestoreItemRestoring,
 			TargetExisted: targetExisted, Message: events.RestoreItemMessage(events.RestoreItemRestoring, preview),
 			Label: action.Label, CaptureID: set.Source.CaptureID, ConfigSetID: set.Source.ConfigSetID,
 			TargetInstanceID: set.Resolution.TargetInstanceID,
@@ -1696,8 +1895,10 @@ func emitConfigRestoreItems(emitter *events.Emitter, results []restore.RestoreRe
 			reason = &value
 		case "failed":
 			status = events.RestoreItemFailed
-			value := "restore_failed"
-			reason = &value
+			if reason == nil {
+				value := "restore_failed"
+				reason = &value
+			}
 		}
 		message := events.RestoreItemMessage(status, preview)
 		if status == events.RestoreItemFailed {

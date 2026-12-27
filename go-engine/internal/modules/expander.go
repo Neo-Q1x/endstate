@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -32,7 +33,11 @@ func ExpandConfigModulesFor(m *manifest.Manifest, catalog map[string]*Module, go
 		return nil
 	}
 
-	for _, moduleID := range m.ConfigModules {
+	for _, name := range m.ConfigModules {
+		moduleID := CurrentID(name)
+		if moduleID != name && slices.Contains(m.ConfigModules, moduleID) {
+			continue // the setup has both names of the module
+		}
 		// Skip modules that are excluded by the manifest's excludeConfigs list.
 		if isExcluded(moduleID, m.ExcludeConfigs) {
 			continue
@@ -92,7 +97,7 @@ func isExcluded(moduleID string, excludeConfigs []string) bool {
 	}
 	shortID := strings.TrimPrefix(moduleID, "apps.")
 	for _, ex := range excludeConfigs {
-		exShort := strings.TrimPrefix(ex, "apps.")
+		exShort := strings.TrimPrefix(CurrentID(ex), "apps.")
 		if exShort == shortID {
 			return true
 		}

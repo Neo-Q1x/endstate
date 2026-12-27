@@ -43,7 +43,7 @@ type CatalogDiagnostic struct {
 func LoadCatalog(modulesRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := LoadCatalogWithDiagnostics(modulesRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Line(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -263,7 +263,7 @@ func CatalogTierDirs(repoRoot string) ([]CatalogTier, error) {
 func GetCatalog(repoRoot string) (map[string]*Module, error) {
 	catalog, diagnostics, err := GetCatalogWithDiagnostics(repoRoot)
 	for _, diagnostic := range diagnostics {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Clean(diagnostic.Message))
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", terminal.Line(diagnostic.Message))
 	}
 	return catalog, err
 }
@@ -339,6 +339,9 @@ func validateModule(mod *Module, filePath string) error {
 	}
 	if err := mod.validatePortableSettings(); err != nil {
 		return validationError(mod, filePath, DiagnosticInvalidPlatform, "portableSettings: %s", err)
+	}
+	if err := validateAcross(mod, filePath); err != nil {
+		return err
 	}
 	if mod.EffectiveSchemaVersion() == 3 {
 		return validateModuleV3(mod, filePath)

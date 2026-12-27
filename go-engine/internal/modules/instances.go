@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // PackageEvidence is runtime evidence supplied by an engine package backend.
@@ -136,6 +138,7 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 				accumulateInstance(accumulators, instance)
 			}
 		case "path":
+			written := ""
 			if mod.SourceSchemaVersion == 3 {
 				if err := config.ValidateEnginePath(detector.Glob, mod.Platform); err != nil {
 					return nil, err
@@ -159,8 +162,12 @@ func DiscoverInstances(mod *Module, packages []PackageEvidence, options Discover
 				if err := validateDiscoveryGlob(detector.Glob); err != nil {
 					return nil, fmt.Errorf("module %q detector %q: %w", mod.ID, detector.ID, err)
 				}
+				var err error
+				if detector.Glob, written, err = followParent(detector.Glob); err != nil {
+					return nil, fmt.Errorf("module %q detector %q: %w", mod.ID, detector.ID, err)
+				}
 			}
-			instances, err := discoverPathInstances(mod.ID, detector, glob)
+			instances, err := discoverPathInstances(mod.ID, detector, written, glob)
 			if err != nil {
 				return nil, err
 			}
@@ -247,7 +254,43 @@ func canonicalPackageRef(backend, ref string) string {
 	}
 }
 
-func discoverPathInstances(moduleID string, detector InstanceDetectorDef, glob func(string) ([]string, error)) ([]ConfigInstance, error) {
+// maxPathInstances is the number of folders that one path detector may match. An app
+// has a few versions side by side. More is no list of versions, and each one costs a
+// look at every file that the module names.
+const maxPathInstances = 64
+
+// followParent gives glob with its folder replaced by the real one, when that folder lies
+// behind a link that a capture refuses. Some people move the folder above the folders of an
+// app to another drive. A link at a matched folder or below it stays refused. written is the
+// folder of glob when it was replaced. A link to a network share is not opened.
+func followParent(glob string) (real, written string, err error) {
+	dir := filepath.Dir(glob)
+	if strings.ContainsAny(dir, `*?[`) || safepath.NetworkShare(dir) != "" {
+		return glob, "", nil // no one folder, or a share that the person's own settings name
+	}
+	place, _, err := safepath.FollowLinks("", dir)
+	if err != nil {
+		return "", "", err
+	}
+	if safepath.NetworkShare(place) != "" {
+		return "", "", fmt.Errorf("%s leads to a network share, which Endstate does not open", dir)
+	}
+	canonical, err := safepath.CanonicalizePlatformRootAlias(dir)
+	if err != nil {
+		return "", "", err
+	}
+	for current := canonical; current != filepath.Dir(current); current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err == nil && safepath.IsLinkOrReparse(info) && !safepath.IsHomeAncestorLink(current) {
+			return filepath.Join(config.QuoteGlobLiteral(place), filepath.Base(glob)), dir, nil
+		}
+	}
+	return glob, "", nil
+}
+
+// discoverPathInstances looks for the folders of detector. written is the folder that the
+// module names, when a link leads from it to the one of the glob.
+func discoverPathInstances(moduleID string, detector InstanceDetectorDef, written string, glob func(string) ([]string, error)) ([]ConfigInstance, error) {
 	expandedGlob := detector.Glob
 
 	var versionPattern *regexp.Regexp
@@ -276,7 +319,11 @@ func discoverPathInstances(moduleID string, detector InstanceDetectorDef, glob f
 			}
 			rawVersion = parts[versionPattern.SubexpIndex("version")]
 		}
-		locator := "path:" + canonicalPath(root)
+		named := root
+		if written != "" {
+			named = filepath.Join(written, filepath.Base(root))
+		}
+		locator := "path:" + canonicalPath(named)
 		instances = append(instances, ConfigInstance{
 			ModuleID:         moduleID,
 			DetectorID:       detector.ID,
@@ -285,6 +332,9 @@ func discoverPathInstances(moduleID string, detector InstanceDetectorDef, glob f
 			Evidence:         InstanceEvidence{Type: "path", Path: root},
 			CanonicalLocator: locator,
 		})
+		if len(instances) > maxPathInstances {
+			return nil, fmt.Errorf("module %q detector %q: too many folders match, and Endstate reads %d at most", moduleID, detector.ID, maxPathInstances)
+		}
 	}
 	return instances, nil
 }

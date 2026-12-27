@@ -6,9 +6,9 @@ package planner
 import "sort"
 
 // ResolveSources deterministically selects at most one viable target for each
-// captured config set. Explicit mappings are assumed to be syntactically
-// validated by the command layer; this method validates them against the final
-// detected target snapshot.
+// captured config set, and one saved version for each target. Explicit mappings are
+// assumed to be syntactically validated by the command layer; this method validates
+// them against the final detected target snapshot.
 func (r *CompatibilityResolver) ResolveSources(
 	sources []SourceCapture,
 	targetsByModule map[string][]TargetInstance,
@@ -19,14 +19,25 @@ func (r *CompatibilityResolver) ResolveSources(
 		return sourceCaptureLess(orderedSources[left], orderedSources[right])
 	})
 
-	plan := ConfigPlan{Sets: make([]PlanSet, 0, len(orderedSources))}
-	for _, source := range orderedSources {
-		targets := sortedTargetInstances(targetsByModule[source.ModuleID])
-		selected := r.resolveSourceTargets(source, targets, explicitMappings)
-		if current, ok := r.modules[source.ModuleID]; ok {
-			selected.Resolution.TargetPlatform = current.platform
+	type configSet struct{ moduleID, setID string }
+	versions := map[configSet][]int{}
+	for index, source := range orderedSources {
+		key := configSet{source.ModuleID, source.ConfigSetID}
+		versions[key] = append(versions[key], index)
+	}
+	plan := ConfigPlan{Sets: make([]PlanSet, len(orderedSources))}
+	for key, indices := range versions {
+		saved := make([]SourceCapture, len(indices))
+		for position, index := range indices {
+			saved[position] = orderedSources[index]
 		}
-		plan.Sets = append(plan.Sets, selected)
+		targets := sortedTargetInstances(targetsByModule[key.moduleID])
+		for position, selected := range r.resolveSavedVersions(saved, targets, explicitMappings) {
+			if current, ok := r.modules[key.moduleID]; ok {
+				selected.Resolution.TargetPlatform = current.platform
+			}
+			plan.Sets[indices[position]] = selected
+		}
 	}
 	resolvePlanCollisions(&plan)
 	resolutions := make([]ConfigResolution, len(plan.Sets))
@@ -38,27 +49,20 @@ func (r *CompatibilityResolver) ResolveSources(
 	return plan
 }
 
+// resolveSourceTargets is the result of a saved version that takes part in no choice: it is
+// damaged, a person mapped it, or no target can take it.
 func (r *CompatibilityResolver) resolveSourceTargets(
 	source SourceCapture,
-	targets []TargetInstance,
+	candidates []PlanSet,
+	resolvedTargets []TargetInstance,
 	explicitMappings map[string]string,
 ) PlanSet {
 	if source.PayloadIntegrityFailed {
-		return unresolvedSourcePlan(source, targets, ResolutionUnknown, ReasonPayloadIntegrityFailed, StatusFailed)
+		return unresolvedSourcePlan(source, resolvedTargets, ResolutionUnknown, ReasonPayloadIntegrityFailed, StatusFailed)
 	}
 	if r.platformMismatch(source) && !r.hasPlatformMapping(source) {
-		return unresolvedSourcePlan(source, targets, ResolutionIncompatible, ReasonPlatformMappingMissing, StatusSkipped)
+		return unresolvedSourcePlan(source, resolvedTargets, ResolutionIncompatible, ReasonPlatformMappingMissing, StatusSkipped)
 	}
-	candidates := make([]PlanSet, len(targets))
-	resolvedTargets := append([]TargetInstance(nil), targets...)
-	for index, target := range targets {
-		candidate := r.ResolveCandidate(source, target)
-		candidates[index] = candidate
-		if len(candidate.TargetInstances) == 1 {
-			resolvedTargets[index] = candidate.TargetInstances[0]
-		}
-	}
-
 	if mappedTargetID, mapped := explicitMappings[source.CaptureID]; mapped {
 		for targetIndex, target := range resolvedTargets {
 			if target.ID != mappedTargetID {
@@ -80,41 +84,20 @@ func (r *CompatibilityResolver) resolveSourceTargets(
 		return plan
 	}
 
-	if len(targets) == 0 {
+	if len(resolvedTargets) == 0 {
 		return unresolvedSourcePlan(source, resolvedTargets, ResolutionUnknown, ReasonTargetNotDetected, StatusSkipped)
 	}
 
-	viable := make([]PlanSet, 0, len(targets))
-	for _, candidate := range candidates {
-		if isViableCompatibility(candidate.Resolution) {
-			viable = append(viable, candidate)
-		}
+	// No target can take the version, so there is nothing to choose. The reason is that of
+	// the target that matters most.
+	nearest := foldersInOrder(resolvedTargets)[0]
+	plan := candidates[nearest]
+	plan.TargetInstances = resolvedTargets
+	clearSelectedTarget(&plan)
+	if version := source.Instance.RawVersion; version != "" && isVersionFolder(resolvedTargets[nearest]) && isTargetCompatibilityReason(plan.Resolution.Reason) {
+		plan.ExecutionRemediation = "No folder on this computer can take these settings. If you can, install version " + version + " of the app, start it once and close it. Then restore again."
 	}
-	if len(viable) == 1 {
-		viable[0].TargetInstances = resolvedTargets
-		return viable[0]
-	}
-	if len(viable) > 1 {
-		exact := make([]PlanSet, 0, len(viable))
-		for _, candidate := range viable {
-			if exactVersionMatch(source.Instance, candidate.TargetInstances[0]) {
-				exact = append(exact, candidate)
-			}
-		}
-		if len(exact) == 1 {
-			exact[0].TargetInstances = resolvedTargets
-			return exact[0]
-		}
-		return unresolvedSourcePlan(source, resolvedTargets, ResolutionUnknown, ReasonAmbiguousTargetInstance, StatusSkipped)
-	}
-
-	if candidatesShareOutcome(candidates) {
-		common := candidates[0]
-		common.TargetInstances = resolvedTargets
-		clearSelectedTarget(&common)
-		return common
-	}
-	return unresolvedSourcePlan(source, resolvedTargets, ResolutionUnknown, ReasonAmbiguousTargetInstance, StatusSkipped)
+	return plan
 }
 
 func unresolvedSourcePlan(
@@ -180,27 +163,6 @@ func exactVersionMatch(source SourceInstance, target TargetInstance) bool {
 	normalizedExact := source.NormalizedVersion != "" && target.NormalizedVersion != "" &&
 		source.NormalizedVersion == target.NormalizedVersion
 	return rawExact || normalizedExact
-}
-
-func candidatesShareOutcome(candidates []PlanSet) bool {
-	if len(candidates) == 0 {
-		return false
-	}
-	wanted := candidates[0].Resolution
-	for _, candidate := range candidates[1:] {
-		if candidate.Resolution.Resolution != wanted.Resolution ||
-			!sameResolutionReason(candidate.Resolution.Reason, wanted.Reason) {
-			return false
-		}
-	}
-	return true
-}
-
-func sameResolutionReason(left, right *ResolutionReason) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return *left == *right
 }
 
 func sortedTargetInstances(targets []TargetInstance) []TargetInstance {

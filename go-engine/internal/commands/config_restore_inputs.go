@@ -43,6 +43,8 @@ type configRestoreInputs struct {
 	legacyLanes       []configRestoreLegacyLane
 	ordinaryRestores  []manifest.RestoreEntry
 	targetMappings    map[string]string
+	// setupApps are the apps of the whole setup, also those that this run leaves out.
+	setupApps []manifest.App
 	// selection holds the restore filter and what it needs to select an entry. It is nil
 	// without a filter, because only a filter asks which module owns an entry.
 	selection *restoreEntrySelection
@@ -63,6 +65,7 @@ type configRestoreLegacyLane struct {
 	restoreEntries []manifest.RestoreEntry
 	selected       bool
 	reason         planner.ResolutionReason // for a lane that is not selected, instead of the filter
+	cause, remedy  string                   // the words for reason, when its own do not say enough
 }
 
 type configRestoreInputErrorDetail struct {
@@ -91,6 +94,7 @@ func buildConfigRestoreInputs(request configRestoreBuildRequest) (configRestoreI
 	if request.Manifest == nil {
 		return inputs, invalidConfigRestoreInput("manifest", "", "manifest is nil")
 	}
+	inputs.setupApps = request.Manifest.Apps
 
 	version, ok := request.Manifest.Version.(int)
 	if !ok || (version != 1 && version != 2) {
@@ -244,9 +248,10 @@ func buildV2ConfigRestoreInputs(
 			payloadRoot: payloadRoot, restoreEntries: []manifest.RestoreEntry{},
 		}
 	}
+	overlapping := configPayloadRootLookup(manifestValue)
 	for index, entry := range manifestValue.Restore {
 		if entry.LegacyCaptureID == "" && entry.FromModule == "" {
-			if root, overlaps := ordinaryV2RestoreConfigPayloadRoot(entry.Source, manifestValue); overlaps {
+			if root, overlaps := overlapping(entry.Source); overlaps {
 				return invalidConfigRestoreInput(
 					fmt.Sprintf("restore[%d].source", index), entry.Source,
 					fmt.Sprintf("anonymous ordinary restore source overlaps config payload root %q", root),
@@ -285,28 +290,58 @@ func buildV2ConfigRestoreInputs(
 	return nil
 }
 
-func ordinaryV2RestoreConfigPayloadRoot(source string, manifestValue *manifest.Manifest) (string, bool) {
-	if manifestValue == nil || strings.TrimSpace(source) == "" {
-		return "", false
+// configPayloadRootLookup gives a function that names the first config payload root which a restore source is
+// in, or which is in that source.
+func configPayloadRootLookup(manifestValue *manifest.Manifest) func(source string) (string, bool) {
+	normalized := func(text string) string {
+		return strings.ToLower(strings.TrimSuffix(path.Clean(strings.ReplaceAll(text, `\`, "/")), "/"))
 	}
-	normalizedSource := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(source), `\`, "/"))
-	normalizedSource = strings.TrimPrefix(normalizedSource, "./")
-	normalizedSource = strings.TrimSuffix(path.Clean(normalizedSource), "/")
-	roots := make([]string, 0, len(manifestValue.ConfigCaptures)+len(manifestValue.LegacyConfigLanes))
+	var roots []string
 	for _, capture := range manifestValue.ConfigCaptures {
 		roots = append(roots, capture.PayloadRoot)
 	}
 	for _, lane := range manifestValue.LegacyConfigLanes {
 		roots = append(roots, lane.PayloadRoot)
 	}
-	for _, root := range roots {
-		normalizedRoot := strings.ToLower(strings.TrimSuffix(path.Clean(strings.ReplaceAll(root, `\`, "/")), "/"))
-		if normalizedSource == normalizedRoot || strings.HasPrefix(normalizedSource, normalizedRoot+"/") ||
-			strings.HasPrefix(normalizedRoot, normalizedSource+"/") {
-			return root, true
+	at, within := map[string]int{}, map[string]int{} // the first root with that path, and the first in that folder
+	add := func(places map[string]int, place string, index int) {
+		if _, known := places[place]; !known {
+			places[place] = index
 		}
 	}
-	return "", false
+	for index, root := range roots {
+		root = normalized(root)
+		add(at, root, index)
+		for i, char := range root {
+			if char == '/' {
+				add(within, root[:i], index)
+			}
+		}
+	}
+	return func(source string) (string, bool) {
+		source = strings.TrimSpace(source)
+		if source == "" {
+			return "", false
+		}
+		source = normalized(strings.TrimPrefix(strings.ReplaceAll(source, `\`, "/"), "./"))
+		first := len(roots)
+		look := func(places map[string]int, place string) {
+			if index, known := places[place]; known {
+				first = min(first, index)
+			}
+		}
+		look(at, source)
+		look(within, source)
+		for i, char := range source {
+			if char == '/' {
+				look(at, source[:i])
+			}
+		}
+		if first == len(roots) {
+			return "", false
+		}
+		return roots[first], true
+	}
 }
 
 func resolveConfigPayloadRoot(manifestPath, captureID, field, portableRoot string) (string, *envelope.Error) {
@@ -324,12 +359,15 @@ func resolveConfigPayloadRoot(manifestPath, captureID, field, portableRoot strin
 	return resolved, nil
 }
 
+// parseConfigRestoreFilter gives the names of a filter. For a module that got another name it
+// gives both, because a save has the one of its own release.
 func parseConfigRestoreFilter(value string) map[string]struct{} {
 	result := make(map[string]struct{})
 	for _, item := range strings.Split(value, ",") {
 		item = strings.TrimSpace(item)
 		if item != "" {
 			result[item] = struct{}{}
+			result[modules.CurrentID(item)] = struct{}{}
 		}
 	}
 	return result
@@ -361,7 +399,11 @@ func leavesOutManifestEntries(restoreFilter string) bool {
 // restore filter does not select it, and reports whether it did. Nothing after this
 // step then prepares, evaluates, activates or verifies that configuration.
 func leaveOutHomeManager(mf *manifest.Manifest, restoreFilter string) bool {
-	if mf.HomeManager == nil || !leavesOutManifestEntries(restoreFilter) {
+	if !leavesOutManifestEntries(restoreFilter) {
+		return false
+	}
+	mf.HomeOutside = nil
+	if mf.HomeManager == nil {
 		return false
 	}
 	mf.HomeManager = nil
@@ -427,7 +469,7 @@ func unknownRestoreFilterModules(value string, catalog map[string]*modules.Modul
 	for item := range parseConfigRestoreFilter(value) {
 		known := item == manifestEntriesWord
 		for id := range catalog {
-			if configRestoreFilterIncludes(map[string]struct{}{item: {}}, id) {
+			if configRestoreFilterIncludes(map[string]struct{}{modules.CurrentID(item): {}}, id) {
 				known = true
 				break
 			}

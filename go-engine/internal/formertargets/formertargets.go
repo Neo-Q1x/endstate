@@ -108,6 +108,9 @@ func Derive(recorded Recorded, former modules.FormerTargets, catalog map[string]
 			continue
 		}
 		target.Now = holders[[2]string{key[1], key[2]}]
+		if now := modules.CurrentID(key[0]); target.Now == "" && now != key[0] {
+			target.Now = now
+		}
 		gone[key] = target
 		if err := (modules.FormerTarget{On: []string{key[1]}, Type: target.Type, Target: target.Target, ValueName: target.ValueName, Key: target.Key}).Check(); err != nil {
 			return Recorded{}, modules.FormerTargets{}, fmt.Errorf("%s: %w", key[0], err)

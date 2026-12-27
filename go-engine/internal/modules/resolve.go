@@ -547,14 +547,21 @@ func hostApp(app manifest.App, mod *Module, goos string) manifest.App {
 
 // hostPlatform is a module's entry for goos. On Windows a module without a
 // platforms.windows install falls back to its one matches.winget package,
-// since a module's own entries are its Windows entries. A module listing
-// several winget packages gets no install here: picking one would be a guess.
+// since a module's own entries are its Windows entries, and without any to its
+// one matches.chocolatey package. A module listing several winget packages gets
+// no install here: picking one would be a guess.
 func hostPlatform(mod *Module, goos string) *PlatformVariant {
 	p := mod.PlatformFor(goos)
 	if goos != PlatformWindows || (p != nil && (p.Install != nil || p.Class == ClassUnsupported)) {
 		return p
 	}
-	if len(mod.windowsMatches().Winget) != 1 {
+	var install PlatformInstall
+	switch matches := mod.windowsMatches(); {
+	case len(matches.Winget) == 1:
+		install = PlatformInstall{Ref: matches.Winget[0], Driver: "winget"}
+	case len(matches.Winget) == 0 && len(matches.Chocolatey) == 1:
+		install = PlatformInstall{Ref: matches.Chocolatey[0], Driver: "chocolatey"}
+	default:
 		return p
 	}
 	var fallback PlatformVariant
@@ -565,8 +572,21 @@ func hostPlatform(mod *Module, goos string) *PlatformVariant {
 	if fallback.Class == "" {
 		fallback.Class = ClassExact
 	}
-	fallback.Install = &PlatformInstall{Ref: mod.windowsMatches().Winget[0], Driver: "winget"}
+	fallback.Install = &install
 	return &fallback
+}
+
+// InWinget reports whether Winget has the app of m. A module can keep the ID of a
+// package that Winget no longer has, because saves name it.
+func (m *Module) InWinget() bool {
+	p := hostPlatform(m, PlatformWindows)
+	switch {
+	case p != nil && p.Class == ClassUnsupported:
+		return false
+	case p != nil && p.Install != nil:
+		return p.Install.Driver != "chocolatey"
+	}
+	return len(m.windowsMatches().Winget) > 0
 }
 
 // dropPromotedAlternative clears a saved choice of a suggestion that has since

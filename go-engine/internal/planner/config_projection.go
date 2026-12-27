@@ -3,7 +3,10 @@
 
 package planner
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ProjectConfigResolution creates the portable, envelope-facing result for a
 // plan set. It may be called again after execution changes Reason or Status;
@@ -54,13 +57,25 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 		projected.Reason = &reason
 	}
 
+	if projected.Reason != nil && *projected.Reason != ReasonAlreadyUpToDate {
+		projected.FolderVersion = "" // the settings are not in the folder
+	}
+
 	projected.Label = resolutionLabel(projected.Resolution)
+	switch {
+	case projected.Reason != nil && (*projected.Reason == ReasonOtherVersionChosen || *projected.Reason == ReasonOnlyAnotherFolderFits ||
+		*projected.Reason == ReasonFirstStartNeeded):
+		projected.Label = "Not restored"
+	case projected.Resolution == ResolutionDirect && projected.OtherVersion != "":
+		projected.Label = "Other version"
+	}
 	projected.Message, projected.Remediation = resolutionPresentation(projected)
 	if set.CauseDetail != "" && projected.Reason != nil {
 		switch *projected.Reason {
 		case ReasonTargetDetectionFailed, ReasonDesktopChangeRefused, ReasonStagingValidationFailed:
 			projected.Message += " Cause: " + set.CauseDetail
-		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved, ReasonConfigSetMissing:
+		case ReasonUnknownGeneration, ReasonMappedTargetIncompatible, ReasonRecoveryRequired, ReasonSettingConflict, ReasonHomeFilesWouldBeRemoved, ReasonConfigSetMissing,
+			ReasonOtherVersionChosen, ReasonOnlyAnotherFolderFits, ReasonFirstStartNeeded:
 			projected.Message = set.CauseDetail
 		}
 	}
@@ -69,6 +84,16 @@ func ProjectConfigResolution(set PlanSet) ConfigResolution {
 	}
 	if set.ExecutionRemediation != "" {
 		projected.Remediation = presentationRemediation(set.ExecutionRemediation)
+	}
+	if projected.OtherFolders != "" {
+		projected.Message += " " + projected.OtherFolders
+	}
+	if projected.OtherFoldersRemedy != "" {
+		remedy := projected.OtherFoldersRemedy
+		if projected.Remediation != nil {
+			remedy = *projected.Remediation + " " + remedy
+		}
+		projected.Remediation = &remedy
 	}
 	return projected
 }
@@ -103,11 +128,14 @@ func resolutionPresentation(resolution ConfigResolution) (string, *string) {
 
 	switch resolution.Resolution {
 	case ResolutionDirect:
+		if resolution.OtherVersion != "" {
+			return resolution.OtherVersion, nil
+		}
 		return "Settings are compatible with the selected target.", nil
 	case ResolutionMigrate:
 		if resolution.SourceGeneration != "" && resolution.TargetGeneration != "" {
-			return fmt.Sprintf("Settings will be upgraded from %s to %s before restore.",
-				resolution.SourceGeneration, resolution.TargetGeneration), nil
+			return strings.TrimSpace(fmt.Sprintf("Settings will be upgraded from %s to %s before restore. %s",
+				resolution.SourceGeneration, resolution.TargetGeneration, resolution.OtherVersion)), nil
 		}
 		return "Settings will be upgraded before restore.", nil
 	case ResolutionIncompatible:
@@ -146,10 +174,10 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 		remediation = "Choose a compatible target version or add a reviewed forward migration to the module catalog."
 	case ReasonAmbiguousTargetInstance:
 		message = "More than one compatible target instance was detected."
-		remediation = "Select a target instance explicitly."
+		remediation = "Choose the version that gets the settings with --restore-target <captureId>=<targetInstanceId>, then retry."
 	case ReasonTargetNotDetected:
 		message = "No target instance was detected for these settings."
-		remediation = "Install the application or select a detected target, then retry."
+		remediation = "Install the application and start it once, or select a detected target, then retry."
 	case ReasonMappedTargetNotDetected:
 		message = "The selected target instance is no longer detected."
 		remediation = "Refresh detection and select an available target instance."
@@ -179,6 +207,9 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 		remediation = "Use a catalog that accepts this historical fingerprint or create a new backup."
 	case ReasonAppRunning:
 		message = "The application must be closed before these settings can be restored."
+		remediation = "Close the application and retry."
+	case ReasonProcessObservationFailed:
+		message = "Endstate could not read the list of running apps, so it cannot tell whether the application is closed."
 		remediation = "Close the application and retry."
 	case ReasonRecoveryRequired:
 		message = "A previous config restore requires recovery before new changes can begin."
@@ -228,6 +259,18 @@ func reasonPresentation(reason ResolutionReason) (string, *string, bool) {
 	case ReasonNotChecked:
 		message = "Endstate did not check these settings, because they are not chosen and the answer is not on this computer."
 		remediation = "Choose these settings to check them."
+	case ReasonOtherVersionChosen:
+		message = "Endstate restored another saved version of these settings."
+		remediation = "To restore this version instead, name it with --restore-target <captureId>=<targetInstanceId>."
+	case ReasonOnlyAnotherFolderFits:
+		message = "These settings fit only a folder that they do not go into by themselves."
+		remediation = "To restore them there, name the folder with --restore-target <captureId>=<targetInstanceId>."
+	case ReasonFirstStartNeeded:
+		message = "This application makes its settings folder at the first start, and the folder is not there yet."
+		remediation = "Start the application once and close it. Then restore its settings alone."
+	case ReasonAppNotInSetup:
+		message = "This setup does not install the application, and Endstate did not find it on this computer."
+		remediation = "If you use it, install it, start it once and close it. Then restore its settings alone."
 	case ReasonAlreadyUpToDate:
 		return "The target already has the desired settings.", nil, true
 	default:

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
@@ -170,7 +171,7 @@ func newCompositeConfigRestoreEvidenceSource(
 							detail = lane.err.Error()
 						}
 						combined.Failures = append(combined.Failures, configRestoreDetectionFailure{
-							ModuleID: moduleID, Driver: lane.name, Ref: ref, Detail: detail,
+							ModuleID: moduleID, Driver: lane.name, Ref: ref, Detail: detail, NoNix: errors.Is(lane.err, errNoNix),
 						})
 					}
 				}
@@ -300,6 +301,15 @@ func newRealizerConfigRestoreEvidenceSourceWithBrewError(
 	return newCompositeConfigRestoreEvidenceSource(sources)
 }
 
+// nixWorks asks whether Endstate can use Nix, as an apply does before it installs. It changes nothing.
+func nixWorks() bool {
+	works, err := bootstrapBackendsFn([]bootstrap.Backend{bootstrap.BackendNix}, false, Consent{}, nil)
+	return err == nil && works[bootstrap.BackendNix]
+}
+
+// errNoNix is the error of the apps that Nix installs while Endstate cannot use it.
+var errNoNix = errors.New("nix package realizer is unavailable")
+
 func newBrewOnlyConfigRestoreEvidenceSource(
 	brewBackend driver.Driver,
 	brewBackendErr error,
@@ -311,7 +321,7 @@ func newBrewOnlyConfigRestoreEvidenceSource(
 	if len(realizerApps) > 0 {
 		sources = append(sources, configRestoreEvidenceLane{
 			name: "nix", apps: cloneConfigRestoreEvidenceApps(realizerApps),
-			err: errors.New("nix package realizer is unavailable"),
+			err: errNoNix,
 		})
 	}
 	if len(brewApps) > 0 {
@@ -366,6 +376,7 @@ func newNixConfigRestoreEvidenceSource(
 			return configRestoreDetectionEvidence{}, err
 		}
 		current, currentErr := backend.Current()
+		noNix := currentErr != nil && !nixWorks()
 		detected := cloneConfigRestoreEvidenceApps(apps)
 		type failedApp struct {
 			app    manifest.App
@@ -403,7 +414,7 @@ func newNixConfigRestoreEvidenceSource(
 				if _, _, matched := matchedPackageRef(module, failure.app); matched {
 					failedModules[moduleID] = struct{}{}
 					failures = append(failures, configRestoreDetectionFailure{
-						ModuleID: moduleID, Driver: backend.Name(), Ref: failure.ref, Detail: failure.detail,
+						ModuleID: moduleID, Driver: backend.Name(), Ref: failure.ref, Detail: failure.detail, NoNix: noNix,
 					})
 				}
 			}
@@ -485,6 +496,9 @@ func detectDriverConfigRestoreApps(backend driver.Driver, apps []manifest.App, s
 			continue
 		}
 		if detected, exists := batch[ref]; exists {
+			if detected.Err != nil {
+				return nil, &configRestoreDriverDetectionError{Ref: ref, Err: detected.Err}
+			}
 			current[index].Installed = detected.Installed
 			current[index].InstalledVersion = detected.Version
 		} else if detector, ok := backend.(driver.SourceDriver); ok && source != "" {
