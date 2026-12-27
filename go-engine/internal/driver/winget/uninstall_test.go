@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -49,39 +48,32 @@ func TestUninstall_Success(t *testing.T) {
 	}
 }
 
-func TestUninstall_AbsentViaOutput(t *testing.T) {
-	// winget prints this when nothing matches; the exit code is an HRESULT that
-	// cannot survive POSIX truncation, so the output substring is the signal.
-	d := &WingetDriver{ExecCommand: fakeUninstallCmd(1, "", "No installed package found matching input criteria.", nil)}
-	res, err := d.Uninstall("Some.Removed.App")
-	if err != nil {
-		t.Fatalf("Uninstall returned unexpected error: %v", err)
-	}
-	if res.Status != driver.StatusAbsent {
-		t.Errorf("Status = %q, want %q (already-absent is a no-op)", res.Status, driver.StatusAbsent)
-	}
-}
-
-func TestUninstall_AbsentViaExitCode(t *testing.T) {
-	// Ground truth: real `winget uninstall` for a non-existent package returns
-	// HRESULT 0x8A150014 (APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND, signed
-	// -1978335212), confirmed empirically against winget v1.28.240. With NO
-	// matching output substring, the exit code is the only "absent" signal — it
-	// must classify as a no-op (StatusAbsent), not a failure.
-	//
-	// Windows-only: the HRESULT cannot survive POSIX 8-bit exit-code truncation;
-	// winget is a Windows-only backend in production.
-	if runtime.GOOS != "windows" {
-		t.Skip("HRESULT exit code cannot survive POSIX 8-bit truncation; winget is Windows-only in production")
-	}
-	const realNotFoundExitCode = -1978335212 // 0x8A150014, confirmed on winget v1.28.240
-	d := &WingetDriver{ExecCommand: fakeUninstallCmd(realNotFoundExitCode, "", "", nil)}
-	res, err := d.Uninstall("Endstate.NoSuchApp.XYZ123")
-	if err != nil {
-		t.Fatalf("Uninstall returned unexpected error: %v", err)
-	}
-	if res.Status != driver.StatusAbsent {
-		t.Errorf("Status = %q, want %q (not-found exit code is a no-op for rollback idempotency)", res.Status, driver.StatusAbsent)
+// A rollback writes a package that is not there into its history as removed, so silence is no answer. Winget
+// v1.28.240 ends with 0x8A150014 for a package that it does not know. A process on Linux cannot end with this
+// code, so the test asks the function. Go can give it with a sign.
+func TestUninstallOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name, out string
+		code      uint32
+		apps      error // from isMissing
+		status    string
+		listed    bool
+	}{
+		{"uninstalled", "Successfully uninstalled\n", 0, nil, driver.StatusUninstalled, false},
+		{"not there", nothingFound, 0x8A150014, nil, driver.StatusAbsent, true},
+		{"not there, without a text", "", 0x8A150014, nil, driver.StatusAbsent, true},
+		{"not searched", sourceFailed + nothingFound, 0x8A150014, nil, driver.StatusFailed, false},
+		{"the apps cannot be read", nothingFound, 0x8A150014, errNoAnswer, driver.StatusFailed, true},
+		{"still there", nothingFound, 0x8A150014, errStillThere, driver.StatusFailed, true},
+		{"another error", nothingFound, 1, nil, driver.StatusFailed, false},
+	} {
+		for _, code := range []int{int(tc.code), int(int32(tc.code))} {
+			listed := false
+			got := uninstallOutcome(code, tc.out, "winget", func() error { listed = true; return tc.apps })
+			if got.Status != tc.status || listed != tc.listed {
+				t.Errorf("%s: %+v, listed %v", tc.name, got, listed)
+			}
+		}
 	}
 }
 

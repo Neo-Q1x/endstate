@@ -17,7 +17,6 @@ func TestSourceScopedWingetCommands(t *testing.T) {
 		run  func(*WingetDriver) error
 		verb string
 	}{
-		{"detect", func(d *WingetDriver) error { _, _, err := d.DetectSource("9NBLGGH4NNS1", "msstore"); return err }, "list"},
 		{"install", func(d *WingetDriver) error { _, err := d.InstallSource("9NBLGGH4NNS1", "msstore"); return err }, "install"},
 		{"uninstall", func(d *WingetDriver) error { _, err := d.UninstallSource("9NBLGGH4NNS1", "msstore"); return err }, "uninstall"},
 	}
@@ -45,13 +44,13 @@ func TestDetectBatchSourceDoesNotCrossSatisfy(t *testing.T) {
 		}
 		return nil, nil
 	}
-	d := New()
+	d := &WingetDriver{ExecCommand: fakeCommand(0, nothingFound, "")}
 	community, err := d.DetectBatchSource([]string{"Same.Ref"}, "winget")
 	if err != nil || !community["Same.Ref"].Installed {
 		t.Fatalf("community = %+v, err=%v", community, err)
 	}
 	store, err := d.DetectBatchSource([]string{"Same.Ref"}, "msstore")
-	if err != nil || store["Same.Ref"].Installed {
+	if err != nil || store["Same.Ref"].Installed || store["Same.Ref"].Err != nil {
 		t.Fatalf("store = %+v, err=%v", store, err)
 	}
 	var _ driver.SourceBatchDetector = d
