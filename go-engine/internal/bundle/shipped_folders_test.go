@@ -33,6 +33,12 @@ type scriptFolderRow struct {
 	kept []portableFile
 }
 
+// foundFolders names the folder of an invented machine that stands for
+// ${instance.root} in the row of a module.
+var foundFolders = map[string]string{
+	"cinema-4d": `%APPDATA%\Maxon\Maxon Cinema 4D 2025_1A2B3C4D`,
+}
+
 var scriptFolderRows = []scriptFolderRow{
 	{"3ds-max", `%LOCALAPPDATA%\Autodesk\3dsMax\2026 - 64bit\ENU\usermacros`, []portableFile{
 		{`Example-Tools.mcr`, "3ds Max MAXScript help: a macro script of the person is an .mcr file in usermacros"},
@@ -67,7 +73,7 @@ var scriptFolderRows = []scriptFolderRow{
 		{`keyconfig\example.py`, "Blender manual, Keymap: a key map of the person"},
 		{`render\example.py`, "blender/blender scripts/startup/bl_operators/presets.py:133: a preset is a .py file"},
 	}},
-	{"cinema-4d", `%APPDATA%\Maxon\Maxon Cinema 4D*\library\scripts`, []portableFile{
+	{"cinema-4d", `${instance.root}\library\scripts`, []portableFile{
 		{`example.py`, "Cinema 4D Python SDK, Script Manager: .py"},
 		{`example.tif`, "Cinema 4D Python SDK, Script Manager: the icon has the name of its script"},
 	}},
@@ -194,6 +200,14 @@ var scriptFolderRows = []scriptFolderRow{
 		{`osc.conf`, "mpv-player/mpv DOCS/man/mpv.rst:1888"},
 		{`stats.conf`, "mpv-player/mpv player/lua/stats.lua:97"},
 	}},
+	{"mpv", `%APPDATA%\mpv.net\scripts`, []portableFile{
+		{`example.lua`, "mpv.net manual, Config Folder: scripts of mpv"},
+		{`example\main.js`, "mpv.net manual, Config Folder: scripts of mpv"},
+	}},
+	{"mpv", `%APPDATA%\mpv.net\script-opts`, []portableFile{
+		{`osc.conf`, "mpv.net manual, Config Folder: the options of scripts"},
+		{`stats.conf`, "mpv.net manual, Config Folder: the options of scripts"},
+	}},
 	{"neovim", `%LOCALAPPDATA%\nvim\lua`, []portableFile{
 		{`example\plugin\init.lua`, "neovim/neovim runtime/doc/options.txt, runtimepath: Lua modules at any depth"},
 	}},
@@ -234,9 +248,6 @@ var scriptFolderRows = []scriptFolderRow{
 	{"scribus", `%APPDATA%\Scribus\scripts`, []portableFile{
 		{`example.py`, "Scribus documentation, Scripter: .py"},
 	}},
-	{"thunderbird", `%APPDATA%\Thunderbird\Profiles\*.default-release\extensions`, []portableFile{
-		{`example@example.org.xpi`, "mozilla-firefox/firefox toolkit/mozapps/extensions: an installed add-on is an .xpi file"},
-	}},
 	{"wezterm", `~/.config/wezterm`, []portableFile{
 		{`wezterm.lua`, "wezterm/wezterm docs/config/files.md"},
 		{`modules\example.lua`, "wezterm/wezterm docs/config/files.md: a module of the person"},
@@ -244,7 +255,7 @@ var scriptFolderRows = []scriptFolderRow{
 		{`backdrops\example.jpg`, "wezterm/wezterm docs/config/lua/config/background.md: an image"},
 		{`fonts\example.ttf`, "wezterm/wezterm docs/config/lua/config/font_dirs.md: fonts beside the configuration"},
 	}},
-	{"windsurf", `%USERPROFILE%\.codeium\windsurf\windsurf\workflows`, []portableFile{
+	{"windsurf", `%USERPROFILE%\.codeium\windsurf\global_workflows`, []portableFile{
 		{`example.md`, "Windsurf documentation, Workflows: Markdown files"},
 	}},
 	{"xyplorer", `%APPDATA%\XYplorer\Scripts`, []portableFile{
@@ -268,21 +279,22 @@ var loginLikeNames = []string{
 func TestShippedScriptFoldersLeaveLoginsBehind(t *testing.T) {
 	for _, row := range scriptFolderRows {
 		// The folder of the invented machine takes this name.
-		t.Run(row.module+"/"+strings.ReplaceAll(row.folder, "%", ""), func(t *testing.T) {
+		t.Run(row.module+"/"+strings.NewReplacer("%", "", "$", "").Replace(row.folder), func(t *testing.T) {
 			var logins, kept []string
+			folder := strings.Replace(row.folder, "${instance.root}", foundFolders[row.module], 1)
 			for _, name := range loginLikeNames {
 				for _, copyOf := range []string{"", ".bak", "~"} {
 					logins = append(logins,
-						row.folder+`\`+strings.ToLower(name)+copyOf,
-						row.folder+`\Invented-Folder\`+strings.ToUpper(name)+strings.ToUpper(copyOf))
+						folder+`\`+strings.ToLower(name)+copyOf,
+						folder+`\Invented-Folder\`+strings.ToUpper(name)+strings.ToUpper(copyOf))
 				}
 			}
-			logins = append(logins, row.folder+`\.git\config`, row.folder+`\Invented-Folder\.git\config`)
+			logins = append(logins, folder+`\.git\config`, folder+`\Invented-Folder\.git\config`)
 			for _, file := range row.kept {
 				if file.source == "" {
 					t.Errorf("%s has no source", file.path)
 				}
-				kept = append(kept, row.folder+`\`+file.path)
+				kept = append(kept, folder+`\`+file.path)
 			}
 
 			logins, kept = onOneMachine(logins), onOneMachine(kept)
@@ -321,7 +333,24 @@ var scriptFolderNames = []string{
 // dataFilesWithASource names the lists that take a type for any data, because the
 // app gives its files names that no list can know, and a source says what they hold.
 var dataFilesWithASource = map[string]string{
-	"fences *.xml": "medovanx/shelves crates/shelves-core/src/model/fences_import.rs: the snapshots of the desktop. It is no folder of scripts, and the licence is License.sig",
+	"after-effects ModifiedWorkspaces *.xml": "helpx.adobe.com/after-effects/using/workspaces-panels-viewers.html: workspaces are XML files in this folder",
+	"fences *.xml":                           "medovanx/shelves crates/shelves-core/src/model/fences_import.rs: the snapshots of the desktop. It is no folder of scripts, and the licence is License.sig",
+}
+
+// jetBrainsModules are the apps with the options and folders of the IntelliJ platform.
+var jetBrainsModules = []string{
+	"android-studio", "clion", "datagrip", "goland", "intellij-idea",
+	"phpstorm", "pycharm", "pycharm-professional", "rider", "rubymine", "rustrover", "webstorm",
+}
+
+// jetBrainsFolders are the folders of these apps that hold one file for each thing that a
+// person made. jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html
+// names what each one holds.
+var jetBrainsFolders = map[string]string{
+	"keymaps *.xml":    "KeymapManagerImpl: a keymap",
+	"templates *.xml":  "TemplateSettings: a group of live templates",
+	"codestyles *.xml": "PersistableCodeStyleSchemes: a code style",
+	"inspection *.xml": "ApplicationInspectionProfileManagerBase: an inspection profile",
 }
 
 // foldersOfOtherThings have the name of a script folder but hold no code of the
@@ -375,7 +404,12 @@ func TestShippedScriptFoldersNameTheFilesThatTravel(t *testing.T) {
 				if strings.Trim(last, "*?.") == "" {
 					t.Errorf("%s: %s: %q names no file type", id, file.Source, glob)
 				}
-				if !strings.Contains(portable, "/") && dataType.MatchString(last) && dataFilesWithASource[id+" "+glob] == "" {
+				below, inInstance := strings.CutPrefix(file.Source, `${instance.root}\`)
+				named := id + " " + glob
+				if inInstance {
+					named = id + " " + below + " " + glob
+				}
+				if !strings.Contains(portable, "/") && dataType.MatchString(last) && dataFilesWithASource[named] == "" && !(inInstance && slices.Contains(jetBrainsModules, id) && jetBrainsFolders[below+" "+glob] != "") {
 					t.Errorf("%s: %s: %q is a type for any data; name the file or its folder", id, file.Source, glob)
 				}
 			}

@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
 func TestRedactText_ReplacesUserPathSegment(t *testing.T) {
@@ -210,5 +213,57 @@ func TestRedactText_HandlesFileURIs(t *testing.T) {
 	}
 	if counts[RedactRuleUserPath] != 1 {
 		t.Errorf("user-path count = %d, want 1", counts[RedactRuleUserPath])
+	}
+}
+
+// The name of a home folder of Linux or macOS goes too. A folder of that name inside another path stays.
+func TestRedactText_ReplacesHomeFolders(t *testing.T) {
+	for text, want := range map[string]string{
+		"dir=/home/anna/Music":                   "dir=/home/REDACTED/Music",
+		`{"a":"/Users/anna/x","b":"/home/anna"}`: `{"a":"/Users/REDACTED/x","b":"/home/REDACTED"}`,
+		"file:///home/anna/a.txt":                "file:///home/REDACTED/a.txt",
+		"PATH=/home/anna/bin:/home/anna/.local":  "PATH=/home/REDACTED/bin:/home/REDACTED/.local",
+		"/home/linuxbrew/.linuxbrew":             "/home/linuxbrew/.linuxbrew",
+		"/Users/Shared/x":                        "/Users/Shared/x",
+		"https://example.com/home/page":          "https://example.com/home/page",
+		"/srv/home/page and ./home/page":         "/srv/home/page and ./home/page",
+		"/home/REDACTED/Music":                   "/home/REDACTED/Music",
+	} {
+		got, counts := redactText(text, "", false)
+		if got != want {
+			t.Errorf("%q becomes %q, want %q", text, got, want)
+		}
+		if (counts[RedactRuleUserPath] > 0) != (text != want) {
+			t.Errorf("%q: %d replaced", text, counts[RedactRuleUserPath])
+		}
+	}
+}
+
+// A share changes files of a config set, and the save holds the checksums of what it has.
+func TestAShareHoldsTheChecksumsOfWhatItHas(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "v2")
+	writeCaptureFile(t, filepath.Join(root, "prefs.json"), []byte(`{"mail":"anna@example.com","dir":"C:\\Users\\anna\\Music"}`))
+	plan := testGenerationCapturePlan(t, "apps.v2", "instance-a", root, false, false)
+	request := testCaptureBundleRequest(t, dir, []*modules.Module{plan.Module}, []ConfigSetCapturePlan{plan})
+	request.Share = true
+	if _, err := CreateCaptureBundle(request); err != nil {
+		t.Fatal(err)
+	}
+	file, err := ExtractBundle(request.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Dir(file))
+	saved, err := manifest.LoadManifest(file)
+	if err != nil || len(saved.ConfigCaptures) != 1 {
+		t.Fatalf("%+v, %v", saved, err)
+	}
+	payload := filepath.Join(filepath.Dir(file), filepath.FromSlash(saved.ConfigCaptures[0].PayloadRoot))
+	if err := VerifyPayloadManifest(payload, saved.ConfigCaptures[0].PayloadManifest); err != nil {
+		t.Error(err)
+	}
+	if text, _ := os.ReadFile(filepath.Join(payload, "prefs.json")); strings.Contains(string(text), "anna") {
+		t.Errorf("the share has %s", text)
 	}
 }
