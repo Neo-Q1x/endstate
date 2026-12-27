@@ -157,9 +157,9 @@ func checkMappedTargetPolicy(request Request, instance modules.ConfigInstance, m
 	return nil
 }
 
-func mappedCaptureExcluded(value string, patterns []string) (bool, error) {
+func mappedCaptureExcluded(folder, value string, patterns []string) (bool, error) {
 	for _, pattern := range patterns {
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(value, pattern)
+		matched, err := bundle.ConfigPathMatchesExcludeGlob(folder, value, pattern)
 		if err != nil {
 			return false, err
 		}
@@ -289,13 +289,13 @@ func mappedCaptureRootExcludes(target string, source mappedCaptureRoot, excludes
 			}
 		}
 		if matches {
-			excluded, err := mappedCaptureExcluded(path.Base(root), excludes)
+			excluded, err := mappedCaptureExcluded("", path.Base(root), excludes)
 			if err != nil || excluded {
 				return excluded, err
 			}
 			if root != target {
 				relative := strings.TrimPrefix(target, strings.TrimSuffix(root, "/")+"/")
-				excluded, err = mappedCaptureExcluded(relative, excludes)
+				excluded, err = mappedCaptureExcluded(root, relative, excludes)
 				if err != nil || excluded {
 					return excluded, err
 				}

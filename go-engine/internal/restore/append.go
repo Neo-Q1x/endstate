@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 )
 
 // RestoreAppend implements the append restore strategy. It reads source content
@@ -28,10 +30,10 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 	}
 
 	// Read source content.
-	sourceData, err := boundary.readFile("source-read", source)
+	sourceData, err := boundary.readSettings("source-read", source, configdoc.SavedLines)
 	if err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("cannot read source: %v", err)
+		result.Error = sourceFailure("cannot read source", err)
 		return result, nil
 	}
 	sourceContent := string(sourceData)
@@ -41,10 +43,10 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 	targetExists := false
 	if _, statErr := boundary.stat("target-snapshot-stat", target); statErr == nil {
 		targetExists = true
-		targetData, readErr := boundary.readFile("target-snapshot-read", target)
+		targetData, readErr := boundary.readSettings("target-snapshot-read", target, configdoc.OwnLines)
 		if readErr != nil {
 			result.Status = "failed"
-			result.Error = fmt.Sprintf("cannot read target: %v", readErr)
+			result.Error = readFailure("cannot read target", readErr, target)
 			return result, nil
 		}
 		targetContent = string(targetData)
@@ -106,9 +108,9 @@ func RestoreAppend(entry RestoreAction, source, target string, opts RestoreOptio
 		return result, nil
 	}
 
-	if err := boundary.atomicWrite("target-atomic-write", target, []byte(mergedContent), 0o644); err != nil {
+	if err := boundary.atomicWrite("target-atomic-write", target, []byte(mergedContent), boundary.mergeMode(target)); err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("write failed: %v", err)
+		result.Error = writeFailure("write failed", err, target)
 		return result, nil
 	}
 	finished()

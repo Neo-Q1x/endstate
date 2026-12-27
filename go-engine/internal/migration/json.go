@@ -28,7 +28,7 @@ func applyJSONOperation(root string, operation modules.MigrationOperationDef) er
 	if !info.Mode().IsRegular() {
 		return localError(CodeUnsupportedFileType, fmt.Errorf("JSON target is not a regular file"))
 	}
-	data, mode, err := safepath.ReadRegularFile(target)
+	data, mode, err := configdoc.SavedJSON.Read(target)
 	if err != nil {
 		return mapPathError(err)
 	}

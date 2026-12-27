@@ -626,7 +626,7 @@ func (g *Guard) undoActions(ctx context.Context, plan *generationRevertPlan, rep
 				continue
 			}
 		}
-		keptParent, err := rollbackTransactionAction(ctx, action, g.registry, plan.replaceAny)
+		keptParent, err := rollbackTransactionAction(ctx, action, g.registry, plan.replaceAny, false)
 		plan.kept[index] = err != nil && plan.keepsValue(index, err)
 		if plan.leaves(index, err) {
 			continue

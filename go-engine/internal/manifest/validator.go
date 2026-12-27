@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -46,14 +45,14 @@ type ValidationError struct {
 //  2. PARSE_ERROR     - content must be valid JSON/JSONC
 //  3. MISSING_VERSION - "version" key must be present
 //  4. INVALID_VERSION_TYPE - "version" must be a JSON number
-//  5. UNSUPPORTED_VERSION  - "version" must be integer 1 or 2
+//  5. UNSUPPORTED_VERSION  - "version" must be 1 or 2, or 3 with "form" 1 or 2
 //  6. MISSING_APPS    - "apps" key must be present
 //  7. INVALID_APPS_TYPE    - "apps" must be a JSON array
 func ValidateProfile(path string) *ValidationResult {
 	res := &ValidationResult{Valid: false}
 
 	// 1. File must exist.
-	data, err := os.ReadFile(path)
+	data, err := readManifestFile(path)
 	if err != nil {
 		res.Errors = append(res.Errors, ValidationError{
 			Code:    "FILE_NOT_FOUND",
@@ -64,6 +63,10 @@ func ValidateProfile(path string) *ValidationResult {
 
 	// 2. Content must be parseable JSON/JSONC.
 	clean := StripJsoncComments(data)
+	if err := checkJSONSize(clean, ErrValidation); err != nil {
+		res.Errors = append(res.Errors, ValidationError{Code: "PARSE_ERROR", Message: err.Error()})
+		return res
+	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(clean, &raw); err != nil {
 		res.Errors = append(res.Errors, ValidationError{
@@ -94,14 +97,16 @@ func ValidateProfile(path string) *ValidationResult {
 				Message: `"version" must be a number`,
 			})
 		} else {
-			// Type is correct; check the value.
-			if math.Trunc(versionNum) != versionNum || versionNum < 1 || versionNum > 2 {
+			// Type is correct; check the value. A save of version 3 names its form.
+			if form, problem := formOf(versionNum, raw["form"]); math.Trunc(versionNum) != versionNum {
 				res.Errors = append(res.Errors, ValidationError{
 					Code:    "UNSUPPORTED_VERSION",
 					Message: `"version" must be integer 1 or 2`,
 				})
+			} else if problem != "" {
+				res.Errors = append(res.Errors, ValidationError{Code: "UNSUPPORTED_VERSION", Message: problem})
 			} else {
-				supportedVersion = int(versionNum)
+				supportedVersion = form
 			}
 		}
 	}
@@ -130,6 +135,10 @@ func ValidateProfile(path string) *ValidationResult {
 	if hasApps {
 		var apps []App
 		if err := json.Unmarshal(appsRaw, &apps); err == nil {
+			if err := (&Manifest{Apps: apps}).countTexts(ErrValidation); err != nil {
+				res.Errors = append(res.Errors, ValidationError{Code: "PARSE_ERROR", Message: err.Error()})
+				return res
+			}
 			res.Errors = append(res.Errors, ValidateManifestApps(&Manifest{Apps: apps})...)
 		}
 	}

@@ -318,7 +318,7 @@ func (e *TransactionExecutor) rollback(
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue
 		}
-		if _, err := rollbackTransactionAction(ctx, action, request.Registry, false); err != nil {
+		if _, err := rollbackTransactionAction(ctx, action, request.Registry, false, true); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf("rollback action[%d]: %w", index, err))
 			e.observeFailure(request.Observer, TransactionStageRollback, index, -1, action.Target, "", err)
 			continue

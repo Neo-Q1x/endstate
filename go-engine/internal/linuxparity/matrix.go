@@ -237,7 +237,7 @@ func moduleRestores(module *modules.Module, platform string) bool {
 		return false
 	}
 	if variant, ok := module.Platforms[platform]; ok {
-		return len(variant.Restore) > 0 || configDoesRestore(variant.Config)
+		return len(variant.Restore) > 0 || len(module.Crossings(platform)) > 0 || configDoesRestore(variant.Config)
 	}
 	return len(module.Restore) > 0 || configDoesRestore(module.Config)
 }

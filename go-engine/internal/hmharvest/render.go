@@ -97,7 +97,8 @@ func typedLeaf(codec *settingscodec.TypedCodec) (string, error) {
 
 // generate writes the flake that apply would write for this case alone.
 func (c typedCase) generate(stateDir string) (string, error) {
-	return nix.GenerateHomeFlakeWithPlacements(stateDir, nil, stateDir, nil, "", nil, []nix.TypedSetting{c.setting})
+	home, err := nix.GenerateHomeFlakeWithPlacements(stateDir, nil, stateDir, nil, "", nil, []nix.TypedSetting{c.setting})
+	return home.Ref(), err
 }
 
 // checkLeaf compares the built file with the fixture by the codec's own decoding.
@@ -181,11 +182,11 @@ func RenderTypedFixtures(ctx context.Context, registry *hmregistry.Registry, tim
 // configuration that defines only the program's settings must be listed, because
 // Home Manager would merge that definition into the typed module's file.
 func checkProjectionControl(backend *nix.Backend, work, program string) error {
-	flake, err := nix.GenerateHomeFlakeWithPlacements(work, nil, work, nil, "", nil, nil)
+	home, err := nix.GenerateHomeFlakeWithPlacements(work, nil, work, nil, "", nil, nil)
 	if err != nil {
 		return err
 	}
-	prepared, err := backend.PrepareHome(flake, false)
+	prepared, err := backend.PrepareHome(home.Ref(), false)
 	if err != nil {
 		return fmt.Errorf("evaluate the configuration without typed settings: %w", backendFailure(err))
 	}
@@ -200,11 +201,11 @@ func checkProjectionControl(backend *nix.Backend, work, program string) error {
 	if err := os.WriteFile(explicit, []byte(fmt.Sprintf("{ ... }: { programs.%q.settings = { }; }\n", program)), 0o600); err != nil {
 		return err
 	}
-	flake, err = nix.GenerateHomeFlakeWithPlacements(work, nil, work, nil, explicit, nil, nil)
+	home, err = nix.GenerateHomeFlakeWithPlacements(work, nil, work, nil, explicit, nil, nil)
 	if err != nil {
 		return err
 	}
-	prepared, err = backend.PrepareHome(flake, false)
+	prepared, err = backend.PrepareHome(home.Ref(), false)
 	if err != nil {
 		return fmt.Errorf("evaluate an explicit configuration that defines only %s settings: %w", program, backendFailure(err))
 	}

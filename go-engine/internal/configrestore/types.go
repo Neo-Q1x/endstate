@@ -81,6 +81,9 @@ type Action struct {
 	// Label is the authored reason of the restore declaration that produced
 	// this action. It is empty when the declaration has none.
 	Label string
+	// SourceInSetup is what an answer calls the source, which is a copy that the run removes.
+	// Empty means Source.
+	SourceInSetup string
 
 	SourceMode        os.FileMode
 	SourceIsDirectory bool
