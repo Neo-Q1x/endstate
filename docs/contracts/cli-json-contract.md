@@ -34,6 +34,10 @@ Every JSON output includes this envelope:
 }
 ```
 
+### Output Without `--json`
+
+Without `--json`, `plan`, `capture`, `apply`, `rebuild`, `restore`, `verify`, `doctor`, `bootstrap` and `version` print text for a person. The text comes from the same `data` and leaves out no warning, failure or reason. Apps with one reason share a line, and a text ends with the command that is left to run. A command in the text can be copied and typed as it is, and it has every option of the run that still applies: the one after a preview does what the preview showed, and a retry, a check and an undo cover what the run covered. A path or a name that a terminal cannot show or would change, for example one with a line break, is the word `FILE` in it, and a line says why. A value from a manifest or from the computer never starts a line of its own. Each app, setting, file, preference and check stands below a heading that says what its `status` says: a heading of a success has only items whose own status is one, and an item with another, a new or no status stands apart with its reason. One item has a status of a success and stands with what failed: an app that the check at the end of the run did not find. `status`, `summary.failed` and `outcome` do not count it; its `reason` is `missing`, or `check_failed` when the package manager gave no answer. The closing lines count what stands above them. When `apply`, `rebuild` or `restore` stops with an error, the text first says that it stopped, what the run did, and what it has no answer about. A run that changed something ends with its ID and the commands that undo it. Where Endstate cannot undo something, for example because the history of the run could not be written, a sentence says so and what the person can do. The text is no contract: its words and its order can change in any version, so a program uses `--json`. The other commands print `data` as indented JSON, in which `<`, `>` and `&` stay as they are. An error goes to stderr, and the exit code is the same with and without `--json`.
+
 ### Envelope Fields
 
 | Field | Type | Required | Description |
@@ -47,6 +51,8 @@ Every JSON output includes this envelope:
 | `testMode` | object | No | Present only for the internal disposable CI validation mode. Contains exactly `active: true`, `scenarioId`, and `moduleId`; omitted for ordinary runs. |
 | `data` | object | Yes | Command-specific result data |
 | `error` | object | No | Error object if `success` is false |
+
+Answers, events and setup files write `<`, `>` and `&` in a text as these characters, not as `\u003c`, `\u003e` and `\u0026`. A JSON reader gives the same value for both.
 
 ## Error Object
 
@@ -68,7 +74,12 @@ When `success` is `false`, the `error` field contains:
 
 ### Options that a command does not have
 
-`apply`, `capture`, `rebuild`, `restore`, `revert` and `export-config` refuse an option that they cannot follow, because without it the run could do more than the person asked for. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. This holds for an option that the engine does not know, such as a misspelt `--dry-run`, and for `--only`, `--exclude` and `--restore-filter` with a command of these six that does not limit itself by them (`capture --restore-filter` is ignored). `rollback` and `native` refuse every argument that they do not have. Other commands ignore an unknown option, also those that write.
+A command refuses an option that the engine does not know, such as a misspelt `--dry-run`, because without it the run could do more than the person asked for, or answer another question. The error is `MANIFEST_VALIDATION_ERROR`, its message names the option without its value, and nothing was changed. `rollback` and `native` refuse every argument that they do not have. Two commands go on without an unknown option:
+
+- `capabilities`, because a client asks it before it knows the options of this engine.
+- `schedule run`, because a saved task starts it and nobody reads its error. It writes one warning line to stderr that names the option without its value. The other subcommands of `schedule` refuse.
+
+`apply`, `capture`, `rebuild`, `restore`, `revert` and `export-config` also refuse `--only`, `--exclude` and `--restore-filter` where the command does not limit itself by them (`capture --restore-filter` is ignored). Every other option that the engine knows, but this command does not have, is ignored, except for those named below.
 
 `--dry-run` is refused with the same error by every command that writes and has no dry run: `capture`, `import`, `bootstrap`, `backup`, `account` and `schedule`. For the last three this holds for every subcommand. Commands that only read ignore it.
 
@@ -76,7 +87,7 @@ When `success` is `false`, the `error` field contains:
 
 An option with a value takes it as the next argument or after an equals sign: `--manifest setup.jsonc` or `--manifest=setup.jsonc`. `rollback` and `native` take only the first form and refuse the other one.
 
-Engines before this version ignored an option that they did not know everywhere, so check `commands.<command>.flags` in `capabilities` before you send a newer option.
+Engines before 2.39.0 ignored an option that they did not know everywhere, and 2.39.0 and 2.39.1 refuse it only in the six commands above, `rollback` and `native`. So check `commands.<command>.flags` in `capabilities` before you send a newer option.
 
 ### Error Fields
 
@@ -95,8 +106,9 @@ Engines before this version ignored an option that they did not know everywhere,
 | `MANIFEST_NOT_FOUND` | Manifest file does not exist |
 | `MANIFEST_PARSE_ERROR` | Manifest file is invalid JSON/JSONC |
 | `MANIFEST_VALIDATION_ERROR` | Manifest schema validation failed |
-| `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a preview with `--show-left-out` read it. Nothing was installed or written. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
-| `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty |
+| `MANIFEST_CHANGED` | `apply --expect-manifest-hash` got another hash than that of the setup file, or the file changed while a command read it. Nothing was installed or restored. With another hash, nothing was looked up either. `detail` has `path`, `expected` and `actual`. Additive in schema 1.x. See *Manifest hash*. |
+| `MANIFEST_WRITE_FAILED` | Manifest file could not be written or is empty. For [`saves`](#command-saves), a kept save could not be written |
+| `SAVE_NOT_NEWEST`, `SAVE_NOT_KEPT` | [`saves undo`](#command-saves) cannot take back or go back to this save |
 | `PLAN_NOT_FOUND` | Plan file does not exist |
 | `PLAN_PARSE_ERROR` | Plan file is invalid |
 | `CATALOG_PLAN_INVALID` | A tracked catalog bundle or its production module/validation catalog cannot be resolved; safe failure details identify affected module IDs and stable reasons without filesystem paths |
@@ -123,9 +135,36 @@ Engines before this version ignored an option that they did not know everywhere,
 | `CONFIRMATION_REQUIRED` | `rebuild` was invoked for a live run (restore on, not `--dry-run`) without `--confirm`. Raised before any mutation, so the refusal has no side effects. Additive in schema 1.x. |
 | `NOT_SUPPORTED` | The requested operation is not supported on the current platform (e.g. schedule registration without a usable native backend), or the input mode is unsupported (e.g. `rebuild --from <URL>`, or `import --from <source>` for an unrecognised source). Additive in schema 1.x. |
 | `TASK_REGISTRATION_FAILED` | Native schedule registration or cleanup failed; detail identifies the stable phase and reason. Additive in schema 1.x. |
+| `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run of Endstate that uses the package managers, or its drift check ended without a result. Additive in schema 1.x. |
+| `INSTALLER_RUNNING` | An installer that `install-updates` started, or the permission window that it opened, is there for ten minutes or longer. The command waits no longer and started nothing. `detail` has `source`, `ref`, `since` (ISO 8601, UTC) and, when it is known, `name`. See [An installer that does not end](#an-installer-that-does-not-end). Additive in schema 1.x. |
 | `BACKUP_SETUP_REQUIRED` | Scheduled backup needs an existing Cloud backup row; save the first version manually before automatic delivery can start. Additive in schema 1.x. |
 | `ARTIFACT_VERSION_MISMATCH` | Unix bootstrap detected an incomplete or mismatched release. Extract the matching executable and catalogue together. |
 | `BACKUP_UPLOAD_UNCERTAIN` | A legacy scheduled create may have reached Cloud but lacks a safe replay key; automatic retry is suppressed. Check Cloud versions, then run `endstate schedule discard-upload --artifact-sha256 <sha> --confirm` to remove that uncertain retry record while retaining its local capture. Additive in schema 1.x. |
+
+### One run of the package managers at a time
+
+Only one run of a user uses the package managers at a time. `capture`, `apply`, `verify`, `plan`, `rebuild`, `restore`, `rollback`, `native`, `schedule run`, `scan`, `updates`, `saves keep`, `saves refresh`, `saves undo` and `install-updates` wait while another run of the same user uses them. This holds for the app, the terminal and the scheduled check, also when they have different state folders.
+
+- A command that waits sends the [`waiting` event](event-contract.md#waiting-event). Without `--events jsonl` it writes one line to stderr, when stderr is a terminal. There is no time limit, except beside an installer that does not end. Until the wait ends, the command has changed nothing, so a client or a person can stop it.
+- **No command waits for `updates`.** A command that finds `updates` at work stops it, and starts within two seconds. `updates` itself waits like the others, stops nobody, and lets a waiting command go first.
+- `schedule run` waits at most one hour. See [`schedule run` response](#schedule-run-response).
+- `restore` waits only when the manifest has something to restore, and without `--enable-restore` only when it asks a package manager where the settings of `configCaptures` go. `plan --target` never waits, because it starts no package manager.
+- The lock is the file `package-managers.lock` in `%LOCALAPPDATA%\Endstate` on Windows, and in `~/.local/share/endstate` on Linux and macOS. No setting moves it: not `ENDSTATE_STATE_ROOT`, and no XDG variable. A command that waits also holds `package-managers.wanted` in the same folder, and `updates` ends when it sees that. The system frees both when a process ends, also when the process was killed. Do not delete the files.
+- When the engine cannot use `package-managers.lock`, the command goes on without it. When it cannot use `package-managers.wanted`, the command waits until `updates` has ended.
+
+#### An installer that does not end
+
+An installer can run for long, wait for an answer that nobody gives, or go on when somebody ends the run that started it. The free lock then does not say that nothing works. So `install-updates` names its installer in `installer-running.json` beside the lock, from directly before its start, or from the permission window that Endstate opens itself, to its end.
+
+- While the installer runs, every command of the list above waits, also when the lock is free. Its `waiting` event names the app and `since`.
+- When the installer is ten minutes old, the command fails with `INSTALLER_RUNNING` and has started nothing. A command that starts later fails at once, and so does `install-updates --dry-run`.
+- `scan` goes on. On Windows it then starts no package manager: `winget`, `msstore` and `chocolatey` are `failed` with the reason `installer_running`, and the apps come from the uninstall list alone. `saves list` needs no package manager and works.
+- An installer whose process has ended blocks nothing, whatever the file says. When the system cannot say whether it is the same process, it counts as running.
+- Endstate ends no installer. The person answers its window, or waits. A large app can take long.
+
+**Limits:** After its package manager has ended, an installer counts only when the list of processes showed that it belongs to it, and when it works from a folder for temporary files, a store of installers, or is Windows Installer. One that works from any other folder, or that starts and hands over between two looks, is not seen.
+
+**Not covered:** a package manager that a person starts outside Endstate, and a run of another user of the same computer. `native` changes packages as the administrator, who is another user.
 
 ### Internal disposable validation mode
 
@@ -165,33 +204,69 @@ descriptor identity was not established.
 | `source` | string | No | Stable WinGet source related to the warning (`winget` or `msstore`) |
 | `ref` | string | No | Package reference related to the warning |
 | `moduleId` | string | No | Config module ID related to the warning. Additive in schema `1.0`. |
+| `target` | string | No | The target of the restore item that the warning is about, letter for letter as in `target` of `restoreItems[]`, of the `results[]` of `restore` and of the `restore-item` event. `restore_entry_beside_module` has it. Additive in schema `1.0`. |
+| `terminalHint` | string | No | The option that changes the outcome, for a person at a terminal. `only_settings_left_out` has it, and so have `left_out_joined`, `uncertain_match`, `uncertain_match_left_out`, `earlier_settings_kept`, `restore_entry_beside_module`, `restored_before_first_start`, the `config_not_carried` of `restore` that names another command and the `restore_entries_not_selected` that gives a number. Additive in schema `1.0`. |
+| `undoCommands` | array of strings | No | The commands that take back a lasting right of the account, one line for a terminal each. `backend_setup_required` and `backend_setup_manual` can have it. Additive in schema `1.0`. |
+
+An app shows `message` word for word. It does not show `terminalHint`, whose options its user never sees, but offers the same choice in its own way.
 
 The defined warning codes are:
 
-- `optional_driver_unavailable`: an optional driver could not participate; independent available lanes continue.
+- `provenance_write_failed` (`apply`; for `rebuild` in `data.apply.warnings`; package-driver lanes): the run installed apps and could not write its history, so `rollback` does not know them. The message names the folder. The Nix, Homebrew and Flatpak lanes give the error `PROVENANCE_WRITE_FAILED` instead. It does not change the outcome. Additive in schema `1.0`.
+- `optional_driver_unavailable`: an optional driver could not participate; independent available lanes continue. In `capture` it says that the driver is not installed, so nothing is missing. When its list fails, the code is `capture_source_unavailable`.
 - `possible_duplicate`: different package drivers report or declare the same qualifying display name. Every entry remains present and independently routed.
 - `module_catalog_unavailable` (`capture`): no config module catalog could be reached, so the capture records installed apps but none of their settings. Emitted when no repo root resolves; a catalog that loads but contains no modules is a correctly configured install that matched nothing and does NOT warn, and an unreadable catalog is a hard `CAPTURE_FAILED` rather than a warning. Not emitted under `--sanitize`, which opts out of config modules deliberately.
 - `source_inventory_unmapped` (`plan`, `apply`, `verify`): `sourceInventory` packages that nothing explains on this system: no module, package catalogue entry, `leftBehind` note, suggestion or dependency section. The message ends with the package list.
 - `source_inventory_dependencies` (`plan`, `apply`, `verify`): `sourceInventory` packages that the capture filed under a library, font or debug section (see `sourceInventorySections`). Other programs pull these in, so the engine does not install them by name. The message ends with the package list. It is advisory: it does not make the outcome `partial`.
 - `restore_filter_unknown_module` (`verify`): an entry of `--restore-filter` names no module of the catalog, so it scopes no check. The reserved word `_manifest` is no such entry. The `moduleId` field carries the entry. Entries are checked against the full catalog, not the platform-filtered one. Not emitted when the catalog cannot be loaded or is empty.
-- `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. One warning gives their number and the modules that they name, and says that their files stay in the setup and that `_manifest` selects them. For each module with settings of an older save that a restore leaves alone, also a part of one entry, a warning with `moduleId` names them and gives the reason. A run with one of these warnings did not restore everything, also when its status is a success. See *Which restore entries a filter selects*.
-- `network_path_not_checked` (`plan`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` lists them. See *Paths on a network share*.
+- `restore_entries_not_selected` (`plan`, and `apply`, `restore`, `rebuild` with restore enabled): `--restore-filter` left out restore entries that belong to no module of the catalogue. One warning gives their number and the modules that they name, and says which of their files stay in the setup; its `terminalHint` says that `_manifest` selects them. An entry whose file the setup does not have does not count. For each module with settings of an older save that a restore leaves alone, also a part of one entry, a warning with `moduleId` names them and gives the reason. `plan`, `apply`, `restore` and `rebuild` on Linux and macOS give such a warning also without the option, for entries that do not run on this system (see *An entry that its module does not know*). A run with one of these warnings did not restore everything, also when its status is a success. See *Which restore entries a filter selects*.
+- `restore_entry_beside_module` (`apply`, `restore`, also as a dry run; for `rebuild` in `data.apply.warnings`): a restore entry that names no module meets a place of a module that the same run restores, so it was not written. One warning per entry: `message` names its target, and `target` has it for a client. The item of the entry with this target is `failed` with the `reason` `target_collision`. `terminalHint` gives the option that restores it, says that the option writes every entry that names no module, and gives the order of the undo. It is absent for an entry whose `source` lies in the folder of a module. Additive in schema `1.0`; see *An entry beside a module in a restore*.
+- `restored_before_first_start` (`apply`, `restore`, also as a dry run; for `rebuild` in `data.apply.warnings`): restore entries that name no module write into the profile of LibreOffice, and its settings file has no sign of a first start. They are written, and the first start can replace them. One warning names up to three targets and the number of the others, and asks for the start and another restore. `terminalHint` has the command that restores every entry that belongs to no app. The warning does not change the `outcome`. Additive in schema `1.0`.
+- `network_path_not_checked` (`plan`, and `apply` and `rebuild` with `--dry-run`): the manifest has `verify` entries whose `path` or `command` leads to a network share. The message names each of these paths, and `networkPaths` of `plan` lists them. See *Paths on a network share*.
 - `restore_without_module` (`plan`): the file holds restore entries that name no config module, and `apply` with restore on would run them on this system, or on the system of `--target`. One warning gives their number and every destination as the file writes it: the target path, or the registry key and the value name. It never gives the saved value. Additive in schema `1.0`; see **Plan for Another System**.
-- `only_settings_left_out` (`plan`, `apply`, `rebuild`): `--only` left out settings that belong to no app of the file, or settings of an older save that a restore leaves alone. The `moduleId` field carries the module to add to `--only`, or the one whose settings stay behind, and is absent when no ID brings them; the message says which it is. Additive in schema `1.0`; see **App-Subset Selection (`--only`)**.
+- `only_settings_left_out` (`plan`, `apply`, `rebuild`): `--only` left out settings that belong to no app of the file, or settings of an older save that a restore leaves alone. The `moduleId` field carries the module to add to `--only`, or the one whose settings stay behind, and is absent when no ID brings them. `message` says in plain words what stays out and why. When an option brings these settings, `terminalHint` names it, and it is absent for settings that stay behind in any case. Additive in schema `1.0`; see **App-Subset Selection (`--only`)**.
 - `home_manager_secrets_not_placed` (`plan`, and `apply`, `rebuild` with restore enabled; Linux and macOS): `homeManager.secrets` names secrets, but this run has no configuration for Home Manager that would place them: no `settings`, `config` or `flake`, and no selected config set that Home Manager places. Nothing of them comes. Not emitted when the filter leaves out `homeManager`. Additive in schema `1.0`.
-- `store_source_unavailable`: Store enumeration failed while another selected source produced usable inventory.
-- `winget_source_unavailable`: community-source enumeration failed while Store produced usable inventory.
+- `store_source_unavailable`: Store enumeration failed, or gave only a part of its apps, while another selected source produced usable inventory. The save has that part.
+- `winget_source_unavailable`: the same for the community source, also when Winget no longer has it or a policy forbids it.
+- `winget_details_unavailable` (`capture`, `scan`): Winget gave its list of apps, and not the details of each one, which name the uninstall entries of a package. Winget counts as read. See **What failed (`capture`)**. Additive in schema `1.0`.
+- `capture_source_unavailable` (`capture`): a source of installed apps failed, or gave only a part of its list, so apps of it are missing from the save. One warning per source: `driver` names it, and `source` is the `id` of its row in `discovery.sources[]` on Linux. A source that is not installed is no failure and gives none; only the community source of Winget is expected on each Windows, and has its own code. See **What failed (`capture`)**.
+- `settings_not_saved` (`capture`): settings of a module are on this computer, and at least a part of them could not be saved. One warning per module, which `moduleId` names. Additive in schema `1.0`; see **What failed (`capture`)**.
+- `settings_catalog_unavailable` (`capture`): the catalogue of preferences could not be loaded, so the capture read no preferences although `--portable` or an earlier save asks for them. The save keeps the preferences of the earlier save, except the ones of an app that the run excludes.
+- `settings_path_unavailable`, `settings_path_unreadable` and `settings_path_unsafe` (`capture`, in `discovery.warnings[]`; Linux): a settings file that Home Manager could carry was not captured, because its place could not be found, because it is there and could not be read, or because it is a link, no ordinary file or too large. One warning per file; the message names no path. The capture goes on.
+- `settings_content_unsupported` (`capture`, in `discovery.warnings[]`; Linux): such a file has content that the reviewed rules of its format do not allow in a save, so it was not captured.
+- The other `settings_` codes in `discovery.warnings[]` (`capture`; Linux) say why the settings of an app that is there cannot go through Home Manager. The reason lies in the catalogue and not on the computer:
+  - `settings_adapter_excluded`: the review of the app decided against it.
+  - `settings_adapter_unbound`: no module of the catalogue is connected to the reviewed entry.
+  - `settings_adapter_missing` and `settings_module_mismatch`: a module names a reviewed entry that does not exist, or one that belongs to another module.
+  - `settings_adapter_review_stale`: the entry changed after its review.
+  - `settings_linux_variant_missing`: the module has no part for Linux.
+  - `settings_package_mismatch`: no package of the catalogue connects the app with the module.
+  - `settings_generation_missing`: the module does not have the generation of settings that the entry names.
+  - `settings_target_mismatch`: the files of the entry are not those of the module.
+  - `settings_target_excluded` and `settings_secret_boundary`: the module leaves out one of these files, or marks one as secret.
+  - `settings_codec_unavailable` and `settings_content_policy_unavailable`: the engine does not know the format, or has no rules for what a save may hold of it.
+  - `settings_strategy_unavailable`: the module restores the settings in a way that does not fit the entry.
+- `snap_command_evidence_unavailable` (`capture`, in `discovery.warnings[]`; Linux): Snap gave some of its apps without a command that a person can start, so the capture left them out. Such an entry can be content for other apps, or snapd did not answer completely. One warning for all of them.
 - `store_version_unpinned`: `capture --pin` omitted unreliable exact Store versions; one aggregate warning reports the affected count.
+- `uncertain_match` and `uncertain_match_left_out` (`capture --update`): an installed app could be one of the save, or one that the save left out, and nothing proves it. It is not added, except a Chocolatey package that only has the name of an app of the save. `source` and `ref` name it. With `--exclude`, also in a new capture, `uncertain_match` says that the app in `source` and `ref` is left out, and that another one like it stays in the save. Additive in schema `1.0`; see **Leaving Items Out (`capture --exclude`)** and **Updating a Save (`capture --update`)**.
+- `excluded_same_app_left_out` (`capture --exclude`): an app left the save although `--exclude` does not name it, because it is the same installation as one that it names. `source` and `ref` name it, and the message names both. Additive in schema `1.0`; see **Leaving Items Out (`capture --exclude`)**.
+- `left_out_joined` (`capture --update`): an entry of `leftOut` is the same app as one that the save holds, which nobody could say when it was left out. The app stays in the save, and the entry leaves the list. The message names both, and `terminalHint` the option that leaves the app out. `source` and `ref` name the app of the save. The warning comes once, with the update that joins the two. It does not come for a package that the person left out and that only shares an uninstall entry with the app of the save: that choice stays in `leftOut`. Additive in schema `1.0`; see **Updating a Save (`capture --update`)**.
+- `apps_wait` (`plan`, `apply`, `rebuild`, `restore`, `verify`): the save holds [apps that wait](#an-app-that-waits). The run leaves them alone: it does not install them and does not check them. The message names them, and says of each one which entry it can be when the save has a name or a key for that entry. It says what the save holds and what the run did, and nothing about a later save. `error.message` never repeats it, nor any other warning about the save: such a text has names that the maker of the save chose, and an error reads as words of Endstate. Additive in schema `1.0`.
+- `pinned_version_kept` and `pinned_version_dropped` (`capture --update`): the save holds a version of an app, and this computer has another one or has it from another package manager. The code says what the save has now. `source` and `ref` name the installed app. Additive in schema `1.0`; see **Updating a Save (`capture --update`)**.
+- `earlier_settings_left_out`, `earlier_settings_kept`, `earlier_settings_unchecked` and `earlier_settings_not_found` (`capture --update`): the earlier save has settings that Endstate does not save now, cannot check, or did not find on this computer. The code says what the new save has. `moduleId` names the module, and is absent for settings that name none. Additive in schema `1.0`; see **Updating a Save (`capture --update`)**.
+- `config_not_carried` (`plan`, `apply`, `rebuild`, `verify`, `capture`): configuration of the setup that the result does not have. On another system or for a module without entries for this one, see **Cross-OS Bundles**. In `capture --update`, the new save has no `restore` entry whose source is not a plain path in the folder of the setup; one warning names the first ten of them, together with the files for Home Manager that it leaves out for the same reason. See **Updating a Save (`capture --update`)**. `capture` gives this warning too when it leaves out a `homeManager.config` for that reason. Another warning names each file for Home Manager that the new save names by a plain path and does not hold, the first ten of them. Endstate looks for such a file only in the save. Until the save has it, `apply` with `--enable-restore` and `rebuild` can stop with `INSTALL_FAILED` before they install anything. In `plan`, `verify`, and `apply` and `rebuild` with restore enabled (Linux and macOS), one warning names the files for Home Manager whose source in an archive is not a plain path, each with its target and its source, the first ten of them. The run leaves them out and goes on with everything else. A plain path without its file in the archive gives no such warning. A run that does not select the `homeManager` configuration does not give this warning.
+- `pin_not_supported` (`capture`; Linux, macOS): `--pin` was given, but Nix, Homebrew and Flatpak cannot install an exact version, so the save holds no `version`. Additive in schema `1.0`; see **Version capture and pinning**.
 - `home_manager_collision_check_incomplete` (`apply --dry-run`): the configuration that the engine renders has a recursive declaration or no parent configuration metadata, so preview compared other owners only with the evaluated Home Manager targets. Apply builds the activation and checks its exact files before any settings writer runs. For an input with no parent configuration metadata, neither preview nor apply sees its `dconf.settings` keys. The warning never blocks the preview or changes a row's status. Additive in schema `1.0`.
 - `home_manager_not_evaluated` (`apply --dry-run`; for `rebuild --dry-run` in `data.apply.warnings`): the setup brings its own Home Manager configuration (`homeManager.flake` or `homeManager.config`), and the dry run did not evaluate it. So neither the configuration nor the captured settings that go into the same activation were checked against each other or against other owners. Exactly one warning per run, in place of `home_manager_collision_check_incomplete`. It does not come when a filter leaves the configuration out or when the person has a Home Manager configuration of their own. Additive in schema `1.0`.
 - `include_outside_setup` (`plan`, also with `--target`; `apply`, `restore`, `rebuild`, `verify`; for `rebuild` in `data.apply.warnings`): an `includes` entry brought at least one file from outside the folder of the setup. The message names each of these files by its full path, also a file that another include names and one that a link in the folder leads to. The files are loaded and count as a part of the setup. Exactly one warning per run. A client that shows a setup before it runs shows this message. Additive in schema `1.0`.
-- `backend_setup_required` (`plan`, `apply`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. `apply` reports it when neither `--bootstrap-backends` nor `--no-bootstrap` is given. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
+- `profile_path_pending` (`apply --dry-run`, for `rebuild --dry-run` in `data.apply.warnings`; Linux, macOS): the links to the managed commands in `~/.local/bin` are out of date, and the live run updates them. Nothing is wrong.
+- `backend_setup_required` (`plan`, `apply`, `verify`; Linux): programs need the `nix` backend and it does not work on this host. An apply with `--bootstrap-backends` can set it up. When the setup gives the account a lasting right, `undoCommands` is a list of the commands that take it back, one line for a terminal each; this holds for `backend_setup_manual` too, and the field is absent otherwise. `apply` reports it when neither `--bootstrap-backends` nor `--no-bootstrap` is given. Additive in schema `1.0`; see **One-Time Backend Setup on Linux**.
 - `backend_setup_manual` (`plan`, `apply`, `verify`; Linux): the same, on a host where this process cannot run the setup. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_cancelled` (`apply`; Linux): the person closed the authorization window. Additive in schema `1.0`.
 - `backend_setup_not_authorized` (`apply`; Linux): authorization was refused, or nothing on the host could ask for it. KDE reports a closed window this way too. The message ends with the command for a terminal. Additive in schema `1.0`.
 - `backend_setup_blocked` (`apply`; Linux): a staged or downloaded system update comes first; the message says how to finish it. The engine asked for no authorization. Additive in schema `1.0`.
-- `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, or the backend did not answer after it. Additive in schema `1.0`.
-- `input_provenance_unavailable` (`capture`): a package, or the Home Manager declaration, was left out because it has no address that a setup file can carry. Either no portable source is known, or Endstate recognises a password or a token in the address (as user information before the host, or in the query or the fragment). It does not recognise a token in the path, or a short one that stands alone before the host. The message names the package or the part of Home Manager and never the address. Of recorded Home Manager settings only the named program, file or field is missing. A plain user name such as `git@` is no login. The capture is then `additiveOnly`.
+- `backend_setup_failed` (`apply`; Linux): the distribution's repositories did not offer the packages, the setup step failed, SELinux refused the rules of the official installer, or the backend did not answer after it. Additive in schema `1.0`.
+- `input_provenance_unavailable` (`capture`): a package, or the Home Manager declaration, was left out because it has no address that a setup file can carry. Either no portable source is known, or Endstate recognises a password or a token in the address (as user information before the host, or in the query or the fragment). It does not recognise a token in the path. The message names the package or the part of Home Manager and never the address. Of recorded Home Manager settings only the named program, file or field is missing. A plain user name such as `git@` is no login. In an address with `http` or `https`, also as in `git+https`, a name that stands alone before the host is one, unless it is `git` or equals a part of the path, also as `~name`. `capture --update` also leaves out what the existing manifest holds with such an address, unless this computer gives an address without a login. The capture is then `additiveOnly`.
 - `config_secret_scope_conflict` (`capture`): a module's registry capture entry overlaps the module's own secret declaration, so capture skipped that entry and captured the module's other settings. One warning per affected module; `moduleId` names the module, and the same message appears in that module's `configModules[].warnings`. Additive in schema `1.0`.
 - `desktop_settings_not_read` (`capture`; Linux): GNOME Shell or Plasma is installed, but the capture runs outside a graphical session (neither `WAYLAND_DISPLAY` nor `DISPLAY` is set), as over ssh or from a TTY, so it holds no desktop settings. A capture from any graphical session, also one of another desktop, does not give it. At most one per capture, and none for a capture with `--only`. Additive in schema `1.0`.
 - `setting_conflict` (`apply`, `restore`, `rollback`; Linux): the command first undid an interrupted restore, and kept a desktop setting that changed after it. One warning per setting, which names it. A dry run gives the same warning when a live run would keep the setting. A command that is refused or fails after this recovery names the setting in `error.message` too. On its own it is advisory. The command does not write that setting itself, see "Interrupted restore"; for an inline `restore` entry that would write it, a second warning with this code says that its target is not restored, and holds the cause and the next step. Additive in schema `1.0`.
@@ -287,6 +362,18 @@ endstate capabilities --json
         "supported": true,
         "flags": ["--json"]
       },
+      "scan": {
+        "supported": true,
+        "flags": ["--manifest", "--json", "--events"]
+      },
+      "updates": {
+        "supported": true,
+        "flags": ["--json", "--events"]
+      },
+      "version": {
+        "supported": true,
+        "flags": ["--json"]
+      },
       "profile": {
         "supported": true,
         "flags": ["--json"]
@@ -300,7 +387,8 @@ endstate capabilities --json
       "streaming": false,
       "parallelInstall": true,
       "configModules": true,
-      "profileInspection": true
+      "profileInspection": true,
+      "profileArchives": true
     },
     "platform": {
       "os": "windows",
@@ -330,6 +418,8 @@ endstate capabilities --json
 
 `features.profileInspection` is an additive boolean. When true, `profile inspect <manifest-path> --json` is supported. Consumers MUST use this feature flag rather than probing a generic subcommand shape.
 
+`features.profileArchives` is an additive boolean. When true, `profile validate` and `profile inspect` take a save as its archive (`.endstate` or `.zip`), and `plan`, `apply`, `verify` and `restore` use the files in it. A client can then give the archive to these commands, to `rebuild` and to `scan`, and needs no reader of its own. `profile list` does not list archives. `export-config` takes an archive too, and its `manifest.snapshot.jsonc` is then a copy of the archive, not of its manifest.
+
 `features.desktopSettings` is an additive object. `supported` is true on Linux, and
 `backends` lists the backends of this build, `gsettings` for GNOME and `kconfig` for KDE
 Plasma. On other platforms `supported` is false and `backends` is `[]`. The object
@@ -343,6 +433,11 @@ limits everything that a restore writes, and `plan` and a preview list it in
 that selects what belongs to no module. Consumers MUST read the word from there, and MUST
 treat an absent object as an engine without this limit.
 
+`features.captureNames` is an additive boolean. When it is `true`, every answer of
+`capture` has `modulesWithoutApp`, and `excludeId`, `names` and `moduleIds` at each app
+(see *The same app in two answers*). A client that needs them asks here before the
+capture. An absent value means `false`.
+
 `features.hostedBackup.providerKind` is an additive string with one of two
 values: `endstate-cloud` for the normalized managed issuer, or `self-hosted`
 for every other effective issuer. Consumers MUST fail closed for managed-only
@@ -350,11 +445,20 @@ offers when the field is absent or unrecognized.
 
 ---
 
+## Command: `version`
+
+`endstate version` and `endstate --version` print one line, `endstate <version>`. With `--json` they give the standard envelope with `command` `version`, and `data.version` equals `cliVersion`.
+
+`--version` belongs to no other command, which refuses it as an unknown option. Engines without `version` in `capabilities` print the usage text for `--version` and exit with 0, so a script must check the form of the line. A client that needs more than the version uses `capabilities`.
+
+---
+
 ## Command: `profile inspect`
 
-Inspects one extracted manifest without evaluating the current machine:
+Inspects one save, or one manifest, without evaluating the current machine:
 
 ```powershell
+endstate profile inspect ./workstation.endstate --json
 endstate profile inspect ./manifest.jsonc --json
 ```
 
@@ -402,9 +506,9 @@ The standard envelope retains `command: "profile"` and schema 1.x. On success, `
 }
 ```
 
-`profile.name` and `profile.capturedAt` are nullable strings; `manifestVersion` is an integer and `manifestPath` is a string. `capturedAt` uses non-empty manifest `captured`, then sibling metadata `capturedAt`, then null; a conflict can emit a diagnostic warning without changing precedence. All summary values and `capturedEntryCount` are non-negative integers. `apps`, `settingsApps`, `warnings`, `packageRefs`, `moduleIds`, and `candidateAppIds` are always present and non-null.
+`profile.name` and `profile.capturedAt` are nullable strings; `manifestVersion` is an integer and `manifestPath` is the path that the command was given. `capturedAt` uses non-empty manifest `captured`, then sibling metadata `capturedAt`, then null; a conflict can emit a diagnostic warning without changing precedence. All summary values and `capturedEntryCount` are non-negative integers. `apps`, `settingsApps`, `warnings`, `packageRefs`, `moduleIds`, and `candidateAppIds` are always present and non-null.
 
-`apps[]` entries include opaque unique `id` plus raw `manifestAppId`. Before presentation sorting, `id` is `app:<case-folded-manifest-app-id-or-unnamed>:<one-based-occurrence-among-that-case-folded-id-in-resolved-manifest-order>`. `associationStatus` is exactly `included`, `not_in_profile`, `ambiguous`, or `unresolved`. Each owned module selects one verified owner-ref tier: `configCaptures[].sourceInstance.evidence.ref`, successfully verified embedded snapshot refs, then trusted-catalog refs for that already-owned module. The first non-empty tier wins; lower tiers cannot add candidates or override it. Selected refs are trimmed, case-insensitively deduplicated, and sorted. An Apps candidate exactly case-insensitively intersects selected refs: one is included, multiple ambiguous, zero with refs not-in-profile, and no refs unresolved.
+`apps[]` entries include opaque unique `id` plus raw `manifestAppId`. They have `maker` and `icon` by the rules of [`plan`](#command-plan), when the folder `app-looks` lies beside the manifest. Before presentation sorting, `id` is `app:<case-folded-manifest-app-id-or-unnamed>:<one-based-occurrence-among-that-case-folded-id-in-resolved-manifest-order>`. `associationStatus` is exactly `included`, `not_in_profile`, `ambiguous`, or `unresolved`. Each owned module selects one verified owner-ref tier: `configCaptures[].sourceInstance.evidence.ref`, successfully verified embedded snapshot refs, then trusted-catalog refs for that already-owned module. The first non-empty tier wins; lower tiers cannot add candidates or override it. Selected refs are trimmed, case-insensitively deduplicated, and sorted. An Apps candidate exactly case-insensitively intersects selected refs: one is included, multiple ambiguous, zero with refs not-in-profile, and no refs unresolved.
 
 `ownerId` is non-null only for included/not-in-profile; `appId` is non-null only for included; `appIncluded` is true iff included; and `candidateAppIds` is the single Apps row `id` for included, sorted Apps row IDs for ambiguous, and empty otherwise. Settings row IDs are `settings:<app-row-id>` for included, `settings:<absent-owner-key>` for not-in-profile, and `settings:module:<canonical-module-key>` for ambiguous/unresolved. An included `ownerId` is its Apps row `id`; an absent-owner key is `package:` plus the complete sorted case-folded selected-ref set joined by `|`, and modules group only when this whole key is identical. Only `included` can make `apps[].hasSettings` true. `included` and `not_in_profile` contribute to `verifiedSettingsAppCount`; `ambiguous` and `unresolved` contribute to `unidentifiedSettingsRowCount`.
 
@@ -416,7 +520,9 @@ Apps display names use captured app `displayName`, first sorted package ref, the
 
 Apps/settings rows sort by case-folded display name then row ID; package/module/candidate arrays by case-folded value then original value; warnings by code then message. Each warning has `code`, engine-authored `message`, and `impact`, where impact is exactly `diagnostic` or `inventory_incomplete`.
 
-The command accepts only an extracted manifest path and is read-only. Its includes must be relative `.json`, `.jsonc`, or `.json5` files within the root manifest directory; absolute, extensionless/profile-name, directory, bundle, and escaping includes fail with `MANIFEST_VALIDATION_ERROR` and are never extracted. A missing path is a structured usage failure, never a panic or human-only stdout result. Missing, malformed, and invalid manifests use the existing `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` errors, respectively.
+`sourceInventory` is the one of the setup: an object with a list of package names for each package manager. It is absent when the setup has none.
+
+The command accepts the path of a save (`.endstate` or `.zip`) or of a manifest, and installs and restores nothing. For a save that it can read, it gives the same as for the manifest among the unpacked files, except for `profile.manifestPath`. It unpacks a save below the state folder of Endstate and removes the unpacked files before it answers. The includes of a manifest must be relative `.json`, `.jsonc`, or `.json5` files within the root manifest directory; absolute, extensionless/profile-name, directory, bundle, and escaping includes fail with `MANIFEST_VALIDATION_ERROR` and are never extracted. A missing path is a structured usage failure, never a panic or human-only stdout result. Missing, malformed, and invalid manifests use the existing `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` errors, respectively. For a save the command has the errors of `plan`, and those of the unpacking: `INTERNAL_ERROR` with `detail.reason` `not_enough_space` or `name_too_long`, `MANIFEST_PARSE_ERROR` with the message "Endstate could not unpack this save.", and `MANIFEST_CHANGED` when the file changed while the command read it.
 
 ---
 
@@ -460,9 +566,35 @@ endstate capture --profile "My-Desktop" --json
 endstate capture --profile "Chocolatey-Only" --driver chocolatey --json
 ```
 
-`--driver <name>` is repeatable. With no filter, capture enumerates every available installed-package driver. An explicitly selected unavailable driver fails capture; an unavailable optional driver during unfiltered capture produces `optional_driver_unavailable` while available drivers continue.
+`--driver <name>` is repeatable. With no filter, capture enumerates every available installed-package driver. An explicitly selected unavailable driver fails capture; an optional driver that is not installed produces `optional_driver_unavailable` during unfiltered capture while available drivers continue. One whose list fails produces `capture_source_unavailable`.
 
-WinGet capture enumerates the built-in `winget` and `msstore` sources concurrently by default. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
+WinGet capture reads the built-in `winget` and `msstore` sources by default, one after the other. It does not sweep arbitrary configured sources. `--include-store-apps` remains accepted as a deprecated no-op; `--exclude-store-apps` prevents Store access and wins if both flags are supplied. If one selected source fails while the other provides inventory, capture continues with a structured source warning. If the combined selected-source inventory is empty after retry, capture fails even in discovery mode.
+
+Winget gives up to three answers for each source: its list, the details, which have the names and say which entries of the uninstall list a package has, and the names alone. Endstate asks for the names alone only when a package still has none after the details, as with a Winget before 1.28, which has no details. A later answer that fails takes nothing from an earlier one.
+
+The list and the names alone have 2 minutes together for each source. The details have 5 in `capture` and 2 in `scan`. Endstate tries a list that fails up to three times, and asks once again when the list is empty. It tries the details and the names once more. A reading that ran out of time is not repeated, and neither is one that cannot get better, such as a source that this Winget does not have. An error code of Winget counts as a failure, also when Winget wrote text.
+
+When Winget gives its lists and then hangs, `capture` can take about 16 minutes and `scan` about 10, with 2 of them for Chocolatey. Other commands wait for it. A client says that Endstate is still reading.
+
+**A row that is not clear.** Winget writes tables for people. It cuts long cells, translates the headings and leaves out empty columns. Endstate reads a table by the columns of its heading, and takes an ID only from the column of the IDs. When it cannot say which ID a row has, it takes none from it. `plan`, `apply` and `verify` then ask Winget about each app that such a row could be. They ask about each app of the Store that is not in the list too: that list names only the apps that Winget itself installed.
+
+**An app counts as missing** only when Winget read the installed apps and searched the source of the app. Winget can end with the same exit code when it did neither, so Endstate also reads the text beside the code. When Winget did not answer about an app, the row of this app has the status `failed`, and Endstate installs nothing for it. The other rows keep their answers. When Winget cannot read the installed apps at all, or lists no app because a source is silent, all apps of that source are `failed`. The same rule holds for `install-updates` (`version_not_read` or `unreachable` before the update, and `update_failed` after a failed one, instead of `not_installed`) and for `rollback` (the package goes into `failedRefs`).
+
+Asked about one app, Winget ends with `0x8A150014` when the app is missing, and also when another program keeps it from reading the installed apps for a moment. So this code alone says nothing. Endstate reads a list of all apps after the question, one for all questions of a source:
+
+- The list names the app: it is installed.
+- The list works and does not name the app: it is missing.
+- Winget cannot read the apps for the list either: Endstate waits two seconds, and asks about the app and for the list again. After three rounds without a clear answer, Winget did not answer about this app.
+
+Some lists can lack an installed app: the one of the Store, and one with a row that is not clear. Such an app is missing only when Winget does not find it twice, each time with a list that works after it. `rollback` treats a package that the list still names as not removed.
+
+When the search of the source fails for one app, only this app has no answer, and Endstate asks about the next one. After two failed searches in a row it stops, and the remaining apps of this source have no answer either. A sentence of Winget that Endstate does not know never means that one app is missing.
+
+**The number of calls.** For the apps that it needs from one source, `plan` asks Winget for one list, and once more about each app that the list does not settle: each app of the Store that it does not name, and each app that an unclear row could be. When Winget finds one of them not to be there with `0x8A150014`, that costs one more question about it and two lists for all of them together. So for 30 missing apps of the Store, `plan` makes 63 calls, one after the other. `apply` asks in this way before it installs and again afterwards, and `verify` asks once. One question about an app takes at most 2 minutes and one list at most 10, because the first list on a new computer also loads the index of the source. Without an answer by then, it counts like a source that did not answer.
+
+**An empty Store.** An older Winget can end the list of a source with `0x8A150014` also when no installed app is from it. For the community source this means that Winget could not read the apps, because Windows always has some of them. The list of the Store is empty on most computers. So after this code Endstate asks for the list without a source. When that one has apps and Winget searched the Store for it, the ones that it names from the Store are the list of the Store. Endstate asks about each app of the Store alone, as above.
+
+A save also has the fields `leftOut`, `readSources`, `unreadApps`, `unreadSettings` and `computerId`: the apps that an option kept out, the sources that the capture read, the apps and the settings that it could not read, and a random ID of this computer. [profile-contract.md](profile-contract.md) defines them. With `--exclude-store-apps` the capture does not ask the Store, so `readSources` has no `msstore`, and `leftOut` names a Store app only when another source reported it. The ID is in the file `computer-id` in `%LOCALAPPDATA%\Endstate`, or `~/.local/share/endstate` on Linux and macOS. No setting and no variable moves that file. Only `capture` creates it. A save without the ID is still a good save, so a file that cannot be read or written fails nothing.
 
 ### Response
 
@@ -490,9 +622,12 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
       "sensitiveExcludedCount": 3
     },
     "appsIncluded": [
-      { "id": "Microsoft.VisualStudioCode", "source": "winget" },
-      { "id": "9NBLGGH4NNS1", "source": "msstore" },
-      { "id": "git.install", "source": "chocolatey" }
+      { "id": "Microsoft.VisualStudioCode", "source": "winget", "manifestId": "microsoft-visualstudiocode", "excludeId": "winget:Microsoft.VisualStudioCode", "names": ["uninstall_list:{EXAMPLE-KEY}_is1", "winget:Microsoft.VisualStudioCode"], "moduleIds": ["apps.vscode"], "version": "1.92.0", "maker": "Microsoft Corporation", "icon": "data:image/png;base64,AAAA" },
+      { "id": "9NBLGGH4NNS1", "source": "msstore", "manifestId": "9nblggh4nns1", "excludeId": "msstore:9NBLGGH4NNS1", "names": ["msstore:9NBLGGH4NNS1"], "moduleIds": [] },
+      { "id": "git.install", "source": "chocolatey", "manifestId": "git-install", "excludeId": "chocolatey:git.install", "names": ["chocolatey:git.install"], "moduleIds": ["apps.git"] }
+    ],
+    "modulesWithoutApp": [
+      { "id": "windows-settings.explorer", "displayName": "File Explorer" }
     ],
     "configModules": [
       {
@@ -558,17 +693,25 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 | `sanitized` | boolean | Yes | Whether output was sanitized |
 | `isExample` | boolean | Yes | Whether this is an example manifest |
 | `counts` | object | Yes | Capture statistics. `sensitiveExcludedCount` counts the secret files and the secret registry keys and values that capture removed; a value inside a removed key counts only as part of that key. |
-| `appsIncluded` | array | Yes | Apps included in manifest |
+| `appsIncluded` | array | Yes | Apps included in manifest. `moduleIds`, `keepsSettingIds`, `names` and `excludeId`: see [Which settings belong to which app](#which-settings-belong-to-which-app), [The same app in two answers](#the-same-app-in-two-answers) and [Leaving Items Out](#leaving-items-out-capture---exclude) |
+| `appsIncluded[].version` | string | No | The installed version. Absent when it is not known, and when an earlier save has the app but this computer does not |
+| `appsIncluded[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
+| `appsIncluded[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one. The engine reads the icons of this computer for at most ten seconds. The other apps then have none. Only with `--json` |
+| `modulesWithoutApp` | array | Yes | Settings modules of this answer that belong to no app of `appsIncluded`: see [Which settings belong to which app](#which-settings-belong-to-which-app) |
+| `leftOutModules` | array | No | With `--exclude` only: the modules that left with it, each with `id` and `displayName`. See [Leaving Items Out](#leaving-items-out-capture---exclude) |
 | `sourceInventoryCounts` | object | No | Distribution packages recorded in the manifest's `sourceInventory`, as a count per package manager, for example `{"apt": 12}`. Absent when the manifest records none. A capture with no apps can still carry it. |
-| `configModules` | array | Yes | Per-module capture results; entries include legacy `wingetRefs` and additive `chocolateyRefs` arrays, and an optional `warnings` array of plain-language messages, for example a skipped registry entry or a setting that is not set on this PC. `status` is `captured`, `skipped` or `error`. Optional `reason` and `byHand`: see [Why settings were not saved](#why-settings-were-not-saved) |
+| `configModules` | array | Yes | Per-module capture results; entries include legacy `wingetRefs` and additive `chocolateyRefs` arrays, and an optional `warnings` array of plain-language messages, for example a skipped registry entry, a setting that is not set on this PC, a file that could not be read, or a link that a save does not follow. A message names settings by the app and by the place that the module gives, not by the full path on this computer. `status` is `captured`, `skipped` or `error`. Optional `reason` and `byHand`: see [Why settings were not saved](#why-settings-were-not-saved) |
 | `configsIncluded` | array | No | Config module IDs bundled in zip |
 | `configsSkipped` | array | No | Config module IDs that matched but were skipped |
 | `configsCaptureErrors` | array | No | Config capture error descriptions |
 | `configModuleMap` | object | Yes | Maps winget package refs to config module IDs (empty `{}` when no mappings) |
 | `packageModuleMap` | object | Yes | Maps namespaced `driver:ref` package identities to arrays of config module IDs (empty `{}` when no mappings) |
 | `captureWarnings` | array | No | General capture warnings |
-| `warnings` | array | No | Structured `CommandWarning` entries |
+| `warnings` | array | No | Structured `CommandWarning` entries. `null` or `[]` on a success means that nothing failed: see [What failed](#what-failed-capture) |
+| `configCapture.modules` | array | No | The modules that this run read, each with `id`, `displayName`, `entries` and `files`. `files` holds the `dest` of each capture file of the module that is in the save, and `entries` is the number of its restore entries that have their file there or need none. What this computer does not have, and what gave way to another module, does not count |
 | `configCapture.configSets` | array | No | Per-instance/per-config-set generation provenance and capture results |
+
+`version`, `maker` and `icon` have the values that [`scan`](#command-scan) gives for the same app. With `--update`, an app that stays in the save keeps the maker and the icon of the earlier save when this computer does not give them, or not in time. The limit of ten seconds is not for the earlier save, so a slow computer does not lose its icons, and an update can take longer. The save holds the same makers and icons, also without `--json`. An app without an icon is normal and gives no warning. With `--share` and `--sanitize`, no app has a `version`, and an app that only the uninstall list of Windows knows has no `maker` and no `icon`. With `--portable`, no app has any of the three.
 
 #### Why settings were not saved
 
@@ -579,12 +722,13 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 | `account_bound` | `--share` leaves these settings out, because they belong to the account of the person who made the file. No failure. |
 | `duplicate_settings` | Another module saved settings for the same place, and the file carries those. No failure. |
 | `no_restore` | The settings would only be there to copy by hand, and this kind of file does not carry such settings. No failure. |
-| `not_readable` | A file, folder or registry value is there and could not be read. |
+| `not_readable` | A file, folder or registry value is there and could not be read. When the module captures a folder, the save keeps the other files of it, and a `warnings` entry names each one that is missing. A folder that a save never holds, such as a cache, and a file that is gone by then need no name. The status is `error` when a file that the settings need is missing, or when nothing is left. |
 | `required_file_missing` | A file or registry value that these settings need is not there. |
-| `unsafe_location` | The settings are a link, or lie outside the folders that Endstate reads. |
+| `unsafe_location` | The settings or a part of them are a link that a save does not follow, are a socket, a pipe or a device and no file, lie outside the folders that Endstate reads, or are a file that the system cannot tell from others. A `warnings` entry names each link to a folder, each link that leads to no file, each socket, pipe or device, and each such file. It also names settings that stay out because a link leads to more files than a save looks through. |
+| `too_large` | A file is larger than a restore can merge into the settings of the app (see *Restore item status meanings*), so the save does not hold it. A `warnings` entry names the file. |
 | `version_not_supported` | The version of the app is unknown, or Endstate does not support it. |
 | `not_supported` | Endstate cannot save this kind of settings. |
-| `withheld` | Every file or value that was left out is kept private. |
+| `withheld` | Every file or value that was left out is kept private. An entry with status `captured` has this code when a private link of the app leads to a captured folder, so that the folder stays out. A `warnings` entry names the folder. |
 | `failed` | Endstate itself failed. `configsCaptureErrors` has the detail. |
 | `not_found` | The app has no saved settings on this computer. |
 
@@ -593,6 +737,53 @@ WinGet capture enumerates the built-in `winget` and `msstore` sources concurrent
 Neither field holds a path of the computer or the value of a setting.
 
 `configModules[].neverShared` is in every entry. `true` means that a file made with `--share` never holds the files of this module, because they belong to an account, a device or a person (such as the place in f.lux). A capture without `--share` saves them as usual, so an app can say this before anyone shares. An older engine does not send the key, and then the answer is unknown.
+
+#### Which settings belong to which app
+
+The engine decides which module belongs to which app. A client shows that and matches nothing itself: not by package, not by `configModuleMap`, `packageModuleMap` or `configModules[].appId`, and not by name. The rule is the one of **Owners** under [Leaving Items Out](#leaving-items-out-capture---exclude), so another channel, language or edition of a package, a Store copy and an app that is known only by its name have their modules too.
+
+- `appsIncluded[].moduleIds` lists the modules of the app, sorted, whether their settings were saved or not. It is always there, and empty when this answer holds no settings of the app. Each ID in it is the `id` of a row in `configModules[]`, or the module of a preference in the app's `settingIds`, or the `moduleId` of a warning. So an app of which only preferences were saved names its module as well, without a row in `configModules[]`.
+- `appsIncluded[].settingIdsByModule` says which module each saved preference of the app is of, for example `{"apps.example-notes": ["autosave", "theme"]}`. It is there exactly when `settingIds` is, holds the same IDs, and its keys are in `moduleIds`. To leave out the preferences of one module and keep the app, pass its key to `--exclude`.
+- Several apps can use the same settings. Then each of them names the module. Count the module once.
+- `appsIncluded[].keepsSettingIds` has the form of `settingIdsByModule`. It lists the saved preferences of *other* apps that stay in the save with this app when `--exclude` takes those apps out. It can be absent. An app that names a module and does not list a preference of it keeps the files of the module, and the preference leaves with its app. A distribution package can keep a preference too, and no row says that. `--exclude` with the ID of the module takes out the files and the preferences for all of them.
+- `modulesWithoutApp[]` lists every other module of the answer: `id`, `displayName` and, when preferences of it were saved, their `settingIds`. These are system settings (`windows-settings.`, `desktop.`) and settings of a program that has no row in `appsIncluded[]`, for example a distribution package in `sourceInventory`. It is always there, and can be empty.
+
+So every module of `configModules[]`, of a saved preference and of a warning with `moduleId` is in `appsIncluded[].moduleIds`, or in `modulesWithoutApp[]`, and never in both. A module that `--exclude` took out is in neither and has no warning: it is in `leftOutModules[]`.
+
+The fields are additive in schema `1.0`. An engine without `moduleIds` does not say who owns what.
+
+#### The same app in two answers
+
+`excludeId` is the name of an app in one answer. It can be another one in the next: an app that Flatpak and the distribution both hold has the name of its distribution package when Flatpak does not answer. `manifestId` and `name` can move from one package to another, so they do not say it either. `appsIncluded[].names` lists every exact name that the app has on this computer, each written like `excludeId`, sorted:
+
+- On Windows: its package, and `uninstall_list:<key>` for each entry in the list of installed software that is certainly its own. An entry that only has the name of a Chocolatey package is not there.
+- On Linux: each package in which this app was found. An app that the package catalogue knows also has `other:<id>`, with its ID there, which stays when every package manager fails.
+- On macOS: its package.
+
+A name that two apps of the computer would have is at neither of them, also when one of the two is not in the save. So a name in two answers means the same app, and `names` can be empty. `--exclude` takes `excludeId`, and not every name of this list.
+
+The key is in every row of an engine with `features.captureNames`.
+
+#### What failed (`capture`)
+
+`data.warnings[]` is the one place that tells what a successful capture could not do, on every system. When it is `null` or empty, every source answered and all settings that Endstate supports were saved. `discovery.sources[]`, `discovery.warnings[]`, `configModules[].reason` and `configsCaptureErrors` still give the details. A client does not have to read them to find a failure.
+
+| `code` | When | Names |
+|--------|------|-------|
+| `capture_source_unavailable` | A source of installed apps, or the search for settings files, failed or gave only a part of its list. What it did not give is missing from the save. | `driver`: the source, with the words of `sources[]` in `scan`, for example `winget`, `chocolatey`, `uninstall_list`, `flatpak`, `dnf` or `brew`. `source`: on Linux the `id` in `discovery.sources[]`. The search for settings files has only `source`. |
+| `winget_source_unavailable`, `store_source_unavailable` | The same for Winget and the Store. A missing Store is no failure. A missing community source is one, also when a policy forbids it. | `driver` is `winget`, and `source` is `winget` or `msstore` |
+| `winget_details_unavailable` | Winget gave its list, and not the details of each app. All apps of the list count. Nobody can say then which uninstall entries belong to them. `scan` gives it too, in `warnings`. | `driver` is `winget` |
+| `capture_app_unreadable` | One app is on the computer, and its source could not read it: a damaged Flatpak or Chocolatey package, or an entry of the uninstall list that Windows does not open. The rest of that source was read. The app is missing from the save. An update that keeps the app in the save does not give this warning, and neither does `--only`. | `driver`: the source, and `ref`: the app there |
+| `inventory_union_skipped` | A package manager of Windows does not say which entries of the uninstall list belong to its packages: Winget did not answer or gave no details, or a Chocolatey package has no readable record. The save has no entry of that list as an app of its own, except those that it had before. When the list was read, the message gives the number of the others and names the Chocolatey packages without a readable record, and `unreadApps` in the save names the entries. A new save without `--exclude` takes these entries in, so it gives this warning only when Winget did not answer. A new save with `--exclude` does not, and then the message names each of them too. `scan` gives the warning too, in `warnings`, when it says the number. | none |
+| `settings_not_saved` | A file, folder or registry value of the module is there and could not be read, or a needed one is not there. Or it is a link or lies outside the folders that Endstate reads. Or it holds something that Endstate does not save. Or Endstate itself failed. | `moduleId` |
+| `module_catalog_unavailable`, `package_catalog_unavailable`, `home_manager_registry_unavailable`, `ordinary_discovery_failed` | Endstate could not read its own catalogue, or could not look for apps outside its own Nix profile. | none |
+
+- **One per module.** A module has at most one `settings_not_saved`, also when other settings of it were saved. `configModules[].status` tells whether anything was saved, and `reason` gives the cause. On Linux, a module without a row can have the warning too. A preference that could not be saved has a warning of its own, such as `setting_unreadable`, also with `moduleId`.
+- **No failure.** These give no such warning, because Endstate did what it should: settings that are kept private, that `--share` leaves out, that another module saved, that nobody could restore (`account_bound`, `duplicate_settings`, `no_restore`, `withheld`), and settings that are not there (`not_found`). Neither does an app, a version or a kind of settings that Endstate does not support (`version_not_supported`, `not_supported` on a row with the status `skipped`, and `settings_linux_variant_missing` in `discovery.warnings[]`). What `--only` or `--exclude` leaves out gives none either.
+- **One per source.** A source that failed has one warning.
+- **Sources of Windows.** A failure of Winget or the Store has its older code, `winget_source_unavailable` or `store_source_unavailable`, with the text of the package manager, and not `capture_source_unavailable`. A failure of Chocolatey or of the uninstall list has the code of this table. `optional_driver_unavailable` says that Chocolatey is not installed, which is no failure.
+- **Sources of macOS.** A failing list of Homebrew has the code of this table with the `driver` `brew`. Before, it had no warning.
+- **Other warnings.** `warnings[]` also holds codes that are no failure, such as `store_version_unpinned` or `excluded_settings_kept`. To tell a person that something is missing, use the codes of the table and the ones of preferences. A code that a client does not know is shown with its `message`.
 
 **Note:** `configsIncluded`, `configsSkipped`, and `configsCaptureErrors` are only present when `outputFormat` is `"zip"`. Legacy `configModuleMap` remains Winget-only and always present. `packageModuleMap` is its driver-aware companion, uses `(driver, ref)` identity, and retains every matching module ID in a deterministic array. Capture never suppresses a cross-driver entry based on equal refs, versions, or display-name similarity; exact case-insensitive display-name equality emits `possible_duplicate` and retains both entries. One package manager can list one installed program under two sources, for example winget under both `winget` and `msstore`. When two rows of the same package manager carry install fingerprints whose `key`, `publisher`, and `version` are all non-empty and equal, capture keeps one entry: the default-source (`winget`) entry when one exists, because it installs without a Microsoft Store sign-in, and otherwise the first row in capture order. The program counts once in `totalFound` and `included`, so `totalFound == included + skipped` still holds. Rows without a full fingerprint, and rows from different package managers, are never collapsed.
 
@@ -603,6 +794,8 @@ Existing schema-v1 module fields remain backward compatible. Generation-aware fi
 ## Command: `plan`
 
 Shows what `apply` would do, and changes nothing. `data.actions` has a row for each app. A row has the package reference in `ref`, the version that the manifest asks for in `version`, and `otherSource` when the package does not come from the standard source of its driver (see *Package sources* under `apply`). Apps can share an `id`: each has its own row, with its own version and source. A row with `standsFor` is for no app of the file (see *Rows that stand for a module*). `data.networkPaths` lists the paths of the warning `network_path_not_checked`, and is absent when there are none. An answer with `--target` has no `restoreEntries` and no `networkPaths` (see *Plan for Another System*).
+
+A row has `maker` and `icon` when the save holds them for its app, so a client can show an app that this computer does not have. `icon` is a PNG of at most 128 pixels on each side, as a data address, and it is there only with `--json`. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. All makers of one answer have at most 1 MiB, counted in the same way. A row without them is normal: an older save has none, and a bad icon in a save counts as absent.
 
 `plan` describes what `apply` and `rebuild` can do. `restore --dry-run` describes what `restore` does, which can be less: it writes no app preferences and activates no `homeManager` configuration. `--restore-filter` limits `apply`, `rebuild` and `restore` by the same rule. `plan` takes it too, so `plan` and a run with the same `--only` and `--restore-filter` select the same rows. `plan --target` refuses it.
 
@@ -620,21 +813,60 @@ A file can list a module in `configModules` whose app it does not list, for exam
 
 Two lists together hold what `apply --enable-restore` can write on this system. `data.restoreEntries` has a row for each restore entry, with or without a module, each config set (`configCaptures`), and the `homeManager` configuration. `data.settings[]` is the second list: the app preferences of the manifest (see *Cross-OS Bundles*). They have no row in `restoreEntries`. Each list is absent when it has nothing.
 
-`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the links of its source and the folders of its target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) every command answers both from the entries of the archive: a source is a folder when the archive has an entry below it. On Windows and macOS only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces; such a row has `folder`, unless the archive holds exactly that file. They look up nothing beside the archive. A link beside it is no part of the setup: when one leads a relative source elsewhere, `apply` and `restore`, with or without `--dry-run`, report the entry as `failed` and write nothing for it. A file of the `homeManager` section behind such a link makes `apply` with `--enable-restore` fail with `INSTALL_FAILED`. `rebuild` reads the extracted files and has no such link. A plain file beside the archive with the path of a relative source is still read by `apply` and `restore`; use `rebuild` to restore what the archive holds.
+`restoreEntries` comes from the manifest and the catalogue. To confirm the module of an entry, the engine follows the links of its source and the folders of its target on this computer, and for `folder` it looks what kind of file the source is. It reads no content of them, and evaluates no configuration. For a setup in an archive (`.endstate` or `.zip`) every command answers both from the entries of the archive: a source is a folder when the archive has an entry below it. On Windows and macOS only the extracted files settle a source with a `~`, a colon, a letter beyond ASCII, or a name of dots and spaces; such a row has `folder`, unless the archive holds exactly that file. They look up nothing beside the archive. `apply`, `rebuild`, `restore` and the check of saved sets in `verify` unpack the archive into a folder of its own below the state folder of Endstate, read the files of the setup there, and remove the folder at the end, also after an error. A file or a link beside the archive is no part of the setup, also for Home Manager. A hand-made archive with a `restore` source beside it is refused. With `--export DIR` in `restore` or `apply`, the source of a `restore` entry comes from DIR when DIR has it. When they cannot unpack the archive, they fail and restore nothing. Without `--enable-restore`, `restore` unpacks nothing; for an archive with `configCaptures` it fails with `RESTORE_FAILED` and the message "Restore entries found but --enable-restore not specified." `apply` unpacks it only when the run needs a file of it: with `--enable-restore`, or for a save with `configCaptures` or `legacyConfigLanes`. A dry run does the same.
 
-Every command that takes an archive reads the manifest and the metadata that an extraction gives, also when the only entry is named `/manifest.jsonc`, `/metadata.json` or `.\metadata.json`. Each of them refuses an archive in which two entries are its `manifest.jsonc` or its `metadata.json` (`MANIFEST_VALIDATION_ERROR`, in `rebuild` `MANIFEST_PARSE_ERROR`), so what `plan` read is what `rebuild` runs. On Windows they refuse in the same way an archive with a name of only dots and spaces, other than `.` and `..`.
+Every command that takes an archive reads the manifest and the metadata that an extraction gives, also when the only entry is named `/manifest.jsonc`, `/metadata.json` or `.\metadata.json`. They refuse an archive in which two entries are its `manifest.jsonc` or its `metadata.json` (`MANIFEST_VALIDATION_ERROR`, and `saves keep` with its own error), so what `plan` read is what `rebuild` runs. On Windows they refuse an archive with a name of only dots and spaces, other than `.` and `..`, as one that is damaged (`MANIFEST_PARSE_ERROR`).
 
-`apply`, `restore` and `rebuild` give the same list, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. `plan` gives `selected` too when it has `--only` or `--restore-filter`. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
+**Limits of a save.** The file can come from somebody else. So the costs in this list are limited before they happen. The limits do not limit the memory of a command: a save within them can still need more memory than a computer has. The check itself takes memory too. It reads the whole setup, and for an archive also the files that a run reads as a whole, also in a preview. So a save near these limits takes much more memory than a small one. A save is unpacked below the state folder of Endstate, not in the system's folder for temporary files. A command that unpacks a save, also as a preview, needs to write below the state folder, and leaves the folder `unpacked` there. `saves keep` copies the given file as it is to the folder for temporary files, and `saves refresh` and `install-updates` write there the save files that they make; none of them unpacks a save, and each removes its folder at the end. The list does not promise that a save opens quickly: a large one can take minutes, and Ctrl-C ends that; a later command that unpacks a save removes what was unpacked. The list names no time for a restore. One thing that is easy to expect here is not in it: the check of what a restore wrote, after a write that failed. A command that reads the setup in an archive refuses one that is over a limit. The last row is an exception, and says which commands check it:
 
-For one file and the same options, `plan` and `apply --dry-run` give the same rows of `restoreEntries`, and the same apps in `actions[]` with the same `driver`, `ref`, `source`, `mapping` and `standsFor`. A row that is skipped has the same `reason` in both. `plan` can order the apps by installer, and the two use their own words for the state of a row that is not skipped: `settings[].status` is `drift` in `plan` and `planned` in the dry run. `apply` refuses an archive that has config sets, with or without `--dry-run`, because it reads them beside the file. Extract the archive first, or use `rebuild`.
+| What | Limit |
+|------|-------|
+| Files and folders, also the folders that only a path names | 500,000 |
+| Unpacked files together | 32 GiB |
+| The path of an entry | 3,072 bytes, 256 folders, 255 characters (UTF-16 units) for each name, on every system |
+| The list of the entries in the archive | 128 MiB |
+| `manifest.jsonc` | 32 MiB, 1,500,000 values, 80,000 rows in its top lists together |
+| `metadata.json` | 16 MiB, 1,500,000 values, 80,000 rows in its top lists together |
+| `apps` | 30,000 rows |
+| `restore` | 20,000 rows, of which 3,000 are `merge-json`, `merge-ini`, `append` or `registry-import`. The files in `homeManager.settings.files` and the rows of `homeManager.secrets` count to these 3,000 |
+| `configCaptures`, `configModules`, `legacyConfigLanes` | 5,000 rows each |
+| Together: the files and folders of the save that the sources of the `restore` entries, the `payloadRoot` of each capture and `homeManager.settings.files` stand for, each time that one names them, and the names in the path of each target of `restore`, with its variables expanded, and of `homeManager.settings.files` | 500,000. A `delete-glob` target does not count |
+| The content of those files, each time that one names it | 32 GiB |
+| The files that a run reads as a whole: the module file of each capture, and the source of each `merge-json`, `merge-ini`, `append` and `registry-import` entry. Each counts every time that a row names it, and an entry also counts what the entries before it wrote to the same target | 256 MiB, and 12,800,000 JSON values or lines. A file that is over a limit of its own (*A settings file that is too large*) is not set up. So one with too many lines or values counts with 200,000 of them, and of one that is too large only the bytes count, at most 32 MiB |
+| The work to compare those files with the `exclude` patterns | 16 Gi. Each pattern of an entry counts the bytes of the paths times its own bytes, and 64 for each file and folder. A pattern can also begin with the last folders of the target, which are at most its names before the first wildcard. Then it counts more: for each such folder the bytes of the paths times its own bytes, and for each file and folder 4 times its own bytes for each such folder, and 8 times the bytes of the target with its variables expanded |
+| The target of a `restore` entry of any type, the `path` of a `verify` entry and the `manual.verifyPath` of an app, each with its variables expanded | 32,767 bytes |
+| Together: all texts of `manifest.jsonc`, whichever field has them, and the names in its maps. Each counts with the length that it has in an answer, as it is or with its variables expanded, whichever is longer. The limit also holds for a manifest that is no archive, together with what it includes, and then the error is `MANIFEST_VALIDATION_ERROR` | 8 MiB |
+| The files that are read into one generated Home Manager configuration: `homeManager.settings.files`, `homeManager.config` and the captured files that Home Manager places unchanged. `apply` and `rebuild` check it when they prepare that configuration, also in a preview. The other commands accept such a save. The limit also holds for a manifest that is no archive | 64 MiB together, each an ordinary file. Else `INSTALL_FAILED`, or `settings_strategy_unavailable` for the captured files. `capture` does not check this limit |
+
+A command that unpacks a save counts the bytes that come out, and does not trust the sizes that the archive names. Only such a command reads the content of all files. So `plan` can accept a save in which a settings file is damaged, and `rebuild` then refuses it. The loader also refuses a damaged manifest, entries that together have more content than the file, two files with one path, a file where another entry needs a folder, a path that is outside the save or that no system has for a file, and a `restore` entry whose `source` is not a path in the save: one with `$`, with two or more `%`, with a `~` at the start, an absolute path, or one that leads out with `..`. A manifest of version 1 that is no archive can have such a source, because a person writes it. A file for Home Manager with such a source, in `homeManager.settings.files` or as `homeManager.config`, is no error: it is left out. The rest of the save counts and runs without it. The warning `config_not_carried` names what is left out. The error is `MANIFEST_PARSE_ERROR` with the message "Endstate cannot read this save.", and `error.detail.error` has the reason. A file system can have more than one name for a file, such as `LONGFO~1`, another letter case or another spelling of a letter beyond ASCII. A source with such a name counts as everything in the folder of that name, and an entry of the archive with one counts for each source where it can be. This rule is the same on every system. `saves keep` has its own message with the same code.
+
+When the loader refuses the setup in an archive, the message and the advice in `error.remediation` are in this table, and `error.detail.error` has the reason. The last row is for a save that the loader took and that could not be unpacked. A command can refuse a setup after that for another reason, with a message of its own.
+
+| Message | Advice | When | Code |
+|---------|--------|------|------|
+| "The setup file holds two entries for its manifest or for its metadata." | "Create the setup file again, so that it holds one of each." | Two entries are the manifest of the archive or its metadata (*Every command that takes an archive*) | `MANIFEST_VALIDATION_ERROR` |
+| "Endstate cannot read this save." | "Use another copy of the save, or make a new one." | The refusals of the paragraph above, and the other refusals of the loader, such as a setup with `includes`, a version that this engine does not know, or metadata that is no JSON | `MANIFEST_PARSE_ERROR` for the paragraph above, when the file cannot be read, and when the manifest is missing, is no JSON, has a wrong form, no version or another one, or a wrong row in `configCaptures`, `configModules` or `legacyConfigLanes`, else `MANIFEST_VALIDATION_ERROR` |
+| "Endstate could not unpack this save." | "Try again." | `apply`, `rebuild`, `restore`, `verify` and `profile inspect`, when a file or folder cannot be read or written for a reason that is not the content of the save, the free space or a name. When the folder for the unpacked files cannot be made, the advice is "Make sure that Endstate can write in the folder PATH, then try again." | `MANIFEST_PARSE_ERROR` |
+
+- Two files whose paths differ only in the case of letters are two files on Linux. On Windows and macOS the later one replaces the earlier one without a message.
+- `apply`, `rebuild`, `restore`, `verify`, `profile inspect` and `capture --update` unpack into the folder `unpacked` below the state folder. They leave 100 MiB free on that disk, or a tenth of a disk that is smaller than 1,000 MiB. When there is less space, the first five fail with `INTERNAL_ERROR`, the message "There is not enough free space to unpack this save." and `error.detail.reason` `not_enough_space`. `error.remediation` names the folder: "Free some space on the disk with the folder PATH, then try again." `capture --update` fails with `CAPTURE_FAILED` and a message that says the same.
+- A file system can have less room for a name, such as 255 bytes on Linux, where a name of 95 Chinese characters has 285. `plan` and the lists read such a save. A command that unpacks it asks the file system first, so `apply`, `rebuild`, `restore`, `verify` and `profile inspect`, also as a dry run, fail with `INTERNAL_ERROR`, the message "This computer cannot store a file of this save, because its name is too long: "NAME".", `error.detail.reason` `name_too_long` and the name in `error.detail.name`. `capture --update` fails with `CAPTURE_FAILED` and a message that says the same. Additive in schema `1.0`.
+- Windows has no file with `<`, `>`, `:`, `"`, `|`, `?`, `*` or a control character in its name, or with the name of a device, such as `NUL`. `plan` and the lists read a save with such a name there too. The commands that unpack it write nothing of it, and fail in the same way with the message "This computer cannot store a file of this save, because Windows does not allow its name: "NAME"." and `error.detail.reason` `name_not_on_windows`. Additive in schema `1.0`.
+- Each folder there has the process in its name. When a run was ended before it could remove its folder, a later command that unpacks a save removes it. Versions up to 2.39.1 used the folder for temporary files: for the files of a save, for settings that they collected and for a preview of a restore. The names of these folders end in a number that is no process. Such a folder is removed when nothing was added or removed directly in it for a day. A folder of a version before 1.6.0, with letters in that place, stays.
+- `capture` checks the new save against these limits, except the one for the files of a generated Home Manager configuration. Over a limit it fails with `CAPTURE_FAILED`, says that the settings are too many or too large for one save, or that the list of the apps and settings is too long for one, and what to leave out, and leaves an earlier file as it is. A setup within the limit of `manifest.jsonc` can be over it when it is written again, because a save has each value on a line of its own.
+- A settings file that an entry reads into memory has its own limits (see *Restore item status meanings*). A file over them fails its entry, and the others go on.
+
+`apply`, `restore` and `rebuild` give the same `restoreEntries`, in a preview too. There each row also has `selected`, and the list keeps the rows that `--restore-filter` or `--only` leaves out. `plan` gives `selected` too when it has `--only` or `--restore-filter`. The list is also there without `--enable-restore`. `restore` activates no `homeManager` configuration, so its list has none.
+
+For one file and the same options, `plan` and `apply --dry-run` give the same rows of `restoreEntries`, and the same apps in `actions[]` with the same `driver`, `ref`, `source`, `mapping` and `standsFor`. A row that is skipped has the same `reason` in both. `plan` can order the apps by installer, and the two use their own words for the state of a row that is not skipped: `settings[].status` is `drift` in `plan` and `planned` in the dry run.
 
 `settings[]` keeps nothing that is left out: preferences that `--restore-filter` or `--only` leaves out are absent from it, except with [`--show-left-out`](#rows-that-the-lists-leave-out---show-left-out). `restore` writes no preferences and has no `settings[]`; `rebuild` has it in its `apply` result.
 
 ```json
 {
   "restoreEntries": [
-    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "module": "apps.demo" },
-    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "module": "apps.player" },
+    { "type": "copy", "target": "/home/user/.config/demo/a.json", "source": "./configs/demo/a.json", "module": "apps.demo", "displayName": "Example Demo" },
+    { "type": "copy", "target": "/home/user/.var/app/org.example.Player/config/player/p.conf", "otherTarget": "/home/user/.config/player/p.conf", "source": "./configs/player/p.conf", "module": "apps.player", "displayName": "Example Player" },
     { "type": "copy", "target": "/home/user/.config/demo/old.json", "source": "./configs/demo/old.json", "claimedModule": "apps.demo" },
     { "type": "copy", "target": "/home/user/.config/demo/themes", "source": "./own/themes", "folder": true },
     { "type": "delete-glob", "target": "/home/user/.cache/demo", "pattern": "*.tmp" },
