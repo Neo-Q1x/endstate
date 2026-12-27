@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
@@ -29,6 +30,11 @@ type WriteTarget struct {
 // is not absolute after the expansion, whose place on this computer cannot be read, or that
 // a registry-import refuses: such a target equals no other one.
 func WriteTargetOf(action RestoreAction) (WriteTarget, bool) {
+	return NewTargetNames().WriteTargetOf(action)
+}
+
+// WriteTargetOf is the function of this name.
+func (n *TargetNames) WriteTargetOf(action RestoreAction) (WriteTarget, bool) {
 	switch action.Type {
 	case "registry-set":
 		return WriteTarget{kind: action.Type, key: action.Key, valueName: action.ValueName}, action.Key != ""
@@ -40,7 +46,7 @@ func WriteTargetOf(action RestoreAction) (WriteTarget, bool) {
 	if action.Type == "delete-glob" {
 		target.kind, target.pattern = action.Type, action.Pattern
 	}
-	expanded := expandPath(action.Target)
+	expanded := action.expandedTarget()
 	if !filepath.IsAbs(expanded) {
 		return WriteTarget{}, false
 	}
@@ -53,7 +59,7 @@ func WriteTargetOf(action RestoreAction) (WriteTarget, bool) {
 		target.path = strings.ToLower(target.path) // compared by its text, without contacting the server
 		return target, true
 	}
-	identity, err := FilesystemTargetIdentity(target.path)
+	identity, err := n.identity(target.path)
 	target.path = identity
 	return target, err == nil
 }
@@ -109,11 +115,14 @@ func SourceInExport(source, dir string) (path string, inside bool) {
 		path = filepath.Join(dir, path)
 	}
 	path = filepath.Clean(path)
-	if !isBelow(filepath.Clean(dir), path) {
-		return path, false
-	}
+	return path, isBelow(filepath.Clean(dir), path) && StaysBelow(dir, path)
+}
+
+// StaysBelow says whether path, which is below dir as it is written, stays there through the
+// links on the way. It opens nothing on a network share.
+func StaysBelow(dir, path string) bool {
 	place, err := leadsOut(dir, path)
-	return path, err != nil || place == "" // the lookup of the source says what is wrong
+	return err != nil || place == "" // the lookup of the path says what is wrong
 }
 
 // leadsOut gives the place that source below dir leads to, when its links take it out of dir.
@@ -176,6 +185,69 @@ func SourceIsFolder(action RestoreAction, opts RestoreOptions) bool {
 	return false
 }
 
+// SetupHas reports whether the setup itself has what action restores: the file or folder that
+// it reads, or the value of a registry-set. It is false for a source outside the setup and for
+// an action that only deletes. It opens no file and follows no link that leaves the setup.
+// What this process cannot look at counts as there.
+func SetupHas(action RestoreAction, opts RestoreOptions) bool {
+	if action.Type == "registry-set" {
+		return true
+	}
+	source, ok := LocalSource(action)
+	return ok && slices.ContainsFunc(sourceDirs(opts), func(dir string) bool {
+		_, err := statInside(dir, source)
+		return !errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+// SetupFiles calls each with the path of every file below the source of action, relative to it,
+// and its size, until each returns false. The path is "" when the source is a file itself. It
+// follows no link below the source and none that leaves the setup.
+func SetupFiles(action RestoreAction, opts RestoreOptions, each func(inside string, size int64) bool) {
+	source, ok := LocalSource(action)
+	if !ok {
+		return
+	}
+	for _, dir := range sourceDirs(opts) {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			continue
+		}
+		defer root.Close()
+		start := filepath.ToSlash(source)
+		if _, err := fs.Stat(root.FS(), start); err != nil {
+			continue
+		}
+		_ = fs.WalkDir(root.FS(), start, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || !entry.Type().IsRegular() {
+				return nil
+			}
+			info, err := entry.Info()
+			if err == nil && !each(strings.TrimPrefix(strings.TrimPrefix(name, start), "/"), info.Size()) {
+				return fs.SkipAll
+			}
+			return nil
+		})
+		return
+	}
+}
+
+// SourceLeavesSetup reports whether the source of action is a name in the setup whose content the
+// setup does not have, as for a link that leads out of it. A file that this process may not read
+// is still in the setup.
+func SourceLeavesSetup(action RestoreAction, opts RestoreOptions) bool {
+	source, ok := LocalSource(action)
+	if !ok {
+		return false
+	}
+	for _, dir := range sourceDirs(opts) {
+		if _, err := statInside(dir, source); !errors.Is(err, fs.ErrNotExist) {
+			return err != nil && !errors.Is(err, fs.ErrPermission)
+		}
+	}
+	return false
+}
+
 // maxLocalSourceBytes is the size up to which ReadLocalSource reads a file, the same as for a
 // file in an archive.
 const maxLocalSourceBytes = 64 << 20 // 64 MiB
@@ -202,6 +274,31 @@ func ReadLocalSource(action RestoreAction, opts RestoreOptions) ([]byte, error) 
 		return data, err
 	}
 	return nil, fs.ErrNotExist
+}
+
+// ErrOnNetworkShare is the error of ReadTarget for a file that a preview does not open.
+var ErrOnNetworkShare = errors.New("the file is on a network share")
+
+// ReadTarget gives the content of the file that target names on this computer. The error is
+// fs.ErrNotExist when there is none. A preview opens nothing on a network share.
+func ReadTarget(target string, opts RestoreOptions) ([]byte, error) {
+	action := RestoreAction{Target: target}
+	if previewLeavesTarget(action, opts) {
+		return nil, ErrOnNetworkShare
+	}
+	boundary := targetBoundary(opts)
+	path, err := boundary.resolveHost(action)
+	if err != nil {
+		return nil, err
+	}
+	if opts.DryRun && opts.ValidationContext == nil {
+		if share, err := safepath.LeadsToShare("", path); err != nil {
+			return nil, err
+		} else if share != "" {
+			return nil, ErrOnNetworkShare
+		}
+	}
+	return boundary.readFile("read-target", path, maxLocalSourceBytes)
 }
 
 // LocalSource gives the path that action reads, relative to the setup. It reports false for

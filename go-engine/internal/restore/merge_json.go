@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"sort"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 )
 
 // RestoreMergeJson implements the merge-json restore strategy. It deep-merges
@@ -27,10 +29,10 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 	}
 
 	// Read source JSON.
-	sourceData, err := boundary.readFile("source-read", source)
+	sourceData, err := boundary.readSettings("source-read", source, configdoc.SavedJSON)
 	if err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("cannot read source: %v", err)
+		result.Error = sourceFailure("cannot read source", err)
 		return result, nil
 	}
 
@@ -44,10 +46,10 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 	// Read target JSON (empty object if file doesn't exist).
 	var targetObj interface{} = map[string]interface{}{}
 	if _, statErr := boundary.stat("target-snapshot-stat", target); statErr == nil {
-		targetData, readErr := boundary.readFile("target-snapshot-read", target)
+		targetData, readErr := boundary.readSettings("target-snapshot-read", target, configdoc.OwnJSON)
 		if readErr != nil {
 			result.Status = "failed"
-			result.Error = fmt.Sprintf("cannot read target: %v", readErr)
+			result.Error = readFailure("cannot read target", readErr, target)
 			return result, nil
 		}
 		if len(targetData) > 0 {
@@ -75,7 +77,7 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 
 	// Check if already up-to-date.
 	if _, statErr := boundary.stat("target-up-to-date-stat", target); statErr == nil {
-		existingData, readErr := boundary.readFile("target-up-to-date-read", target)
+		existingData, readErr := boundary.readSettings("target-up-to-date-read", target, configdoc.OwnJSON)
 		if readErr == nil {
 			var existingObj interface{}
 			if json.Unmarshal(existingData, &existingObj) == nil {
@@ -102,9 +104,9 @@ func RestoreMergeJson(entry RestoreAction, source, target string, opts RestoreOp
 		return result, nil
 	}
 
-	if err := boundary.atomicWrite("target-atomic-write", target, append(mergedBytes, '\n'), 0o644); err != nil {
+	if err := boundary.atomicWrite("target-atomic-write", target, append(mergedBytes, '\n'), boundary.mergeMode(target)); err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("write failed: %v", err)
+		result.Error = writeFailure("write failed", err, target)
 		return result, nil
 	}
 	finished()

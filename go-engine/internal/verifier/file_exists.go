@@ -7,21 +7,22 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
 var fileStatNative = os.Stat
 
-// CheckFileExists expands environment variables in the entry's Path and checks
-// whether the path exists on the filesystem. Both files and directories are
+// CheckFileExists expands the entry's Path as a restore expands its target, and checks
+// whether the path exists on the filesystem. It takes the wildcards of a manual app's
+// verifyPath, for a folder whose name has a version. Both files and directories are
 // considered a pass. Returns a fail result with "File not found" when the path
 // does not exist.
 func CheckFileExists(entry manifest.VerifyEntry) VerifyResult {
-	expanded := os.ExpandEnv(entry.Path)
-
-	_, err := os.Stat(expanded)
-	if err == nil {
+	expanded, exists := modules.FindOnHost(config.ExpandPath(entry.Path))
+	if exists {
 		return VerifyResult{
 			Type:    entry.Type,
 			Path:    expanded,

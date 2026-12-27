@@ -63,15 +63,24 @@ func ValidateFilesystemTarget(target string) error {
 // names of existing filesystem entries and the host volume's case semantics
 // for a missing suffix. Link/reparse aliases are rejected by validation.
 func ConcreteFilesystemTarget(target string) (string, error) {
-	if err := ValidateFilesystemTarget(target); err != nil {
-		return "", err
-	}
-	return FilesystemTargetIdentity(target)
+	return NewTargetNames().Concrete(target)
 }
 
 // FilesystemTargetIdentity identifies a lexical path without granting mutation
 // authority or following a leaf symlink. Direct writers must still validate it.
 func FilesystemTargetIdentity(target string) (string, error) {
+	return NewTargetNames().identity(target)
+}
+
+// Concrete is ConcreteFilesystemTarget.
+func (n *TargetNames) Concrete(target string) (string, error) {
+	if err := ValidateFilesystemTarget(target); err != nil {
+		return "", err
+	}
+	return n.identity(target)
+}
+
+func (n *TargetNames) identity(target string) (string, error) {
 	if strings.TrimSpace(target) == "" {
 		return "", fmt.Errorf("filesystem target is empty")
 	}
@@ -98,7 +107,7 @@ func FilesystemTargetIdentity(target string) (string, error) {
 		candidate := filepath.Join(current, component)
 		info, statErr := os.Lstat(candidate)
 		if statErr == nil {
-			actual, err := actualFilesystemEntryName(current, component, info)
+			actual, err := n.actualName(current, component, info)
 			if err != nil {
 				return "", err
 			}
@@ -109,7 +118,7 @@ func FilesystemTargetIdentity(target string) (string, error) {
 			return "", statErr
 		}
 		if !caseKnown {
-			caseInsensitive = filesystemCaseInsensitive(current)
+			caseInsensitive = n.caseInsensitive(current)
 			caseKnown = true
 		}
 		for _, missing := range components[index:] {
@@ -156,16 +165,81 @@ func FilesystemTargetIdentities(target string) ([]string, error) {
 	return identities, nil
 }
 
-func actualFilesystemEntryName(parent, requested string, requestedInfo os.FileInfo) (string, error) {
+// TargetNames finds the actual names of targets, and looks at each folder once. So one serves
+// the targets that are compared with each other while nothing writes them.
+type TargetNames struct {
+	folders map[string]*folderNames
+	folds   map[string]bool // whether a folder finds a name in any letter case
+}
+
+// NewTargetNames gives one that has looked at nothing yet.
+func NewTargetNames() *TargetNames {
+	return &TargetNames{folders: map[string]*folderNames{}, folds: map[string]bool{}}
+}
+
+func (n *TargetNames) caseInsensitive(folder string) bool {
+	folds, known := n.folds[folder]
+	if !known {
+		folds = filesystemCaseInsensitive(folder)
+		n.folds[folder] = folds
+	}
+	return folds
+}
+
+// actualName gives the name that parent lists for the file that requested finds: the first one
+// that is this file or has this name.
+func (n *TargetNames) actualName(parent, requested string, info os.FileInfo) (string, error) {
+	if folder := n.folders[parent]; folder != nil {
+		name, err := folder.nameOf(requested, info)
+		if err != nil || name == requested {
+			return name, err
+		}
+		if now, err := os.Lstat(filepath.Join(parent, name)); name != "" && err == nil && os.SameFile(now, info) {
+			return name, nil
+		}
+		// The folder has changed since it was read: the file is new, or has the identity that
+		// a file had that is gone.
+	}
 	entries, err := os.ReadDir(parent)
 	if err != nil {
 		return "", err
 	}
-	for _, entry := range entries {
-		if entry.Name() == requested {
-			return requested, nil
-		}
-		info, err := entry.Info()
+	folder := &folderNames{path: parent, entries: entries, at: make(map[string]int, len(entries)), first: map[fileKey]int{}}
+	for index, entry := range entries {
+		folder.at[entry.Name()] = index
+	}
+	n.folders[parent] = folder
+	if name, err := folder.nameOf(requested, info); name != "" || err != nil {
+		return name, err
+	}
+	// Windows also finds a file by a short name such as PROGRA~1, which no list of a folder has.
+	if _, told := identityOf(filepath.Join(parent, requested), info); !told && strings.Contains(requested, "~") {
+		return "", fmt.Errorf("restore target component %q: Endstate cannot tell which file this short name means on this drive. Write the long name.", filepath.Join(parent, requested))
+	}
+	return "", fmt.Errorf("restore target component %q changed during validation", filepath.Join(parent, requested))
+}
+
+// folderNames are the entries of a folder. It looks at each of them at most once, and only as
+// far as a question needs.
+type folderNames struct {
+	path    string
+	entries []os.DirEntry
+	at      map[string]int
+	looked  int             // at so many entries
+	first   map[fileKey]int // the first of these with each identity
+	err     error           // of the last entry looked at, which ends the look
+}
+
+// nameOf gives "" when no entry has this name or is this file.
+func (f *folderNames) nameOf(requested string, info os.FileInfo) (string, error) {
+	end, listed := f.at[requested]
+	if !listed {
+		end = len(f.entries)
+	}
+	for f.looked < end && f.err == nil {
+		index := f.looked
+		f.looked++
+		info, err := f.entries[index].Info()
 		if err != nil {
 			// A sibling entry can vanish between ReadDir and Info() when the
 			// parent is a shared, high-churn directory — e.g. the system temp
@@ -174,17 +248,48 @@ func actualFilesystemEntryName(parent, requested string, requestedInfo os.FileIn
 			// cached readdir data (Windows). Such an entry is not the component
 			// being resolved, so skip it rather than failing target resolution
 			// on an unrelated race.
-			if os.IsNotExist(err) {
-				continue
+			if !os.IsNotExist(err) {
+				f.err = err
 			}
-			return "", err
+			continue
 		}
-		if os.SameFile(info, requestedInfo) {
-			return entry.Name(), nil
+		if key, ok := identityOf(filepath.Join(f.path, f.entries[index].Name()), info); ok {
+			if _, seen := f.first[key]; !seen {
+				f.first[key] = index
+			}
 		}
 	}
-	return "", fmt.Errorf("restore target component %q changed during validation", filepath.Join(parent, requested))
+	key, told := identityOf(filepath.Join(f.path, requested), info)
+	if told {
+		if index, same := f.first[key]; same && index < end {
+			return f.entries[index].Name(), nil
+		}
+	}
+	if f.err != nil && f.looked <= end {
+		return "", f.err
+	}
+	if listed {
+		return requested, nil
+	}
+	if !told { // the folder finds the file by another form of its name, most likely in letter case
+		for _, entry := range f.entries {
+			if strings.EqualFold(entry.Name(), requested) {
+				return entry.Name(), nil
+			}
+		}
+	}
+	return "", nil
 }
+
+// identityOf reports false when the file system gives no number that tells the file from others.
+// All files of such a folder would look like one.
+func identityOf(path string, info os.FileInfo) (fileKey, bool) {
+	key, ok := keyOfFile(path, info)
+	return key, ok && safepath.TellsFiles(key.index)
+}
+
+// keyOfFile is fileKeyOf, for a test to replace.
+var keyOfFile = fileKeyOf
 
 func filesystemCaseInsensitive(directory string) bool {
 	for current := directory; ; current = filepath.Dir(current) {
@@ -257,7 +362,8 @@ func atomicRestoreCopy(owner, source, target string) error {
 	if err := ValidateFilesystemTarget(target); err != nil {
 		return err
 	}
-	info, err := legacyValidationBoundary{}.regularSource(source)
+	boundary := legacyValidationBoundary{}
+	info, err := boundary.regularSource(source)
 	if err != nil {
 		return err
 	}
@@ -267,7 +373,7 @@ func atomicRestoreCopy(owner, source, target string) error {
 			return safepath.AtomicCopyFileFor(owner, source, target, mode)
 		}
 	}
-	if err := copyFile(source, target, info.Mode()); err != nil {
+	if err := copyFile(source, target, boundary.copyMode(info.Mode(), target)); err != nil {
 		return err
 	}
 	return ValidateFilesystemTarget(target)

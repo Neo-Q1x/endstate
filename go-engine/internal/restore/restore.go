@@ -7,15 +7,19 @@
 package restore
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -25,16 +29,19 @@ import (
 // For the value-level registry-set restore type, Source/Target are unused; the
 // operation is fully described by Key, ValueName, ValueType, and Data.
 type RestoreAction struct {
-	Type       string   `json:"type"`
-	Source     string   `json:"source"`
-	Target     string   `json:"target"`
-	Pattern    string   `json:"pattern,omitempty"`
-	Reason     string   `json:"reason,omitempty"`
-	Backup     bool     `json:"backup"`
-	Optional   bool     `json:"optional"`
-	Exclude    []string `json:"exclude,omitempty"`
-	ID         string   `json:"id"`
-	FromModule string   `json:"fromModule,omitempty"`
+	Type     string   `json:"type"`
+	Source   string   `json:"source"`
+	Target   string   `json:"target"`
+	Pattern  string   `json:"pattern,omitempty"`
+	Reason   string   `json:"reason,omitempty"`
+	Backup   bool     `json:"backup"`
+	Optional bool     `json:"optional"`
+	Exclude  []string `json:"exclude,omitempty"`
+	// Files are the only paths below the source of a folder that the entry writes, with "/".
+	// Without it the entry writes all that Exclude leaves.
+	Files      map[string]bool `json:"-"`
+	ID         string          `json:"id"`
+	FromModule string          `json:"fromModule,omitempty"`
 
 	// registry-set fields (value-level Windows OS-settings ops). Key is an HKCU
 	// key path; ValueName/ValueType/Data describe the single named value to set.
@@ -45,6 +52,17 @@ type RestoreAction struct {
 
 	// LeaveOut are the keys that a registry-import does not write.
 	LeaveOut []manifest.RegistryKeyLeftOut `json:"-"`
+
+	// TargetExpanded is that of manifest.RestoreEntry.
+	TargetExpanded bool `json:"-"`
+}
+
+// expandedTarget gives the target with its variables expanded.
+func (a RestoreAction) expandedTarget() string {
+	if a.TargetExpanded {
+		return a.Target
+	}
+	return expandPath(a.Target)
 }
 
 // requiredSourceMissingMessage is the failure message for a required restore
@@ -58,7 +76,7 @@ type RestoreResult struct {
 	Source              string   `json:"source"`
 	Target              string   `json:"target"`
 	Status              string   `json:"status"`           // restored, skipped_up_to_date, skipped_missing_source, failed
-	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked or empty
+	Reason              string   `json:"reason,omitempty"` // ReasonNetworkPathNotChecked, target_collision or empty
 	BackupPath          string   `json:"backupPath,omitempty"`
 	BackupCreated       bool     `json:"backupCreated"`
 	TargetExistedBefore bool     `json:"targetExistedBefore"`
@@ -80,7 +98,7 @@ type RestoreResult struct {
 	RegistryValueName string `json:"-"`
 	// Record is the number of the record that was published before the write, or 0.
 	Record int `json:"-"`
-	// Untouched says that the entry failed or skipped a locked file, and that its target still is
+	// Untouched says that the entry failed, and that its target still is
 	// as it was before, so there is nothing to undo.
 	Untouched bool `json:"-"`
 	// recorded says that the entry was ready to write its target, so TargetExistedBefore
@@ -90,10 +108,12 @@ type RestoreResult struct {
 
 // RestoreOptions holds configuration for a restore run.
 type RestoreOptions struct {
-	DryRun            bool
-	BackupDir         string
-	ManifestDir       string
-	Archive           bool // the setup is an archive in ManifestDir
+	DryRun      bool
+	BackupDir   string
+	ManifestDir string
+	// Unpacked says that ManifestDir is the folder where the run unpacked an archive. A result then
+	// names a file below it as the setup does.
+	Unpacked          bool
 	ExportRoot        string
 	RunID             string
 	ValidationContext *validationmode.Context
@@ -127,7 +147,11 @@ func previewLeavesSource(source string, dirs []string, opts RestoreOptions) (boo
 	if !opts.DryRun || opts.ValidationContext != nil || source == "" {
 		return false, nil
 	}
-	source = expandPath(source)
+	return expandedOnShare(expandPath(source), dirs)
+}
+
+// expandedOnShare looks for an expanded source on a network share, from one of dirs.
+func expandedOnShare(source string, dirs []string) (bool, error) {
 	if filepath.IsAbs(source) || len(dirs) == 0 {
 		dirs = []string{""}
 	}
@@ -139,23 +163,10 @@ func previewLeavesSource(source string, dirs []string, opts RestoreOptions) (boo
 	return false, nil
 }
 
-// BehindLinkBesideArchive fails for a source that a link beside an archive leads elsewhere.
-// The archive is the setup, and a link beside it is no part of it.
-func BehindLinkBesideArchive(action RestoreAction, opts RestoreOptions) error {
-	beside := RestoreOptions{ManifestDir: opts.ManifestDir}
-	if !opts.Archive || resolveSource(action.Source, opts) != resolveSource(action.Source, beside) {
-		return nil
-	}
-	if place := SourceLeadsTo(action, beside); place != "" {
-		return fmt.Errorf("the source %s is not in the archive: a link beside the archive leads to %s", action.Source, place)
-	}
-	return nil
-}
-
 // previewLeavesTarget is previewLeavesSource for the target. A restore refuses a target
 // behind a link, and finds that out before it looks behind the link, so the text decides.
-func previewLeavesTarget(target string, opts RestoreOptions) bool {
-	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(expandPath(target)) != ""
+func previewLeavesTarget(action RestoreAction, opts RestoreOptions) bool {
+	return opts.DryRun && opts.ValidationContext == nil && safepath.NetworkShare(action.expandedTarget()) != ""
 }
 
 // sourceDirs gives the folders that hold a relative source, in the order of resolveSource.
@@ -172,7 +183,7 @@ func DescribeTarget(action RestoreAction) string {
 	case "registry-import":
 		return action.Target
 	default:
-		return resolveTarget(action.Target)
+		return resolveTarget(action)
 	}
 }
 
@@ -198,7 +209,7 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 		if restoreType == "registry-set" {
 			return descriptor
 		}
-		physical, err := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(action.Target)
+		physical, err := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(action)
 		if err == nil {
 			_, statErr := (legacyValidationBoundary{context: opts.ValidationContext}).stat("describe-target-stat", physical)
 			descriptor.TargetExisted = statErr == nil
@@ -211,14 +222,14 @@ func DescribeAction(action RestoreAction, opts RestoreOptions) ActionDescriptor 
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
 	case "registry-import":
-		descriptor.Source = resolveSource(action.Source, opts)
+		descriptor.Source = opts.named(resolveSource(action.Source, opts), action)
 		descriptor.TargetExisted = describeRegistryTargetExists(action)
 		return descriptor
 	case "delete-glob": // has no source
 	default:
-		descriptor.Source = resolveSource(action.Source, opts)
+		descriptor.Source = opts.named(resolveSource(action.Source, opts), action)
 	}
-	if descriptor.TargetUnchecked = previewLeavesTarget(action.Target, opts); descriptor.TargetUnchecked {
+	if descriptor.TargetUnchecked = previewLeavesTarget(action, opts); descriptor.TargetUnchecked {
 		return descriptor
 	}
 	if opts.DryRun {
@@ -261,22 +272,26 @@ func CheckSensitivePath(path string) []string {
 	return warnings
 }
 
-// expandPath expands environment variables in a path using both Windows-style
-// %VAR% expansion (via config.ExpandWindowsEnvVars) and Go-style $VAR
-// expansion (via os.ExpandEnv).
-func expandPath(p string) string {
-	expanded := config.ExpandEnvVars(p)
-	expanded = os.ExpandEnv(expanded)
-	// Only expand a lone "~" or a "~/" or "~\" prefix as the current user's
-	// home. Forms like "~otheruser/..." must stay unchanged so they are not
-	// silently rewritten against the wrong home (e.g. "~alice" → "$HOMEalice").
-	if expanded == "~" || strings.HasPrefix(expanded, "~/") || strings.HasPrefix(expanded, `~\`) {
-		home, err := os.UserHomeDir()
-		if err == nil {
-			expanded = home + expanded[1:]
-		}
+func expandPath(p string) string { return config.ExpandPath(p) }
+
+// InSetup is path as a setup in an archive names it, when path is in the folder where the run unpacked it.
+func (opts RestoreOptions) InSetup(path string) (string, bool) {
+	if !opts.Unpacked || !filepath.IsAbs(path) {
+		return path, false
 	}
-	return expanded
+	relative, err := filepath.Rel(opts.ManifestDir, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return path, false
+	}
+	return filepath.ToSlash(relative), true
+}
+
+// named is path, or the source of the entry when path is that source in an unpacked archive.
+func (opts RestoreOptions) named(path string, entry RestoreAction) string {
+	if _, inSetup := opts.InSetup(path); inSetup {
+		return entry.Source
+	}
+	return path
 }
 
 // resolveSource resolves the source path, trying ExportRoot first (Model B),
@@ -293,8 +308,10 @@ func resolveSource(source string, opts RestoreOptions) string {
 	if opts.ExportRoot != "" {
 		candidate := filepath.Join(opts.ExportRoot, expanded)
 		candidate = filepath.Clean(candidate)
-		if leaves, err := previewLeavesSource(expanded, []string{opts.ExportRoot}, opts); leaves || err != nil {
-			return candidate
+		if opts.DryRun && opts.ValidationContext == nil && expanded != "" {
+			if leaves, err := expandedOnShare(expanded, []string{opts.ExportRoot}); leaves || err != nil {
+				return candidate
+			}
 		}
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
@@ -313,8 +330,8 @@ func resolveSource(source string, opts RestoreOptions) string {
 // resolveTarget resolves the target path by expanding environment variables.
 // If the result is not absolute, it is resolved relative to the current
 // working directory.
-func resolveTarget(target string) string {
-	expanded := expandPath(target)
+func resolveTarget(action RestoreAction) string {
+	expanded := action.expandedTarget()
 	if filepath.IsAbs(expanded) {
 		return filepath.Clean(expanded)
 	}
@@ -323,6 +340,49 @@ func resolveTarget(target string) string {
 		return filepath.Clean(expanded)
 	}
 	return abs
+}
+
+// systemd writes a character of a unit name as \x2d.
+var unitEscape = regexp.MustCompile(`\\x[0-9a-f]{2}`)
+
+// foreignTarget is an error for an entry with files whose target is no place on this computer: a
+// variable stays in it or has no value, or it has the separators of Windows on another system.
+// Such a target would be a new name in the current folder, or a place that nobody named. So is
+// every other target that is not absolute at the end.
+func foreignTarget(entry RestoreAction) error {
+	expanded := entry.expandedTarget()
+	if strings.HasPrefix(entry.Type, "registry-") {
+		return nil
+	}
+	if !entry.TargetExpanded { // else it is a path that the engine found, and each character in it is meant
+		if err := foreignTargetOn(runtime.GOOS, entry.Type, entry.Target, expanded); err != nil {
+			return err
+		}
+	}
+	if !filepath.IsAbs(expanded) {
+		return errors.New(`not restored, because "` + entry.Target + `" is no full path on this computer`)
+	}
+	return nil
+}
+
+// foreignTargetOn judges the target as the setup has it, because the value of a variable or the
+// home folder can hold each of these characters. expanded says only which variables stayed.
+func foreignTargetOn(goos, kind, authored, expanded string) error {
+	if strings.HasPrefix(kind, "registry-") {
+		return nil
+	}
+	foreign := goos != "windows" && strings.Contains(unitEscape.ReplaceAllString(authored, ""), `\`)
+	for _, name := range modules.WindowsVariables(authored) {
+		foreign = foreign || strings.Contains(expanded, "%"+name+"%")
+	}
+	config.Expand(authored, func(name string) string {
+		foreign = foreign || os.Getenv(name) == ""
+		return ""
+	})
+	if !foreign {
+		return nil
+	}
+	return errors.New(`not restored, because "` + authored + `" is no place on this computer: it has the form of another system, or a variable that is not set here`)
 }
 
 // generateID creates a deterministic ID for a restore action when one is not
@@ -366,15 +426,24 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 				result.RegistryKey, result.RegistryValueName = entry.Key, entry.ValueName
 			}
 			result.Untouched = leftUntouched(entry, result, opts)
+			if opts.Unpacked {
+				result.Source = opts.named(result.Source, entry)
+				folder := opts.ManifestDir + string(filepath.Separator)
+				result.Error = strings.ReplaceAll(result.Error, folder, "")
+				for index := range result.Warnings {
+					result.Warnings[index] = strings.ReplaceAll(result.Warnings[index], folder, "")
+				}
+			}
 			emitRestoreItemEvent(emitter, entry, result)
 			results = append(results, result)
 		}
 
-		leaves, linkErr := previewLeavesSource(entry.Source, sourceDirs(opts), opts)
-		if err := BehindLinkBesideArchive(entry, opts); err != nil {
-			leaves, linkErr = false, err
+		if err := foreignTarget(entry); err != nil && opts.ValidationContext == nil {
+			record(RestoreResult{ID: id, Source: entry.Source, Target: entry.Target, Status: "failed", Error: err.Error(), RestoreType: strings.TrimPrefix(strategyType, "copy")})
+			continue
 		}
-		if leaves || linkErr != nil || previewLeavesTarget(entry.Target, opts) {
+		leaves, linkErr := previewLeavesSource(entry.Source, sourceDirs(opts), opts)
+		if leaves || linkErr != nil || previewLeavesTarget(entry, opts) {
 			look := DescribeAction(entry, opts)
 			r := RestoreResult{
 				ID: id, Source: look.Source, Target: look.Target, Status: "restored",
@@ -393,7 +462,7 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 
 		// delete-glob: no source path, may produce multiple results.
 		if entry.Type == "delete-glob" {
-			target, resolveErr := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(entry.Target)
+			target, resolveErr := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(entry)
 			if resolveErr != nil {
 				r := projectValidationRestoreResult(&RestoreResult{ID: id, Target: entry.Target, Status: "failed", Error: resolveErr.Error(), RestoreType: "delete-glob"}, entry, opts)
 				record(*r)
@@ -515,7 +584,7 @@ func RunRestore(entries []RestoreAction, opts RestoreOptions, emitter *events.Em
 
 		// Resolve source and target paths.
 		source, sourceErr := resolveRestoreSource(entry.Source, opts)
-		target, targetErr := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(entry.Target)
+		target, targetErr := legacyValidationBoundary{context: opts.ValidationContext}.resolveHost(entry)
 		if sourceErr != nil || targetErr != nil {
 			cause := sourceErr
 			if cause == nil {
