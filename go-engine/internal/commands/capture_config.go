@@ -4,9 +4,9 @@
 package commands
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +19,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
@@ -59,7 +60,7 @@ func (summary CaptureConfigSummary) MarshalJSON() ([]byte, error) {
 		modulesMetadata = []CaptureConfigModule{}
 	}
 	if !summary.generationAware {
-		return json.Marshal(struct {
+		return jsontext.Marshal(struct {
 			Modules []CaptureConfigModule `json:"modules"`
 		}{Modules: modulesMetadata})
 	}
@@ -71,7 +72,7 @@ func (summary CaptureConfigSummary) MarshalJSON() ([]byte, error) {
 	if diagnostics == nil {
 		diagnostics = []bundle.CaptureBundleDiagnostic{}
 	}
-	return json.Marshal(struct {
+	return jsontext.Marshal(struct {
 		Modules     []CaptureConfigModule            `json:"modules"`
 		ConfigSets  []CaptureConfigSetResult         `json:"configSets"`
 		Counts      CaptureConfigCounts              `json:"counts"`
@@ -79,8 +80,8 @@ func (summary CaptureConfigSummary) MarshalJSON() ([]byte, error) {
 	}{Modules: modulesMetadata, ConfigSets: configSets, Counts: summary.Counts, Diagnostics: diagnostics})
 }
 
-// CaptureConfigModule preserves the existing declaration-oriented module
-// metadata used by GUI consumers.
+// CaptureConfigModule is what the save has of a module that this run read: Entries is the number of its
+// restore entries, and Files holds the dest of each capture file.
 type CaptureConfigModule struct {
 	ID          string   `json:"id"`
 	DisplayName string   `json:"displayName"`
@@ -116,6 +117,8 @@ type captureConfigFinalizeRequest struct {
 	Flags        CaptureFlags
 	ManifestPath string
 	Apps         []manifest.App
+	// Looks holds, by app ID, what the save shows of its apps.
+	Looks map[string]bundle.Look
 	// Platform selects the executable module variant. Empty retains the legacy
 	// Windows interpretation for direct unit/integration callers.
 	Platform string
@@ -128,6 +131,8 @@ type captureConfigFinalizeRequest struct {
 	// HasInventory marks a capture whose manifest lists distribution packages,
 	// so a capture with no configuration files is still worth publishing.
 	HasInventory bool
+	// Keep is set when --update can take over settings of the earlier save.
+	Keep *settingsToKeep
 	// MustHold refuses a save without settings, because --exclude left no app.
 	MustHold bool
 	// Prepared is populated only by active validation mode so command preflight
@@ -213,6 +218,7 @@ type captureConfigFinalization struct {
 	// Warnings are structured module warnings the caller appends to
 	// data.warnings.
 	Warnings          []CommandWarning
+	LostSettings      map[string]bool // see lostSettings
 	ConfigCapture     CaptureConfigSummary
 	SensitiveExcluded int
 	// CatalogUnavailable reports that no repo root resolved, so no config module
@@ -222,6 +228,9 @@ type captureConfigFinalization struct {
 	// an invisible downgrade. A catalog that loads and is merely empty is a wired
 	// install that matched nothing, not a misconfiguration, so it is not flagged.
 	CatalogUnavailable bool
+	// Catalog has every module that Endstate knows, also those that this capture did
+	// not use. It is nil when no module can be in the answer.
+	Catalog map[string]*modules.Module
 }
 
 // captureConfigPlanning pins every capture decision to one catalog snapshot.
@@ -250,6 +259,7 @@ type captureConfigCandidate struct {
 type captureConfigPreparation struct {
 	RepoRoot           string
 	Catalog            map[string]*modules.Module
+	Everything         map[string]*modules.Module // Catalog before the platform and the selection narrow it
 	Planning           captureConfigPlanning
 	OutputPath         string
 	CatalogUnavailable bool
@@ -270,7 +280,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		if err != nil {
 			return nil, err
 		}
-		return &captureConfigPreparation{RepoRoot: repoRoot, OutputPath: output, ValidationContext: request.ValidationContext}, nil
+		return &captureConfigPreparation{RepoRoot: repoRoot, Everything: hostCatalog(nil, repoRoot), OutputPath: output, ValidationContext: request.ValidationContext}, nil
 	}
 	catalog := map[string]*modules.Module{}
 	diagnostics := []modules.CatalogDiagnostic{}
@@ -312,6 +322,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		}
 		authorities = hmregistry.Join(registry, catalog, packages.Entries())
 	}
+	everything := catalog
 	catalog = modules.FilterCatalogForPlatform(catalog, platform)
 	// Selection names authored identities; ownership can withhold their execution.
 	if request.Selection.active() {
@@ -356,7 +367,7 @@ func prepareCaptureConfig(request captureConfigFinalizeRequest) (*captureConfigP
 		}
 	}
 	return &captureConfigPreparation{
-		RepoRoot: repoRoot, Catalog: catalog, Planning: planning,
+		RepoRoot: repoRoot, Catalog: catalog, Everything: everything, Planning: planning,
 		OutputPath: outputPath, CatalogUnavailable: repoRoot == "", ValidationContext: request.ValidationContext,
 	}, nil
 }
@@ -427,7 +438,8 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 				return context.ResolveHostPattern(authored, validationmode.HostPathPolicy{AllowRoot: true})
 			}
 		}
-		instances, err := modules.DiscoverInstances(mod, capturePackageEvidence(mod, apps), discovery)
+		packages := capturePackageEvidence(mod, apps)
+		instances, err := modules.DiscoverInstances(mod, packages, discovery)
 		_, explicitlySelected := explicitModuleIDs[mod.ID]
 		if !explicitlySelected && errors.Is(err, desktopsettings.ErrNoSession) {
 			// The catalog serves every desktop, and this one does not run here. That
@@ -502,7 +514,8 @@ func planCaptureConfigWithValidation(catalog map[string]*modules.Module, apps []
 				}
 			}
 		}
-		if explicitlySelected || len(planning.Candidates) > candidateStart || len(planning.PreplanningDiagnostics) > diagnosticStart {
+		// An installed app of which no folder was found stays in the answer.
+		if explicitlySelected || len(packages) > 0 || len(planning.Candidates) > candidateStart || len(planning.PreplanningDiagnostics) > diagnosticStart {
 			planning.Modules = append(planning.Modules, mod)
 			relevantModuleIDs[mod.ID] = struct{}{}
 		}
@@ -634,6 +647,9 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 	if validationErr := preflightPreparedCaptureConfig(request, prepared); validationErr != nil {
 		return nil, fmt.Errorf("validation capture preflight failed")
 	}
+	if validationContext == nil {
+		clearLeft(bundle.UnpackedPrefix)
+	}
 	bundleResult, err := createCaptureBundleFn(bundle.CaptureBundleRequest{
 		ManifestPath:           request.ManifestPath,
 		OutputPath:             outputPath,
@@ -647,7 +663,9 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		Share:                  request.Flags.Share,
 		OmitMachineName:        request.Flags.Portable,
 		Name:                   request.Flags.Name,
+		Looks:                  request.Looks,
 		OnStage:                request.OnStage,
+		Keep:                   request.Keep.from(prepared, request.Flags.exclusion),
 		ValidationContext:      validationContext,
 	})
 	if err != nil {
@@ -685,10 +703,12 @@ func finalizeCaptureConfig(request captureConfigFinalizeRequest) (*captureConfig
 		ConfigsSkipped:       skipped,
 		ConfigsCaptureErrors: captureErrors,
 		CaptureWarnings:      nonNilCommandStrings(bundleResult.CaptureWarnings),
-		Warnings:             append(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning)...),
+		Warnings:             slices.Concat(captureSecretScopeWarnings(planning, bundleResult), desktopNotReadWarnings(planning), earlierSettingsWarnings(bundleResult.Earlier, prepared.Everything, request.Flags.Update), homeNotHeldWarning(bundleResult.HomeNotHeld)),
 		ConfigCapture:        configSummary,
 		SensitiveExcluded:    sensitiveExcluded,
 		CatalogUnavailable:   prepared.CatalogUnavailable,
+		Catalog:              prepared.Everything,
+		LostSettings:         lostSettings(moduleResults, bundleResult.Diagnostics),
 	}, nil
 }
 
@@ -797,7 +817,7 @@ func withBundleExtension(path string) string {
 
 func buildCaptureConfigSummary(planning captureConfigPlanning, result *bundle.CaptureBundleResult) CaptureConfigSummary {
 	summary := CaptureConfigSummary{
-		Modules:         buildCaptureConfigModules(planning.Modules),
+		Modules:         buildCaptureConfigModules(planning.Modules, result.Saved),
 		ConfigSets:      []CaptureConfigSetResult{},
 		Diagnostics:     []bundle.CaptureBundleDiagnostic{},
 		generationAware: capturePlanningIsGenerationAware(planning),
@@ -871,32 +891,12 @@ func capturePlanningIsGenerationAware(planning captureConfigPlanning) bool {
 	return len(planning.PreplanningDiagnostics) > 0
 }
 
-func buildCaptureConfigModules(values []*modules.Module) []CaptureConfigModule {
+// buildCaptureConfigModules lists the modules that this run read, each with what of it is in the save.
+func buildCaptureConfigModules(values []*modules.Module, saved map[string]bundle.SavedSettings) []CaptureConfigModule {
 	result := make([]CaptureConfigModule, 0, len(values))
 	for _, mod := range values {
-		files := make([]string, 0)
-		entries := 0
-		if mod.EffectiveSchemaVersion() == 1 {
-			entries = len(mod.Restore)
-			if mod.Capture != nil {
-				for _, captureFile := range mod.Capture.Files {
-					files = append(files, filepath.ToSlash(captureFile.Dest))
-				}
-			}
-		} else if mod.Config != nil {
-			for _, set := range mod.Config.Sets {
-				for _, generation := range set.Generations {
-					entries += len(generation.Restore)
-					if generation.Capture != nil {
-						for _, captureFile := range generation.Capture.Files {
-							files = append(files, filepath.ToSlash(captureFile.Dest))
-						}
-					}
-				}
-			}
-		}
-		files = uniqueSortedStrings(files)
-		result = append(result, CaptureConfigModule{ID: mod.ID, DisplayName: mod.DisplayName, Entries: entries, Files: files})
+		files := append([]string{}, slices.Sorted(maps.Keys(saved[mod.ID].Files))...)
+		result = append(result, CaptureConfigModule{ID: mod.ID, DisplayName: mod.DisplayName, Entries: saved[mod.ID].Entries, Files: files})
 	}
 	sort.Slice(result, func(left, right int) bool { return result[left].ID < result[right].ID })
 	return result
@@ -1022,6 +1022,94 @@ func captureSecretScopeWarnings(planning captureConfigPlanning, result *bundle.C
 	}
 	sort.Slice(warnings, func(left, right int) bool { return warnings[left].ModuleID < warnings[right].ModuleID })
 	return warnings
+}
+
+// earlierSettingsWarnings names what an earlier save has and a capture of today does not take.
+// update says that this run updates a save: only then a file in the folder of the setup is saved too.
+func earlierSettingsWarnings(earlier []bundle.EarlierSettings, catalog map[string]*modules.Module, update bool) (warnings []CommandWarning) {
+	for _, e := range earlier {
+		if len(e.Outside) > 0 {
+			warnings = append(warnings, outsideEntriesWarning(e.Outside, update))
+			continue
+		}
+		names, most := slices.Clone(e.Names), 10
+		for _, key := range e.Parts {
+			names = append(names, "not all of "+key)
+		}
+		if len(names) > most && !e.Login {
+			names = append(names[:most:most], fmt.Sprintf("%d more", len(names)-most))
+		}
+		list, label := strings.Join(names, ", "), moduleLabel(catalog, e.ModuleID)
+		w := CommandWarning{ModuleID: e.ModuleID}
+		what := "earlier settings of " + label
+		if e.ModuleID == "" {
+			what = "earlier files without a module"
+		}
+		switch {
+		case e.Login:
+			w.Code = "earlier_settings_unchecked"
+			w.Message = fmt.Sprintf("The save still has files or values under entries that name no app, and they can hold a login: %s.", list)
+		case e.NotHere:
+			w.Code = "earlier_settings_not_found"
+			w.Message = fmt.Sprintf("This run got no settings of %s from this computer, so the save keeps the earlier ones.", label)
+		case e.Replaced:
+			w.Code = "earlier_settings_left_out"
+			w.Message = fmt.Sprintf("The new save does not have these %s any more: %s. This run read the settings on this computer instead. An earlier save that you kept still has them.", what, list)
+		case e.Missing:
+			w.Code = "earlier_settings_left_out"
+			w.Message = fmt.Sprintf("The new save does not have these earlier settings of %s any more, because this run read its settings anew and did not find them on this computer, or could not read them: %s. An earlier save that you kept still has them.", label, list)
+		case e.Unchecked && e.ModuleID == "":
+			w.Code = "earlier_settings_unchecked"
+			w.Message = fmt.Sprintf("The save keeps files and values that no module of Endstate describes, so nobody checked them for passwords and logins: %s.", list)
+		case e.Unchecked && len(e.Names) > 0:
+			w.Code = "earlier_settings_unchecked"
+			w.Message = fmt.Sprintf("The save keeps earlier settings of %s that no module of Endstate reads any more, so nobody checked them for passwords and logins: %s.", label, list)
+		case e.Unchecked:
+			w.Code = "earlier_settings_unchecked"
+			w.Message = fmt.Sprintf("The save keeps its earlier settings of %s, and this Endstate has no rules for them, so nobody checked them for passwords and logins.", label)
+		case e.Stays:
+			w.Code = "earlier_settings_kept"
+			w.Message = fmt.Sprintf("The save keeps %s that Endstate does not save any more, for example because they can hold a login: %s.", what, list)
+			w.TerminalHint = "Run capture --update without --only to leave them out."
+		default:
+			w.Code = "earlier_settings_left_out"
+			w.Message = fmt.Sprintf("The new save does not have %s any more. Endstate does not save them now, for example because they can hold a login: %s. An earlier save that you kept still has them.", what, list)
+			if e.Gone {
+				w.Message += fmt.Sprintf(" No settings files of %s are left in the new save.", label)
+			} else if len(e.Emptied) > 0 {
+				w.Message += fmt.Sprintf(" Nothing is left of %s without them.", strings.Join(e.Emptied, ", "))
+			}
+		}
+		warnings = append(warnings, w)
+	}
+	return warnings
+}
+
+// outsideEntriesWarning names the restore entries and files for Home Manager that a capture leaves out, because their sources are not
+// plain paths in the folder of the setup.
+func outsideEntriesWarning(entries []manifest.RestoreEntry, update bool) CommandWarning {
+	message, advice := fmt.Sprintf("The new save does not have the entries for these targets, because their sources are not plain paths in the folder of your setup: %s.", namedEntries(entries)),
+		" Write them as such, for example ./a.conf, to save them too."
+	if len(entries) == 1 {
+		message, advice = fmt.Sprintf("The new save does not have the entry for %s, because its source %s is not a plain path in the folder of your setup.", entries[0].Target, entries[0].Source),
+			" Write it as one, such as ./a.conf, to save it too."
+	}
+	if update {
+		message += advice
+	}
+	return CommandWarning{Code: WarningConfigNotCarried, Message: message}
+}
+
+// homeNotHeldWarning says that the new save names files for Home Manager without holding them.
+func homeNotHeldWarning(files []manifest.RestoreEntry) []CommandWarning {
+	if len(files) == 0 {
+		return nil
+	}
+	message := fmt.Sprintf("The new save names these files for Home Manager and does not hold them: %s. Endstate looks for them only in the save. Until the save has them", namedEntries(files))
+	if len(files) == 1 {
+		message = fmt.Sprintf("The new save names the file %s for %s and does not hold it. Endstate looks for it only in the save. Until the save has it", files[0].Source, files[0].Target)
+	}
+	return []CommandWarning{{Code: WarningConfigNotCarried, Message: message + ", `apply --enable-restore` and `rebuild` can stop with an error before they install anything."}}
 }
 
 func portableSourceInstance(instance modules.ConfigInstance) manifest.ConfigSourceInstance {
