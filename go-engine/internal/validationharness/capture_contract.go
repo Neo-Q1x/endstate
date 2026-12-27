@@ -227,7 +227,7 @@ func compileCaptureContractAt(repoRoot string, mod *modules.Module, scenario val
 		}
 		filename := path.Base(source)
 		for globIndex, glob := range mod.Capture.ExcludeGlobs {
-			matched, matchErr := bundle.ConfigPathMatchesExcludeGlob(filename, glob)
+			matched, matchErr := bundle.ConfigPathMatchesExcludeGlob("", filename, glob)
 			if matchErr != nil {
 				return reject("capture.excludeGlobs["+strconv.Itoa(globIndex)+"]", "capture exclude glob is malformed")
 			}
@@ -328,7 +328,7 @@ func compileCaptureContractFolder(mod *modules.Module, index int, target *Captur
 	if !ok {
 		return reject(target.Coordinate+".includeGlobs", "no include glob has a deterministic witness")
 	}
-	if fixtureRelativeMatchesPatterns(included, excludeGlobs) {
+	if fixtureRelativeMatchesPatterns(target.AuthoredSource, included, excludeGlobs) {
 		return reject("capture.excludeGlobs", "capture exclude glob applies to the captured file of a folder")
 	}
 	if mod.Secrets != nil && bundle.CapturePathMatchesSecrets(target.AuthoredSource+"/"+included, mod.Secrets.Files) {
@@ -338,7 +338,7 @@ func compileCaptureContractFolder(mod *modules.Module, index int, target *Captur
 	if !ok {
 		return reject("capture.excludeGlobs", "every authored exclude glob requires one deterministic directory witness")
 	}
-	folder := FixtureTarget{Directory: true}
+	folder := FixtureTarget{Resolved: target.AuthoredSource, Directory: true}
 	for witness, relative := range excluded {
 		folder.CaptureExcluded = append(folder.CaptureExcluded, FixtureExcluded{Relative: relative, CapturePatterns: excludeGlobs[witness : witness+1]})
 	}

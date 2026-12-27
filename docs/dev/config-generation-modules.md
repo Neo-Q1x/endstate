@@ -117,6 +117,77 @@ sandbox. Frozen generation fixtures bind capture and restore declarations by
 their exact declaration coordinates and content hash. A platform projection
 does not waive generation validation or migration assertions.
 
+## A settings file on another system
+
+A version 1 module can say where the same app reads a captured file on Linux:
+
+```jsonc
+"capture": {
+  "files": [
+    {
+      "source": "%APPDATA%\\ExampleNotes\\keys.json",
+      "dest": "apps/example-notes/keys.json",
+      "optional": true,
+      "across": { "linux": "~/.var/app/org.example.Notes/config/example-notes/keys.json" }
+    }
+  ]
+}
+```
+
+A save from Windows then brings this file to Linux. The place on Windows is the
+`target` of the module's one `restore` entry for the file. The type and the options
+of that entry count on both systems.
+
+Add `across` only to a file for which all of this is shown:
+
+- The app reads the file at this place on Linux. A page or the source of the maker
+  says so, and a run of the app with an invented file shows it. Put the link in
+  the `notes`.
+- The meaning is the same on both systems. A file with windows, screens, recent files
+  or folders of the old computer stays, and its single preferences can cross.
+- A first start of the app keeps a file that is already there.
+- The file holds no login that the app writes. A login that a person typed into it
+  comes with the file, as on the same system, and the `notes` say so. Every field for
+  an address, a command, a script or free text counts. A file with a field that is made
+  for a key goes into `secrets.files`.
+
+A folder brings only the files that a save of today has of it, by `includeGlobs`,
+`excludeGlobs`, `secrets` and the `exclude` of the `restore` entry. What an older save
+has beside them stays, with the reason `not_saved`.
+
+The place is that of the copy that `platforms.linux.install` names:
+
+| Install | The place | Another copy of the app reads |
+| --- | --- | --- |
+| Flatpak | `~/.var/app/<app>/config/<path>` | `${xdg.config}/<path>` |
+| Flatpak | `~/.var/app/<app>/data/<path>` | `${xdg.data}/<path>` |
+| Flatpak | `~/.var/app/<app>/.<path>` | `~/.<path>` |
+| Any other | `${xdg.config}/<path>`, `${xdg.data}/<path>` or `~/<path>` | the same place |
+
+A Flatpak that opens a folder of the person's own home can name that folder, for
+example `~/.config/example-notes`. No `XDG_CONFIG_HOME` moves it.
+
+The catalogue refuses with `invalid_across`:
+
+- a module without `platforms.linux.install`;
+- another system than `linux`, a wildcard, `..`, or a place that the installed copy
+  cannot read;
+- a file without exactly one `restore` entry, or one that `platforms.linux.restore`
+  names too;
+- a file that `secrets.files` names;
+- a file with a portable preference that lies elsewhere on one of the two systems;
+- a registry setting, a config set and a module of another schema version;
+- `portableSettingsRequireAppClosed` without the process name of each system in
+  `matches.exe`.
+
+An app that writes its files at its end needs `portableSettingsRequireAppClosed`. The
+engine then waits until the app is closed. When a save brings a file, its portable
+preferences do not run, because one file has one writer.
+
+A place that starts with `~/.config` or `~/.local/share` needs a reason in `literalPlaces`
+in `go-engine/internal/modules/across_test.go`. After an edit, run
+`endstate-validation sync-revisions` and `endstate-former-targets`.
+
 ## Instance detectors
 
 Package detection is right when one installed package corresponds to one config root:
@@ -138,7 +209,19 @@ Use path detection when versions can coexist:
 }
 ```
 
-The engine expands and globs the path, extracts the named `version` group, and keeps every detected root as a distinct instance. It never silently chooses the newest instance. Restore requires an unambiguous target or an explicit `--restore-target <captureId>=<targetInstanceId>` mapping.
+The engine expands and globs the path, extracts the named `version` group, and keeps every detected root as a distinct instance. It takes 64 at most: when more folders match, detection fails and says so. Restore requires an unambiguous target or an explicit `--restore-target <captureId>=<targetInstanceId>` mapping.
+
+The pattern must describe the whole folder name, so that a preview, a backup or another edition is no version of the app. Use a wildcard in the last folder name only. `capture.files` and `restore` take a path as it is written, so a wildcard there finds nothing, and a catalogue test refuses it.
+
+When another app has a folder whose name begins alike, narrow the glob too. `PyCharm[0-9]*` finds `PyCharm2026.1` and not `PyCharmCE2025.2`. A catalogue test compares the globs of all modules, and refuses two that can take one folder.
+
+A capture saves every folder that fits. When several saved versions fit one folder of the other computer, the restore writes the same version, or else the newest, and names the others. Settings can therefore come into an older app. A module without a package never knows the installed version, so its settings can go into an older folder that the app does not read. When no source describes the format of a file, for example a binary layout, give it a config set of its own, with one generation for each version and no migration between them. Then it goes into the same version only.
+
+The engine follows links in the path above the matched folder. It refuses a link at that folder or below it, and a link to a network share.
+
+When two shipped modules become one, add the earlier ID to `renamed` in `internal/modules/renamed.go`. It then keeps working in `--only`, in `--restore-filter`, in a setup and in a save.
+
+When the folder also holds plug-ins, caches or logins, write one capture and one restore entry for each file or folder below `${instance.root}`. An entry for the whole root makes the undo record copy everything in it.
 
 Detector IDs are stable identity. Do not rename a released detector just to improve wording.
 

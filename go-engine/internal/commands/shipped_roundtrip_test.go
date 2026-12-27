@@ -49,6 +49,22 @@ var roundTripRows = []roundTripRow{
 		},
 	},
 	{
+		module: "logseq",
+		saved: map[string]string{
+			`%USERPROFILE%\.logseq\config\config.edn`: "{:shortcuts {:editor/bold \"mod+b\"}}\n",
+			`%USERPROFILE%\.logseq\preferences.json`:  `{"theme":null}`,
+		},
+		leftBehind: map[string]string{
+			`%USERPROFILE%\.logseq\config.edn`:                 "{} ; no file of Logseq",
+			`%USERPROFILE%\.logseq\graphs\example.transit`:     "a graph of computer A",
+			`%USERPROFILE%\.logseq\settings\example-tool.json`: `{"key":"an invented key of a plug-in"}`,
+		},
+		other: map[string]string{
+			`%USERPROFILE%\.logseq\config\config.edn`:      "{}\n",
+			`%USERPROFILE%\.logseq\graphs\example.transit`: "a graph of computer B",
+		},
+	},
+	{
 		module: "minikube",
 		saved: map[string]string{
 			`%USERPROFILE%\.minikube\config\config.json`: "{\n    \"cpus\": \"4\",\n    \"memory\": \"8192\"\n}",
@@ -145,26 +161,13 @@ var roundTripRows = []roundTripRow{
 		},
 	},
 	{
-		module: "pycharm-professional",
-		saved: map[string]string{
-			`%APPDATA%\JetBrains\PyCharm2026.1\options\editor.xml`:         "<application>editor of computer A</application>\n",
-			`%APPDATA%\JetBrains\PyCharm2026.1\options\windows\keymap.xml`: "<application>keymap of computer A</application>\n",
-			`%APPDATA%\JetBrains\PyCharm2026.1\keymaps\example.xml`:        "<keymap/>\n",
-			`%APPDATA%\JetBrains\PyCharm2026.1\disabled_plugins.txt`:       "org.example.plugin\n",
-		},
-		leftBehind: map[string]string{
-			`%APPDATA%\JetBrains\PyCharm2026.1\options\llm.mcpServers.xml`: "<application>invented-key</application>\n",
-		},
-		other: map[string]string{
-			`%APPDATA%\JetBrains\PyCharm2026.1\options\editor.xml`:         "<application>editor of computer B</application>\n",
-			`%APPDATA%\JetBrains\PyCharm2026.1\options\llm.mcpServers.xml`: "<application>key of computer B</application>\n",
-		},
-	},
-	{
-		// The two places have a file of the same name, and a save keeps both apart.
+		// Only the Store app has its settings in a place that is known. A file that
+		// lies elsewhere stays behind.
 		module: "snipaste",
 		saved: map[string]string{
 			`%LOCALAPPDATA%\Packages\45479liulios.17062D84F7C46_p7pnf6hceqser\LocalState\config.ini`: "[Hotkey]\nsnip=F1\n",
+		},
+		leftBehind: map[string]string{
 			`%APPDATA%\Snipaste\config.ini`: "[Hotkey]\nsnip=F2\n",
 		},
 		other: map[string]string{
