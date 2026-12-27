@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 	"github.com/Artexis10/endstate/go-engine/internal/verifier"
@@ -115,5 +117,65 @@ func TestRunVerifyChecksCapturedSettingsOnlyWhenThisRunRestoredThem(t *testing.T
 				}
 			}
 		})
+	}
+}
+
+// Only the folder of the waiting settings is not checked. Another path that the module checks,
+// such as its program, is a failure when it is missing, and so is the folder of an app that
+// does not wait.
+func TestOnlyTheFolderOfTheFirstStartWaits(t *testing.T) {
+	here := t.TempDir()
+	folder, program := filepath.Join(here, "profile"), filepath.Join(here, "program")
+	placeOnHostOS(t, "linux")
+	original := loadPlacementCatalogFn
+	t.Cleanup(func() { loadPlacementCatalogFn = original })
+	module := func(id, folder string) *modules.Module {
+		checks := []modules.VerifyDef{{Type: "file-exists", Path: folder}, {Type: "file-exists", Path: program}}
+		return &modules.Module{ID: id, Platforms: map[string]modules.PlatformVariant{"linux": {
+			Restore: []modules.RestoreDef{{Type: "copy", Target: folder + "/a"}, {Type: "copy", Target: program + "s/a"}}, Verify: checks}}}
+	}
+	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
+		return map[string]*modules.Module{"apps.demo": module("apps.demo", folder), "apps.other": module("apps.other", here+"/other")}, nil
+	}
+	waits, off := planner.ReasonFirstStartNeeded, planner.ReasonRestoreFiltered
+	flags := VerifyFlags{waitingFolders: waitingFolders([]planner.ConfigResolution{{ModuleID: "apps.demo", Reason: &waits}, {ModuleID: "apps.other", Reason: &off}}, here)}
+	entries := []manifest.VerifyEntry{{Type: "file-exists", Path: folder}, {Type: "file-exists", Path: program}, {Type: "file-exists", Path: here + "/other"}}
+	for _, want := range [][]string{{"skipped", "fail", "fail"}, {"pass", "fail", "fail"}} {
+		items, err := manifestVerifies(entries, flags)
+		if err != nil || len(items) != 3 {
+			t.Fatalf("%+v, %+v", items, err)
+		}
+		for i := range items {
+			if items[i].Status != want[i] {
+				t.Errorf("%s: %+v, want %s", entries[i].Path, items[i], want[i])
+			}
+		}
+		writeTree(t, folder, map[string]string{"a": "there"})
+	}
+}
+
+// Only a path where nothing is waits. What is there and does not open is a failure.
+func TestWhatDoesNotOpenIsNoFolderThatWaits(t *testing.T) {
+	here := t.TempDir()
+	writeTree(t, here, map[string]string{"file": "", "closed/a/b": ""})
+	for link, target := range map[string]string{"dead": "gone", "folder": "closed"} {
+		if err := os.Symlink(filepath.Join(here, target), filepath.Join(here, link)); err != nil {
+			t.Skip(err)
+		}
+	}
+	wants := map[string]bool{"new": true, "new/user": true, "folder/new/user": true, "dead": false, "dead/user": false, "file/user": false, "file/4/user": false, "new*/user": false}
+	if os.Geteuid() > 0 {
+		if err := os.Chmod(filepath.Join(here, "closed", "a"), 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(filepath.Join(here, "closed", "a"), 0o700) })
+		wants["closed/a/user"] = false
+	}
+	for name, waits := range wants {
+		path := filepath.Join(here, filepath.FromSlash(name))
+		items, err := manifestVerifies([]manifest.VerifyEntry{{Type: "file-exists", Path: path}}, VerifyFlags{waitingFolders: []waitingFolder{{path, "demo"}}})
+		if err != nil || len(items) != 1 || items[0].Status != map[bool]string{true: "skipped", false: "fail"}[waits] {
+			t.Errorf("%s: %+v, %+v; it waits: %v", name, items, err, waits)
+		}
 	}
 }

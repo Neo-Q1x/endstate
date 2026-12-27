@@ -771,7 +771,7 @@ func TestValidationProductionOperationMatrixCommitsAndConverges(t *testing.T) {
 	}
 	assertTestFile(t, targets[`%APPDATA%\Vendor\copy.txt`], "copied")
 	assertTestFile(t, targets[`%APPDATA%\Vendor\settings.json`], "{\n  \"portable\": true,\n  \"prior\": true\n}\n")
-	assertTestFile(t, targets[`%APPDATA%\Vendor\settings.ini`], "[settings]\nportable=true\nprior=true")
+	assertTestFile(t, targets[`%APPDATA%\Vendor\settings.ini`], "[settings]\nprior=true\nportable=true\n")
 	assertTestFile(t, targets[`%APPDATA%\Vendor\lines.txt`], "prior\nportable\n")
 	registryValue, err := registry.ReadValue(context.Background(), registryKey, "Theme")
 	if err != nil || !registryValue.Exists {

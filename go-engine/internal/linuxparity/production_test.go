@@ -44,6 +44,10 @@ func TestProductionMatrixAccountsForEveryExistingApplicationModule(t *testing.T)
 	statuses := make(map[string]Status, len(matrix.Rows))
 	for _, row := range matrix.Rows {
 		statuses[row.ModuleID] = row.Status
+		// bat brings its files from Windows, and Git only installs.
+		if want, known := map[string]bool{"apps.bat": true, "apps.vscode": true, "apps.git": false}[row.ModuleID]; known && row.LinuxRestore != want {
+			t.Errorf("%s restores on Linux: %t, want %t", row.ModuleID, row.LinuxRestore, want)
+		}
 	}
 	for moduleID, want := range map[string]Status{
 		"apps.fastfetch": StatusAdapterRequired,

@@ -76,6 +76,8 @@ func TestCompareMaterializedMergeAndAppendKeepCurrentUnrelatedValues(t *testing.
 	for _, test := range []struct{ strategy, source, current, changed string }{
 		{"merge-json", `{"owned":"desired"}`, "{\n  \"owned\": \"desired\",\n  \"user\": \"first\"\n}\n", "{\n  \"owned\": \"desired\",\n  \"user\": \"second\"\n}\n"},
 		{"merge-ini", "[settings]\nowned=desired", "[settings]\nowned=desired\nuser=first", "[settings]\nowned=desired\nuser=second"},
+		{"merge-ini", "timeout: 60\nlist =\n  1\n  2\n", "; mine\r\nz = 1\r\n\r\nlist =\r\n  1\r\n  2\r\ntimeout: 60\r\n[b]\r\n", "timeout = 60\nlist =\n  1\n  2\nz=2"},
+		{"merge-ini", "; notes\n[settings]\n", "", "\r\n"},
 		{"append", "owned\n", "owned\nfirst\n", "owned\nsecond\n"},
 	} {
 		t.Run(test.strategy, func(t *testing.T) {
