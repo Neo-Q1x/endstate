@@ -2205,7 +2205,7 @@ Endstate verifies the app's routing settings. This check neither plays audio nor
 Verify includes setting results with `type: "setting"`. Apply needs `--enable-restore` to change preferences.
 Rebuild enables restore unless the caller specifies `--no-restore`.
 The apply `outcome` is `preview`, `complete` or `partial`. Read it alongside item results and warnings even when the envelope succeeds.
-A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `config_not_carried`, `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
+A setting with a pending change that was left alone because restore is off (`restore_disabled`), and an app, an app's settings or a source package that the choices excluded (`excluded_by_profile`), are the requested state, so they keep the outcome `complete`. An excluded source package appears as a skipped action row with its `sourceId`. Any other skipped item, any failure and the warnings `source_inventory_unmapped`, `profile_path_unavailable`, `profile_path_conflict` and `recovery_required` give `partial`. A config set with status `failed`, `rolled_back` or `rollback_failed` gives `partial`. So does a `skipped` one, unless its reason is `already_up_to_date`, `restore_filtered` or `restore_not_enabled`, or only apps that the choices excluded use its module. A `skipped` set with a `null` reason was already up to date, except for optional files that the bundle does not hold, so it keeps `complete`. So does one with the reason `app_not_in_setup`, and a saved version that stayed out for one that is not older, or because a `--restore-target` chose another one. A version that stayed out and is newer than the one that was written gives `partial`. A captured setting of a desktop that this computer does not run cannot be restored and gives `partial`; `--restore-filter` leaves its module out. An item of `staying[]` with the reason `save_again`, `in_earlier_save`, `not_compared` or `for_another_system` gives `partial` in a run with restore on, unless the choices exclude the app of its module. `no_place_on_this_system`, `not_saved` and `config_not_carried` never do. The same rules turn the `preview` of a dry run into `partial`, with one exception: `target_not_detected` does not count in a dry run for the module of an app that the same run would install, because the app is not there to be found yet. In a live run it counts. An inline `restore` entry that fails gives `partial` too. `rebuild` carries the outcome in `apply.outcome`; `restore` has no `outcome`, so a client reads the `status` of its `configResolutions[]` and `results[]`. The warnings `source_inventory_dependencies`, `setting_conflict` and `interrupted_restore_undone` are advisory and leave the outcome `complete`. The warning `user_bin_not_on_path` only advises the person how to reach the managed commands: it stays in `warnings` and leaves the outcome `complete` when everything installed and nothing failed.
 `verify --no-restore` mirrors an apply that left restore off: a portable setting that differs reports `skipped` with reason `restore_disabled`, each captured configuration and the Home Manager check report `skipped` with reason `restore_not_enabled`, and a matching setting still passes. `verify --restore-filter <expr>` checks only the selected modules, and the Home Manager check runs only when the filter contains `_manifest`. `rebuild` passes both to its own verify. A verify without these flags checks the whole profile. `--restore-filter` and `--only` limit the entries of the manifest's `verify` too: those of a module come with the module, and every other one only when the filter contains `_manifest` (see [The setup's own part](#the-setups-own-part)). `--no-restore` limits only the checks that the engine derives from a restore. An entry of `verify` for a file that a restore writes is still checked, because the engine cannot tell which entries depend on the restore. The only exception is an entry whose path leads to a network share (see *Paths on a network share* under `plan`).
 A live apply returns `stateRunId`. A run with no changes may have no generation to undo.
 Use `rollback --run-id <stateRunId> --enable-restore --dry-run` to preview the latest outstanding run.
@@ -2283,10 +2283,13 @@ These fields are additive in schema `1.0`. An older client ignores them.
     { "appId": "example-notes", "moduleId": "apps.example-notes", "id": "editor.fontSize", "class": "exact", "status": "drift" }
   ],
   "modules": [
-    { "moduleId": "apps.example-notes", "displayName": "Example Notes", "appIds": ["example-notes"], "files": "stays" }
+    { "moduleId": "apps.example-notes", "displayName": "Example Notes", "appIds": ["example-notes"], "files": "partly",
+      "staying": [
+        { "moduleId": "apps.example-notes", "path": "configs/example-notes/window.ini", "reason": "no_place_on_this_system", "message": "Endstate knows no place on Linux for this setting of Example Notes." }
+      ] }
   ],
-  "warnings": [
-    { "code": "config_not_carried", "message": "Local configuration and checks not carried to this system." }
+  "staying": [
+    { "moduleId": "apps.example-notes", "path": "configs/example-notes/window.ini", "reason": "no_place_on_this_system", "message": "Endstate knows no place on Linux for this setting of Example Notes." }
   ]
 }
 ```
@@ -2300,12 +2303,14 @@ These fields are additive in schema `1.0`. An older client ignores them.
 | `modules[].moduleId`, `modules[].displayName` | The module. The name is the ID without its tier when the catalogue does not know the module |
 | `modules[].appIds` | The `id` of each row in `actions[]` that the settings belong to, by the rule of `--only`. An empty array when there is none, for example for a desktop setting |
 | `modules[].files` | What happens to the saved files, below |
+| `modules[].staying[]` | The items of `staying[]` for this module. Absent when there is none |
 
 | `files` | Meaning |
 |---------|---------|
 | `restored` | Its restore entries run there, when restore is on. `byHand` in the capture result names the exceptions |
 | `by_hand` | Nothing restores them. The person can take them from the file |
-| `stays` | Whole files do not go to another system |
+| `partly` | Some of the files run there, and `modules[].staying[]` names the rest |
+| `stays` | No file of the module goes to the other system |
 | `unknown` | It depends on the other computer, or the file does not say: a config set, files that need an installed copy of an app that does not install, a file that names no source system, or an older file that does not name the modules of its restore entries |
 
 A preference with status `drift` arrives there when restore is on, also when its app has to be installed first. Every other row has the `reason` that `plan` gives there.
@@ -2314,7 +2319,7 @@ These fields come with and without `--target`:
 
 - `unmapped`: the `sourceInventory` packages that nothing explains, those of the `source_inventory_unmapped` warning.
 - `dependencies`: the `sourceInventory` packages that other programs pull in, those of the `source_inventory_dependencies` warning.
-- A row with `driver: "manual"` for an app with `manual.verifyPath` and no package for the system, on every system. The `driver` that the file gives the app does not count, and `apply` and `verify` report the app the same way. `plannedAction` is `install` when the path is absent; the person installs that app. With `--target` the engine does not look for the path and counts it as absent. A file from another system gives no such row.
+- A row with `driver: "manual"` for an app with `manual.verifyPath` and no package for the system, on every system. The `driver` that the file gives the app does not count, and `apply` and `verify` report the app the same way. `plannedAction` is `install` when the path is absent; the person installs that app. The path can have the wildcards `*`, `?` and `[0-9]` (one digit), as `matches.pathExists` of a module, for a folder whose name has a version; one match is enough. Every other character is itself, also another bracket as in `App [x64]`, and on Windows upper and lower case are the same. A name that itself has a wildcard is found as it is. `plan`, `apply`, `verify` and `scan` look the same way. With `--target` the engine does not look for the path and counts it as absent. A file from another system gives no such row.
 
 `plan --target` does not show a restore entry that names a real module but writes to another place, nor a `homeManager` block. `plan` without the option has both in `restoreEntries`. An app whose settings alone are in the file has a row in both only when its module is known by a folder and the file comes from that system (see *Rows that stand for a module*).
 
@@ -2325,7 +2330,7 @@ These fields come with and without `--target`:
 | Flag | Behavior |
 |------|----------|
 | `--prune` | After install, remove installed-but-undeclared packages. Destructive, so it requires `--confirm` (or `--dry-run`). |
-| `--confirm` | Required to execute the prune. Without it (and without `--dry-run`) the command refuses with `INTERNAL_ERROR` and removes nothing — the install-phase results stand. |
+| `--confirm` | Required to execute the prune. Without it (and without `--dry-run`) the command removes nothing and ends with `INTERNAL_ERROR` — the install phase ran, `data` has its results beside the error, and a rollback can take them back. |
 | `--dry-run` | Preview only: the would-be-pruned set is reported in `data.pruned` without removing anything and without requiring `--confirm` (install and prune are both preview-only). |
 
 On a converging run the result carries a `pruned` field — the element names removed this run (omitted when empty):
@@ -2348,7 +2353,9 @@ The recorded Provisioning Generation reflects the converged set: `addedRefs` for
 
 On Winget and Chocolatey, each Provisioning Generation item records the installed `version` reported by the selected driver (best-effort — empty when the manager exposes none). The Nix realizer pins exact versions through its ref, so Nix generations leave `version` empty.
 
-`capture --pin` writes each captured package driver's installed version into the emitted manifest's `version` field when portable. Microsoft Store packages omit exact pins and produce one aggregate `store_version_unpinned` warning; community WinGet and other supported drivers retain normal pinning.
+`capture --pin` writes each captured package driver's installed version into the emitted manifest's `version` field when portable. Microsoft Store packages omit exact pins and produce one aggregate `store_version_unpinned` warning; community WinGet and other supported drivers retain normal pinning. On Linux and macOS `--pin` writes no `version` and gives the warning `pin_not_supported`.
+
+Without any option, `capture` records what this computer had: the installed version of each app in `seenVersion`, and the source that it came from in `seenSource`. The words are in [profile-contract.md](profile-contract.md). `seenVersion` is absent when the source gives no exact version: an empty one, `Unknown`, or one that starts with `<` or `>`. Neither field asks for anything: `apply` installs the current version, and `verify` does not measure against it. With `--update`, an app that is installed now gets both fields anew, and another app keeps the earlier ones, also one that `--only` did not name. A file made with `--share`, `--portable` or `--sanitize` has neither field. Both are additive in schema `1.0`. Engines before this change ignore them, and wrote the installed version of a Nix, Homebrew or Flatpak app to `version`.
 
 A manifest app MAY declare a `version` to **pin** the install:
 
@@ -2368,7 +2375,7 @@ A manifest app MAY declare a `version` to **pin** the install:
 | Flag | Behavior |
 |------|----------|
 | `--repin` | Reinstall the declared version over an already-installed drifted one. Destructive (a reinstall / possible downgrade), so it requires `--confirm` (or `--dry-run`). |
-| `--confirm` | Required to execute the re-pin. Without it (and without `--dry-run`) the command refuses with `INTERNAL_ERROR` and reinstalls nothing — the install-phase results stand. |
+| `--confirm` | Required to execute the re-pin. Without it (and without `--dry-run`) the command reinstalls nothing and ends with `INTERNAL_ERROR` — the install phase ran, `data` has its results beside the error, and a rollback can take them back. |
 | `--dry-run` | Preview only: drifted apps are reported (as actions with reason `version_drift`) without reinstalling and without requiring `--confirm`. |
 
 A converged app is recorded `installed` at the declared version in the Provisioning Generation. Drift is evaluated only for apps that declare a `version`; default `apply` (no `--repin`) leaves a drifted version untouched.
@@ -2384,7 +2391,7 @@ On the Nix realizer, `apply --enable-restore` runs the Home Manager configuratio
 ```
 
 - `homeManager.flake` is a home-manager flakeref (e.g. `/home/me/dotfiles#hugo` or `github:me/dotfiles#hugo`) — a power-user escape hatch. The engine activates whatever flakeref it is given; engine-generated inputs may produce this flakeref in a later release without changing the stage.
-- `homeManager.config` is a path (resolved relative to the manifest) to a `home.nix` the engine **wraps in a generated flake** before activating it through this same stage — so the user supplies only their configuration, never the flake, inputs, pinning, identity, or activation wiring.
+- `homeManager.config` is a path (resolved relative to the manifest, with variables and `~` as in the source of a restore entry) to a `home.nix` the engine **wraps in a generated flake** before activating it through this same stage — so the user supplies only their configuration, never the flake, inputs, pinning, identity, or activation wiring.
 - `homeManager.settings` is a **declarative, Endstate-native config block** the engine compiles into a `home.nix` (then wrapped exactly like `homeManager.config`) — so the user declares configuration in Endstate's own format and never writes Nix at all. See *Declarative catalog* below.
 - `settings`, `config`, and `flake` are **mutually exclusive** (exactly one home-manager input); a manifest declaring more than one fails to load with a clear validation error.
 - **Engine-owned and consented.** The stage requires `--enable-restore` and declared Home Manager authority. The engine prepares explicit inputs before package mutation. Captured sets use final post-install detection; the engine stages them and freezes the combined activation before any settings writer runs. A real apply builds the frozen derivation, then runs its store `activate` script without arguments. The process inherits the native environment and sets `HOME_MANAGER_BACKUP_EXT=endstate-backup`. A dry run prepares without building or activating.
@@ -2438,7 +2445,9 @@ writer runs, when another selected owner claims a file or desktop target. These
 files replace the evaluated targets for the collision check and for captured
 placement confirmation, so recursive declarations and activation-only flakes are
 covered. A direct restore or captured placement on one of these files reports
-`target_collision`, and the activation does not run. An unreadable built tree, or
+`target_collision`, and the activation does not run. There is one exception: a restore
+entry that names no module, on a file that Home Manager places for a module, is held
+back alone (see *An entry beside a module in a restore*). An unreadable built tree, or
 one above the engine's entry bound, fails the Home Manager item and its captured
 sets with `status: "failed"` and `reason: "target_detection_failed"`. The command
 then returns `RESTORE_FAILED` with `detail.reason` set to that reason and
@@ -2481,7 +2490,9 @@ captured sets, or with an entry of `restore`. `apply` without `--dry-run` evalua
 the configuration before it writes settings.
 
 What the engine renders from `homeManager.settings`, or for captured sets alone, uses only
-the pinned inputs of the engine. A dry run evaluates it as before.
+the pinned inputs of the engine and the files that `homeManager.settings.files` names. In a save
+these are files of the save and no others; a setup that a person wrote can also name files of
+the computer. A dry run reads these files and evaluates the result.
 
 #### Generated flake (the `homeManager.config` wrapper)
 
@@ -2495,10 +2506,10 @@ When the manifest uses `homeManager.config`, the engine generates a wrapper flak
 
 - **Engine-generated and pinned.** The engine renders a `flake.nix` that pins `nixpkgs` (`ENDSTATE_NIXPKGS_PIN`) and `home-manager` (`ENDSTATE_HOME_MANAGER_PIN`, with `nixpkgs` following), pins `pkgs` to the host system, and injects the machine identity — `home.username`, `home.homeDirectory`, and `home.stateVersion` (the last overridable via `ENDSTATE_HM_STATE_VERSION`) — so the user's `home.nix` never hardcodes machine-specific values.
 - **Inspectable and importable.** Each generated flake has a distinct persistent directory below `state/home-manager/<name>/`. The engine copies the source configuration into `home.nix`. The shared `default.nix` entry imports that file and any generated secret references. The generated flake and an external owner use that same entry. Later generation preserves earlier modules and staged payloads.
-- **Recorded under the generated flakeref.** A successful activation records the generated `<dir>#<name>` flakeref (and the resulting home-manager generation) in the Provisioning Generation, exactly as a direct `homeManager.flake` is recorded.
-- **`--dry-run` reveals without evaluating.** On `--dry-run` the engine still generates the inspectable flake and reports it in the apply result (`homeManager.generated: true`, `homeManager.activated: false`), but evaluates and activates nothing.
+- **Recorded under the generated flakeref.** `<dir>` is written as Nix reads an address: a character such as `#`, `?`, `%` or a space in the state folder has its percent form, for example `%23`. `ownershipAction.modulePath` and the text of an answer have the path as the file system has it. A successful activation records the generated `<dir>#<name>` flakeref (and the resulting home-manager generation) in the Provisioning Generation, exactly as a direct `homeManager.flake` is recorded.
+- **`--dry-run` reveals without evaluating.** On `--dry-run` the engine generates the flake, reports it in the apply result (`homeManager.generated: true`, `homeManager.activated: false`) and removes the folder that this run made at the end, and no other, so `homeManager.flake` leads to nothing afterwards. It evaluates no configuration of the setup and activates nothing. The folder stays when the answer asks a person to import its module.
 
-Generated directories remain after successful generation, including dry runs and external ownership actions. Retention uses disk space; the engine does not prune imports that an external owner might still use. A failed generation removes only its incomplete directory and returns no import path.
+Generated directories remain after a real run, and after a dry run whose answer names their module for an import. Retention uses disk space; the engine does not prune imports that an external owner might still use. A failed generation removes only its incomplete directory and returns no import path.
 
 Each fresh directory resolves its own lock. Release defaults use immutable inputs; advanced mutable input overrides resolve again for each artifact. The engine does not copy an earlier lock.
 
@@ -2557,7 +2568,7 @@ When the manifest uses `homeManager.settings`, the engine compiles the declarati
 
 - **Hybrid schema.** A curated set of Endstate-native concepts (v1: `git`, `shell`, `direnv`, `starship`) is mapped by the engine to the correct home-manager options; an embedded `programs` object is forwarded to home-manager **verbatim**. The curated layer insulates the declaration from home-manager option renames (e.g. `git.userName` is emitted as `user.name` under `programs.git.settings`, home-manager's new name for `programs.git.extraConfig`). An **unknown key inside a curated concept** (a typo) fails to load with a clear error; the raw `programs` block stays permissive, and any mistake there surfaces as a classified activation error with raw Nix in `error.detail`.
 - **A raw `programs` entry may not collide with a curated concept** (e.g. raw `programs.git` alongside curated `git`) — that fails to generate with a clear error rather than producing a double definition.
-- **`files` places arbitrary files (text or binary).** Each `target → source` (source resolved relative to the manifest) is **staged into the generated flake directory** (binary-safe; kept inside the flake tree so pure evaluation can read it) and placed via home-manager's `home.file`. This matches the breadth of the Windows module catalog. **Place/restore only**; capturing files back into `settings` is a separate, deferred capability.
+- **`files` places arbitrary files (text or binary).** Each `target → source` (source resolved relative to the manifest, with variables and `~` as in the source of a restore entry) is **staged into the generated flake directory** (binary-safe; kept inside the flake tree so pure evaluation can read it) and placed via home-manager's `home.file`. This matches the breadth of the Windows module catalog. **Place/restore only**; capturing files back into `settings` is a separate, deferred capability.
 
 Generated file activations include `endstate-home-files.json` in their frozen Nix output. Nix evaluates each declared placement's absolute target and SHA-256 source hash. Apply reads this artifact before settings mutation, with a 1 MiB metadata limit. It persists `homeManager.fileExpectations`: `{ "files": [{ "target": "/home/example/.toolrc", "sha256": "<64 lowercase hexadecimal characters>" }] }`. An empty `files` array proves an empty declared file scope. Absent evidence remains unavailable for legacy records, dry runs, and backends without frozen preparation. Arbitrary configuration modules and direct flakes do not gain inferred file expectations.
 
@@ -2776,9 +2787,11 @@ Configuration items contribute to the same result counts and final verify summar
 Standalone verify preserves ambiguous target selection. Rebuild passes its existing configuration filter and explicit target selection to its fresh post-restore comparison.
 These semantics are additive in schema `1.0`; legacy registry verification retains the scope described below.
 
-A capture copies a `file-exists` check for a settings file only when the save holds that file. A settings file is a path in the folders of a person that is no program, or a path that the module restores, captures or withholds.
+The `path` of a `file-exists` check can name a folder as the `target` of a restore entry does: `%NAME%` on Windows, and `$NAME`, `${NAME}` and `~/` on each system. It can have the wildcards of `manual.verifyPath`, and the result then names the first match. A capture copies a `file-exists` check for a settings file only when the save holds that file. A settings file is a path in the folders of a person that is no program, or a path that the module restores, captures or withholds.
 
 A manifest verify entry may carry `fromModule`. Capture sets it on a `registry-value-equals` entry whose expected type and data come from the old PC. Such an entry holds only after the same run restored that value, so verify evaluates it only when the run restored it; `rebuild` passes its restore results to its verify step. Otherwise the result item has `status: "skipped"`, `reason: "not_restored"`, and a plain-language `message`, and `summary.skipped` counts it. A standalone `verify` restores nothing, so it skips every such entry. Additive in schema `1.0`.
+
+While a row of `rebuild` waits with `first_start_needed`, the settings folder that the app makes at its first start is missing. A `file-exists` entry of this module for a folder in which the module restores files then has `status: "skipped"` and `reason: "first_start_needed"` instead of a failure. Any other missing path, such as the program, fails, and so does a folder that is there and does not open, or a link that leads nowhere. A later `verify` knows no such row, so it reports the missing folder as a failure.
 
 ```json
 ```
@@ -2801,9 +2814,693 @@ When a manifest app declares a `version` and the installed version reported by W
 }
 ```
 
-Drift is evaluated only for apps that declare a `version`; comparison is exact (whitespace-trimmed — older or newer both count as drift). When the backend exposes no installed version, no drift is flagged. The Nix realizer pins versions through its ref and does not report per-app version drift. `apply --repin --confirm` converges a drifted version (see the `apply` command).
+Drift is evaluated only for apps that declare a `version`; comparison is exact (whitespace-trimmed — older or newer both count as drift). When the backend exposes no installed version, no drift is flagged. Nix, Homebrew and Flatpak cannot install an exact version, so another version there passes, also when the manifest has `version`. The result item still has the installed `version` when it is known, as it does for a program that the distribution provides. `seenVersion` never causes drift. `apply --repin --confirm` converges a drifted version (see the `apply` command).
 
 ---
+
+## Command: `scan`
+
+Lists the installed apps, as a `capture` of everything would find them now. With a save, it also says
+what changed since that save. It writes no save, and changes no app, setting or file. It starts no
+request to the internet of its own, but Winget can contact its sources when it lists apps.
+`commands.scan` advertises the command. Additive in schema 1.x.
+
+```bash
+endstate scan --json --events jsonl
+endstate scan --manifest my-computer.zip --json --events jsonl
+```
+
+`--manifest` takes a save or a manifest. A file that cannot be read ends the command with the error
+codes of `verify`, before a package manager starts. Changes do not change the exit code.
+
+The command waits while another command uses the package managers. See
+[One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time). It sends
+events only when it waits. An installer that does not end does not stop it: see
+[An installer that does not end](#an-installer-that-does-not-end).
+
+### Response
+
+```json
+{
+  "schemaVersion": "1.0",
+  "command": "scan",
+  "success": true,
+  "data": {
+    "apps": [
+      {
+        "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "installed": false, "change": "gone",
+        "saved": { "id": "example-mixer", "version": "1.0" }
+      },
+      {
+        "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "maker": "Example Software",
+        "version": "2.5.0", "icon": "data:image/png;base64,AAAA", "installed": true,
+        "change": "moved", "direction": "newer",
+        "saved": { "id": "example-notes", "version": "2.4.1", "held": true }
+      },
+      {
+        "source": "by_hand", "ref": "example-render", "name": "Example Render", "installed": true,
+        "change": "not_checked", "reason": "no_version", "saved": { "id": "example-render" }
+      },
+      {
+        "source": "uninstall_list", "ref": "{20}", "name": "Example Studio", "group": "manual",
+        "maker": "Example Software", "version": "20.0", "installed": true, "change": "new"
+      }
+    ],
+    "changes": {
+      "savedAt": "2031-05-04T09:00:00Z",
+      "sameComputer": true,
+      "counts": { "gone": 1, "new": 1, "moved": 1, "same": 0, "leftOut": 0, "notChecked": 1 }
+    },
+    "sources": [
+      { "source": "winget", "status": "succeeded" },
+      { "source": "msstore", "status": "succeeded" },
+      { "source": "chocolatey", "status": "failed", "reason": "command_failed" },
+      { "source": "uninstall_list", "status": "succeeded" }
+    ],
+    "restartDue": [
+      { "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "since": "2031-05-04T15:00:03Z" }
+    ]
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `apps[]` | array | Yes | One row for each app, sorted by name. Runtimes and Endstate itself have none. A package that a profile of Nix has twice, with two revisions, is one app |
+| `apps[].source`, `apps[].ref` | string | Yes | Where the installed app came from, and its name there. `updates` uses the same pair. A gone app has the values of the save. The words are those of [`seenSource`](profile-contract.md). One more is `by_hand`: an app of the manifest without a package, for which the manifest says how a person installs it. Its `ref` is its ID, and the engine looks only for the path that proves the app |
+| `apps[].name` | string | Yes | The name to show |
+| `apps[].group` | string | No | `manual` when no package manager knows the app and a module saves its settings. The person updates it by hand. It is absent when Chocolatey has a package of the app too, also when nothing says that the uninstall entry belongs to this package, and when Chocolatey did not answer and the module names a package there: then nobody can say how the app is updated. There is no word for tools or for settings, because neither the catalogue nor every package manager says which app is one |
+| `apps[].maker` | string | No | Who makes the app. Absent when a screen cannot show it as it is, or when it is longer than 256 bytes. All makers of one answer have at most 1 MiB, counted in each row that shows one. Later rows then have none |
+| `apps[].version` | string | No | The installed version. Absent when it is not known, and for a gone app |
+| `apps[].icon` | string | No | A PNG of at most 128 pixels on each side, as a data address. All icons of one answer have at most 8 MiB, counted in each row that shows one, and the engine reads them for at most ten seconds. Later rows then have none. Only with `--json` |
+| `apps[].installed` | boolean | No | `true` when the engine found the app on this computer, and `false` for a gone one. Absent when the engine cannot say, which happens only with `not_checked`. The number of rows with `true` is the number of apps on this computer |
+| `apps[].neededByEndstate` | boolean | No | `true` for App Installer, which has Winget, and for Chocolatey. Endstate works with them, so consumers MUST NOT offer to remove them or to install them again |
+| `apps[].change` | string | With `--manifest` | See below |
+| `apps[].direction` | string | No | Only for `moved`: `newer` or `older`. Absent when the two versions cannot be ordered |
+| `apps[].reason` | string | No | Only for `not_checked` |
+| `apps[].saved` | object | No | The app in the save: `id`, `version` when known, and `held` when the save asks for that version. It has `source` and `ref` when a setup would install the app from another place |
+| `apps[].inNewestSave` | boolean | No | Only with `--manifest`, for `new`, `moved` and `gone`: whether the newest [kept save](#command-saves) already has this change. For `new` and `moved` it has the version of now, and for `gone` it no longer has the app. Absent when there is no kept save, or when the comparison with it gives no certain answer, such as for a `gone` app that the newest save can have under another key. A client uses it and compares no version texts |
+| `changes` | object | With `--manifest` | Absent without a save |
+| `changes.savedAt` | string | No | When the save was made, as an ISO 8601 time. Absent when the file has no `captured` with such a time, for example a manifest that a person wrote. Each `capture` writes it |
+| `changes.sameComputer` | boolean | No | Whether the same user made the save on this computer. Absent when the save names no computer, such as one from an older version. The rows of installed apps then have the reason `older_save` |
+| `changes.counts` | object | Yes | One number for each `change`. The sum is the number of rows |
+| `sources[]` | array | Yes | How the reading of each source ended, in a fixed order |
+| `sources[].source` | string | Yes | The words of `apps[].source`. One more is `distribution`, always with the status `not_checked`: the packages of a Linux whose package manager Endstate does not know, or cannot find. It then also has no `systemPackages` |
+| `sources[].status` | string | Yes | See below |
+| `sources[].reason` | string | No | Only for the status `failed` |
+| `warnings[]` | array | No | What `sources[]` cannot say, as `code` and `message`: `winget_details_unavailable` and `inventory_union_skipped`. See [What failed](#what-failed-capture) |
+| `systemPackages` | number | No | Linux: the packages of the distribution that a person chose and that are no app of Endstate. They have no row. Absent when they cannot be counted; it is never 0 for that reason |
+| `restartDue[]` | array | No | The apps that `install-updates` updated since the computer last started and whose new version works only after a restart: `source`, `ref`, `name` when it is known, and `since`, when the update ended. Empty when no restart is due. Absent when the engine cannot read its own record; then nobody knows. It says nothing about a restart that Windows or another program wants |
+| `restartDue[].reason` | string | No | `start_time_unknown`: the start time of the computer cannot be read, so the restart can have happened already |
+| `interrupted` | object | No | An update that was cut off, because the computer or the run ended: `source`, `ref`, `name` when it is known, and `since`, when it started. Nobody saw how it ended, so the person checks the app and looks for updates again. Absent while its installer still runs, and from the start of the next update on |
+
+`change` is one of these:
+
+- `gone`: in the save, and not on this computer. The source of the app was read completely, and no source that could also have it failed. On Windows, that other failure does not matter for an app with an entry in the uninstall list, when that list was read completely and no longer has the entry. This has a limit: a program that was replaced by its Store version while the Store does not answer is `gone`.
+- `new`: on this computer, and not in the save. The save read the source of the app, and no source that could have known it under another name failed then. On Windows each source can have any app. So nothing is `new` against a save of `--exclude-store-apps`, unless the app has an entry in the uninstall list and the save read that list. On Linux the package catalogue says which sources can have an app.
+- `moved`: another version than in the save.
+- `same`: the version of the save. Also a second package of a program that the save has: another package manager knows it by the same uninstall entry. `saved` then names the app of the save.
+- `left_out`: the person left the app out of the save. Only installed apps have this row.
+- `not_checked`: no certain answer. The engine says `gone`, `new` and `moved` only when it knows them. `reason` says why it does not. Consumers MUST accept a reason that they do not know:
+  - `source_failed`: a source that could have the app did not answer now, or the save did not read it. Or that source answered and could not read this one app, now or at the save. The source then has the status `succeeded`. So it is with an app that no save can hold because of its address (see `input_provenance_unavailable`); no answer of `scan` shows an address with a password or a token. So it is also with a package that has no name, with an entry of the uninstall list that can belong to a package without details, and with a saved app that could be one of them. A package manager that this computer no longer has counts as one that did not answer, because it can also be out of reach.
+  - `other_computer`: the save is from another computer.
+  - `older_save`: the save does not say which computer it is from, or how the app was found.
+  - `no_version`: a version is not known. Also for an app that was found only by its program. Another terminal can miss that program, so the app is never `new` or `gone`.
+  - `other_source`: the app now comes from another source, whose versions can differ. The save read both sources, and both answered now.
+  - `uncertain_match`: it is not certain which app of the save this is. An update can give an app another key in the uninstall list, and then more than one app can fit. While that list, or the entry of the saved app in it, could not be read, no app is taken for another one with its publisher and name. A reading that cannot place the new entry names both when it can. An app without a package manager then keeps the version of the save until the entry can be read again, also after a new save by hand. An installed app that has only the publisher and the name of one that the save left out has this row as well, and not `left_out`.
+  - `other_system`: the save names no package for this system.
+
+`sources[].status` is one of these:
+
+- `succeeded`: the source answered.
+- `not_available`: this computer does not have the source, or cannot find it: the package manager is not installed, Winget has no such source because it was removed or a policy forbids it, or Winget answers and no app is from the Store. That is no failure. Saved apps of this source are `not_checked`.
+- `not_checked`: the engine left the source out by its own rule. That is so for `distribution`, and for `uninstall_list` when Winget did not answer or was not asked. When only its details are missing, the list has the status `succeeded`.
+- `failed`: the source gave no usable answer, or only a part of its list. `reason` says why. The apps of that part and of the other sources are still there, and no app counts as gone because the other part lacks it.
+
+`sources[].reason` is one of these. They mean the same as in [`updates`](#command-updates), which has more of them:
+
+- `unreadable`: the list is damaged, too long, or has another form. For `uninstall_list`, Windows did not let the engine open a part of it.
+- `timed_out`: no answer in two minutes. Each source has its own time.
+- `needs_answer`: Winget wants the person to accept the agreements of this source first. `scan` accepts nothing for the person.
+- `unreachable`: Winget did not search a source for each app. It then leaves out the apps whose search failed. A list that Winget makes without internet from its stored data is complete, and no failure.
+- `empty_list`: Winget, the Store together with Winget, Chocolatey or the package manager of the distribution gave a list without any app. That also happens when it cannot open its data, so the engine does not take it for a computer without apps. Chocolatey always lists itself. The engine asks Winget and the Store a second time first, and the others once.
+- `command_failed`: any other failure.
+
+The packages of Snap are not read, so Snap has no entry.
+
+Consumers MUST NOT say that nothing changed while a source has the status `failed` or while
+`counts.notChecked` is not 0. Consumers MUST accept an unknown `change`, `reason`, `status` and
+`source`.
+
+---
+
+## Command: `updates`
+
+Lists the installed apps for which a package manager offers an update now. It installs and
+changes nothing, and it does not update a package manager. It never asks for a password, for
+administrator rights or for an answer. `commands.updates` advertises the command. Additive in
+schema 1.x.
+
+Only a person starts it, because it asks the servers of the package managers. No other command
+looks for updates.
+
+```bash
+endstate updates --json --events jsonl
+```
+
+It waits while another command uses the package managers, and it ends early when another command
+wants them. See [One run of the package managers at a time](#one-run-of-the-package-managers-at-a-time).
+The answer is then complete for the package managers that had answered. The command sends events only
+when it waits.
+
+### Response
+
+```json
+{
+  "schemaVersion": "1.0",
+  "command": "updates",
+  "success": true,
+  "data": {
+    "checkedAt": "2026-12-20T14:30:52Z",
+    "count": 1,
+    "updates": [
+      { "source": "winget", "ref": "Example.Chat", "name": "Example Chat", "version": "7.1", "reason": "new_version_unknown" },
+      { "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "version": "2.5.0", "available": "2.6.0", "listed": { "id": "ARP\\User\\X64\\ExampleNotes", "version": "2.5.0.1234" } },
+      { "source": "chocolatey", "ref": "example-tool", "version": "1.4.0", "available": "1.5.0", "held": true }
+    ],
+    "notChecked": [
+      { "source": "winget", "ref": "Example.Paint", "name": "Example Paint", "reason": "no_version" }
+    ],
+    "sources": [
+      { "source": "winget", "status": "succeeded" },
+      { "source": "msstore", "status": "not_checked" },
+      { "source": "chocolatey", "status": "succeeded" }
+    ]
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checkedAt` | string | Yes | Time of the answer, ISO 8601 in UTC |
+| `count` | number | Yes | The updates that are neither held nor marked with `neededByEndstate` or a `reason`, among those that the sources named. When a source has the status `failed`, there can be more: a `count` of 0 then does not mean "no updates" |
+| `updates[]` | array | Yes | One row for each app with an update. `source` and `ref` together are unique |
+| `updates[].source` | string | Yes | The package manager, as `driver` in other commands |
+| `updates[].ref` | string | Yes | The package reference, as `capture` writes it. A Homebrew Cask is `cask:<token>` |
+| `updates[].name` | string | No | The name to show for an app that has no row in `scan`. Winget and Flatpak say it. Chocolatey and Homebrew do not, so the name is absent |
+| `updates[].version` | string | Yes | The installed version |
+| `updates[].available` | string | No | The offered version. Absent when the package manager does not name it, or names the installed one |
+| `updates[].held` | boolean | No | `true` when the person told the package manager to keep the app: a pin, or a Flatpak mask |
+| `updates[].reason` | string | No | Only when nobody can start the update. `new_version_unknown`: the package manager does not say for certain which version it would install, so `available` is absent. Consumers MUST NOT offer this update, and MUST name the app beside an offer to update everything. Never for Flatpak, which takes the newest version |
+| `updates[].neededByEndstate` | boolean | No | `true` for App Installer, which has Winget, and for Chocolatey, as in `scan`. Consumers MUST NOT offer these updates, because Endstate works with these two. Endstate itself has no row |
+| `updates[].listed` | object | No | Only for Winget: the entry of the app in the uninstall list of Windows, when Winget names it and it exists |
+| `updates[].listed.id` | string | Yes | `ARP\User\...` for an app of the user, `ARP\Machine\...` for one of the computer |
+| `updates[].listed.version` | string | Yes | The version in that list. It can be written in another way than `version`, and can be empty |
+| `notChecked[]` | array | Yes | Installed apps without a certain answer, as `source`, `ref`, `reason` and, as in `updates[]`, `name` |
+| `sources[]` | array | Yes | The answer of each source, in a fixed order |
+| `sources[].source` | string | Yes | `winget`, `msstore`, `chocolatey`, `flatpak`, `dnf`, `apt`, `zypper`, `pacman`, `brew`, `nix` or `nix_user`. `distribution` stands for the package manager of a Linux that Endstate does not know |
+| `sources[].status` | string | Yes | See below |
+| `sources[].reason` | string | No | Only with the status `failed` |
+| `sources[].remotes` | array of strings | No | The Flatpak remotes that gave no answer. Their apps are in `notChecked` with `remote_failed`. The rows of the other remotes are still there |
+
+Consumers MUST NOT say that an app is up to date because it has no row. They read `notChecked` and
+`sources` first. Consumers MUST accept an unknown `status` and `reason`.
+
+`notChecked[].reason` is one of these:
+
+- `not_offered`: no source has the package. This is so for a Flatpak app whose remote is switched off, or that came from a file.
+- `no_version`: the installed version is not known, so nobody can say whether the offered one is newer.
+- `updates_itself`: Homebrew leaves the update to the app.
+- `remote_failed`: the Flatpak remote of the app gave no answer, and the source has the status `failed`.
+
+`sources[].status` is one of these:
+
+- `succeeded`: the package manager answered.
+- `failed`: it gave no usable answer, or only a part of one. `reason` says why. The rows of the source in `updates` and `notChecked` are certain, and other apps can lack a row. For Flatpak, `remotes` names what is missing. For Winget, it is the apps that a pin holds, or an app whose ID Winget cut.
+- `not_available`: the package manager is not installed.
+- `not_checked`: nobody asked. This is so for the Microsoft Store, the distribution and the person's own Nix profile. It is no failure. App Installer does not belong here: it is an app of `winget`, in `scan` and in `updates`, also when the Store lists it too.
+- `with_endstate`: the apps that Endstate installed with Nix. A new release of Endstate brings their updates.
+
+`sources[].reason` is one of these:
+
+- `timed_out`: no answer in two minutes.
+- `stopped`: another command wanted the package managers before this one had answered.
+- `unreachable`: a source of the package manager does not answer, for example without internet.
+- `unreadable`: the list is damaged or incomplete, or has another form. Also when Winget found no installed app at all, twice: it could not read them then.
+- `needs_administrator`: the package manager wants administrator rights.
+- `needs_answer`: the package manager wants an answer of the person first, such as an agreement.
+- `command_failed`: any other failure. Flatpak gives this also without internet.
+
+The package managers answer side by side, and one that fails does not hide the others. The command
+succeeds even when all of them fail.
+
+Endstate itself and the runtimes that Winget installs have no row. Like `capture`, the answer names
+no Homebrew formula that was installed only because another one needs it.
+
+What a package manager knows limits the answer:
+
+- Homebrew compares with the package lists of the last `brew update`.
+- Flatpak reads the offered version from the AppStream data on the computer, which can be old or absent. Some versions of Flatpak refresh that data when Endstate asks for updates, and older ones do not. The update itself comes from the remote.
+- Winget keeps a copy of its list for some minutes, and answers from it also without internet.
+- A pin of Winget can let in only a part of the newer versions. `available` is then the newest one that the pin lets in. It is absent when Winget does not say it for certain.
+- Winget before 1.28 has only its table. The rows then have no `listed`, and the source fails with `unreadable` when the table shortens a `ref`, because nobody can say then which app it is.
+
+---
+
+## Command: `install-updates`
+
+Installs the updates that a person saw, one app after the other: with Winget and Chocolatey on Windows,
+and with Flatpak on Linux. An app gets the version that the file names, or no update. `capabilities`
+names the command. Additive in schema 1.x.
+
+```bash
+endstate install-updates --from <file> [--only <source:ref[,...]>] [--dry-run] [--stop-file <file>] [--json] [--events jsonl]
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--from` | A file with the updates that the person saw: `{"updates":[...]}` with the rows of [`updates`](#command-updates) as they are, or a whole answer of `updates`. Other fields are ignored. UTF-8, or UTF-16 as Windows PowerShell writes it. Required |
+| `--only` | Only these apps of the file |
+| `--dry-run` | Says what a run would do, and changes nothing |
+| `--stop-file` | A path. When the file exists, no further app starts. The client creates it to stop the run. An existing file stops the run before its first app |
+
+**A run** waits for [the package managers](#one-run-of-the-package-managers-at-a-time). Directly before
+each app it looks again whether the app is open and which version is there, so a row can differ from the
+dry run. It then waits as long as the installer takes. A failure, or a permission that nobody gave, ends
+the update of that app alone. Nothing starts after a stop, and the app at work goes on to its end.
+
+**A closed output is a stop.** When the run cannot write an event, because the client has closed its end
+of the pipe, it finishes its app and starts no other one. Without `--events jsonl` nobody can notice this.
+
+**The save gets the new versions.** After its last app, a run reads the installed apps once and writes the
+versions of now into the saves that Endstate keeps: into `newest` and into the one of `compareWith`. That
+holds for every app that the save has and that was read, also for one that updated itself. The run adds no
+app to the save, removes none and saves no setting. An app that waits for an answer of the person keeps its
+recorded version, except when the run updated it, and an app on a held version always keeps it.
+
+The dry run contacts no source of packages, opens no window and does not wait for the lock of the
+package managers. It reads the file, the newest save that the engine keeps, the uninstall list of
+Windows, the records of Chocolatey, the local list of Flatpak and the list of running programs.
+
+### Response
+
+```json
+{
+  "schemaVersion": "1.0",
+  "command": "install-updates",
+  "success": true,
+  "data": {
+    "dryRun": true,
+    "stopped": false,
+    "permission": {
+      "asks": [
+        { "number": 1, "certain": false, "apps": [{ "source": "winget", "ref": "Example.Mixer" }] }
+      ]
+    },
+    "summary": { "total": 2, "toUpdate": 1, "updated": 0, "present": 0, "skipped": 1, "failed": 0, "notStarted": 0 },
+    "apps": [
+      { "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "version": "1.0.4", "available": "1.1.0", "status": "to_update", "permission": "needed", "ask": 1, "canRetry": false },
+      { "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "version": "2.5.0", "available": "2.6.0", "status": "skipped", "reason": "app_open", "message": "Example Notes is open. Close it, then try again.", "permission": "not_needed", "open": true, "canRetry": true }
+    ],
+    "save": { "status": "no_save" }
+  }
+}
+```
+
+A run with a save ends with, for example:
+
+```json
+{
+  "apps": [
+    { "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "version": "1.0.4", "available": "1.1.0", "installedVersion": "1.1.0", "status": "updated", "permission": "needed", "ask": 1, "canRetry": false, "inSave": true }
+  ],
+  "alsoChanged": [{ "source": "chocolatey", "ref": "example-library", "name": "example-library", "from": "3.0", "to": "3.1" }],
+  "save": { "status": "saved", "id": "20310508-190000-update-0123abcd" }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dryRun` | boolean | Yes | |
+| `stopped` | boolean | Yes | The run ended early, because of `--stop-file` or a closed output. `false` in a dry run |
+| `permission.asks[]` | array | Yes | The windows in which the system would ask for permission, in their order. The number is no upper limit: an installer of Winget can start an uninstaller and other packages, and each of them can ask again. Empty when nothing asks |
+| `permission.asks[].number` | number | Yes | From 1 |
+| `permission.asks[].certain` | boolean | Yes | `false`: the window can also stay away. `true` only for Chocolatey, whose window Endstate opens itself |
+| `permission.asks[].apps[]` | array | Yes | `source` and `ref` of each app that the window covers |
+| `permission.asks[].answer` | string | In a run | `given`, `refused`, `not_asked` or `unknown`. `refused` says that no permission was given: Windows also closes its window by itself. Endstate sees only the window that it opens for Chocolatey, so for Winget the answer is often `unknown` |
+| `summary` | object | Yes | `total`, and `toUpdate`, `updated`, `present`, `skipped`, `failed` and `notStarted`, which add up to `total` |
+| `apps[]` | array | Yes | One row for each app of the file and `--only`, in the order of a run: `permission` `needed`, then `unknown`, then `not_needed`, each in the order of the file, and the package `chocolatey` last of all |
+| `apps[].source`, `ref`, `version`, `available` | string | As in the file | |
+| `apps[].name` | string | No | From the file, else from the local lists or the save |
+| `apps[].newest` | boolean | No | `true` for Flatpak: a run takes the newest version of the source, which can be newer than `available` |
+| `apps[].installedVersion` | string | No | The version that the engine saw last. Absent in a dry run, and when nobody could look |
+| `apps[].status` | string | Yes | See below |
+| `apps[].reason` | string | No | A stable word, see below |
+| `apps[].message` | string | No | A text for the person. It never holds text of a package manager, and names no version that the engine did not see. On Windows, a `to_update` row without `open` always has one: Endstate cannot tell whether the app is open, and some installers close an open app. In a run, the event `updating` of the app has this text |
+| `apps[].permission` | string | Yes | Whether the system asks: `needed` for a Chocolatey package and for a Winget app of the computer, `not_needed` for a Winget app of the user, for Flatpak and for everything when Endstate has the rights already, and `unknown` for a Winget app without an entry in the uninstall list |
+| `apps[].ask` | number | No | The number of the window that covers the app |
+| `apps[].open` | boolean | No | Whether the app is open now. Absent when the engine does not know its program. It is also absent when it knows only the program of the uninstall icon, which is closed, and another program in the same folder runs: the icon can be of one that only starts the app. The same holds when Endstate cannot compare the folder of the icon. `false` can be wrong when the app runs from another folder than its icon |
+| `apps[].rebootRequired` | boolean | No | `true`: the new version works after a restart of the computer. Until then `installedVersion` can still be the old one, and the save has that one |
+| `apps[].newVersionPresent` | boolean | No | `true`: the row is not `updated`, and a new version is there now all the same, whatever the `reason` is. Either the installed version changed during the update, also to another one than `available`, or it is `available` already. For example, the installer reported an error after its work. Absent otherwise, also when nobody could look |
+| `apps[].canRetry` | boolean | Yes | `true`: the same command can work for this app later |
+| `apps[].inSave` | boolean | No | Whether the newest save has this app with its `installedVersion`. `false` also for an app that the person left out, and for one whose source gave no answer after the run. Absent in a dry run, without a save, without an `installedVersion`, and when the save cannot be read |
+| `alsoChanged[]` | array | After a run with a save | Each other app whose recorded version the run brought up to date: `source`, `ref`, `name`, `from` and `to`. `from` is the version in `compareWith`, or in the newest save when only that one has the app. `from` is absent when no save knew the version. An app that waits for an answer is not here. `scan` shows it |
+| `save.status` | string | After a run, and in a dry run without a save | `saved`, `nothing_to_save` when each version was there already, `no_save` when the engine keeps no save of this computer, or `failed`. With `no_save`, nobody knows which apps the person holds on a version |
+| `save.id` | string | With `saved` | The new save in the history of [`saves list`](#saves-list) |
+| `save.reason` | string | With `failed` | `write_failed`, `lock_unavailable`, `saves_damaged`, `saves_newer` when a newer engine wrote the list of saves, or `computer_unknown` when the ID of this computer is lost or another one than in the save. The apps are updated all the same, and the save is as it was |
+
+| `status` | `reason` | When |
+|----------|----------|------|
+| `to_update` | | Dry run: a run would update the app |
+| `updated` | | The package manager ended well, and the engine saw the app with another version or build afterwards |
+| `present` | `already_current` | The offered version is installed already. For Winget only in a run |
+| `skipped` | `held_in_save` | The newest save names a `version` for the app |
+| | `held_by_package_manager` | `held` in the file |
+| | `new_version_unknown` | The file names no offered version, so nobody can say what the update would install. Never for Flatpak |
+| | `app_open` | Windows: the app is open |
+| | `cancelled_by_user` | A permission was asked for and not given: the person said no or closed the window, or the system closed it. The engine cannot tell these apart, so a client never writes that the person said no. Only for the window that Endstate opens for Chocolatey, and when Winget itself asked and started no installer |
+| | `closed_or_not_allowed` | A Winget app with `permission` `needed` or `unknown`: its installer was closed, or permission was not given. Its installer ends with the same code for both |
+| | `installer_closed` | The installer was closed or stopped, after it had its permission or without needing one |
+| | `version_changed` | The installed version is neither the old nor the offered one. Look for updates again. Never for Flatpak, and for Winget only in a run |
+| | `not_installed` | The app is gone. For Winget only in a run |
+| | `endstate_itself`, `package_manager_itself` | Endstate updates itself, and the Microsoft Store updates App Installer, which brings Winget |
+| | `not_supported` | The source cannot update apps through Endstate on this system |
+| `failed` | `not_available` | The package manager is not there |
+| | `reboot_required` | The computer must restart first, also in a dry run: the last update of this app still waits for a restart (`restartDue` of `scan`), or Winget asks for one. Nothing was installed |
+| | `not_offered` | The source no longer has the offered version |
+| | `unreachable` | No answer of the source, for example without internet |
+| | `needs_administrator` | The account may not do this |
+| | `blocked_by_policy` | A rule of the organisation forbids it |
+| | `disk_full` | |
+| | `installer_busy` | Windows was busy with another installation |
+| | `version_unchanged` | The package manager ended well, and the app still has its old version. Without `installedVersion`, nobody could read the version afterwards |
+| | `update_by_hand` | The package manager cannot remove the old version by itself. A new try ends in the same way |
+| | `version_not_read` | Endstate could not read which version is installed, so it started nothing |
+| | `update_failed` | Any other failure |
+| `not_started` | `stopped` | The run was stopped before this app |
+
+A `failed` row can have the offered version or another new one as its `installedVersion`: the installer reported an error and
+did its work all the same. Then `newVersionPresent` is `true`, `message` says so, and `canRetry` is `false`.
+
+**For a Winget app the dry run says nothing about the installed version.** Winget has no local list, and
+the uninstall list can write another version or key for the same app.
+
+Consumers MUST accept an unknown `status` and `reason`.
+
+### Errors
+
+The command exits with 0 when the run came to its end, also with failed apps or after a stop. It exits
+with 1, and has started nothing, when it could not begin:
+
+| Code | When |
+|------|------|
+| `PLAN_NOT_FOUND` | The file does not exist |
+| `PLAN_PARSE_ERROR` | The file has no usable rows, or one app twice, or a `ref` or offered version that no package manager writes: a quote, a dash in front, for Chocolatey also a slash in front, or a space, which only a version of Winget can have. For Chocolatey also the name `all` and one with a `;`, which stand for several packages |
+| `MANIFEST_VALIDATION_ERROR` | An unknown option, no `--from`, or an app in `--only` that the file does not name |
+| `MANIFEST_PARSE_ERROR` | The list of saves is damaged, or missing beside its files. A new save by hand starts a new list |
+| `SCHEMA_INCOMPATIBLE` | A newer engine wrote the list of saves |
+| `INSTALLER_RUNNING` | An earlier installer does not end, see [above](#an-installer-that-does-not-end) |
+
+## Command: `saves`
+
+Endstate keeps its own copies of the last saves of this computer, on Windows and Linux. Nobody else
+writes them, so a save stays when the person changes or deletes their file. The commands change these
+copies only. They change no app, no setting and no file of the person.
+
+```
+endstate saves keep --from <file> [--json] [--events jsonl]
+endstate saves list [--json]
+endstate saves refresh [--local-only] [--by-hand] [--json] [--events jsonl]
+endstate saves undo --id <id> [--to <id>] [--dry-run] [--json] [--events jsonl]
+```
+
+The copies are in the folder `saves` in `%LOCALAPPDATA%\Endstate`, or in `~/.local/share/endstate` on
+Linux. No setting and no variable moves it, and only the user can read it.
+
+- `keep`, `refresh` and `undo` wait for [the package managers](#one-run-of-the-package-managers-at-a-time),
+  so that no two runs write the saves at once. Only `refresh` starts package managers, as `scan` does. When
+  the file of the lock cannot be used, they write nothing. `list` and `undo --dry-run` do not wait.
+- With `--events jsonl`, a command sends `phase` with `saves` and `waiting`, and only when it waits.
+
+### `saves keep`
+
+Takes a file that `capture` wrote on this computer into the kept saves, after the person saved it. All
+that it needs is in the file. So a client can capture first to show what it found, and call this long after
+that. Of the computer it only reads the uninstall list of Windows, to remember which entries are no app of
+the save. The time of the save is that of the capture. A change that
+came later stays open. It refuses a file that holds an address with a password or a token, because no kept
+save may have one. It also refuses a file that `restore` and `apply` would refuse as a whole, because
+such a save brings nothing back; `message` gives the reason.
+
+```json
+{
+  "kept": {
+    "status": "saved",
+    "id": "20310508-190000-by-hand-0123abcd",
+    "newest": true,
+    "notChecked": {
+      "sources": [{ "source": "chocolatey" }],
+      "apps": [{ "source": "chocolatey", "ref": "example-tool", "name": "Example Tool", "version": "1.4.0" }],
+      "settings": [{ "module": "apps.example-tool", "name": "Example Tool", "savedIn": "20310501-182000-by-hand-89ab4567" }]
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `status` | `saved`. A file that could not be kept is an error. When the engine already kept this file and its copy is lost or damaged, it makes the copy again. What the file could not read comes from the nearest earlier save that can be read |
+| `id` | The save in the history. The same file twice gives the same one |
+| `newest` | `false` when the person already kept a file that was made later. This one is then only in the history. A kept save with a time in the future comes from a wrong clock and does not count as later. It is also `false` when the engine only made the copy of an earlier save again |
+| `notChecked` | Only when the capture could not read something |
+| `notSaved[]` | Only when an app waits in this save: a row as in `history[]`, with `reason`. See [An app that waits](#an-app-that-waits) |
+| `startedOver` | `true` when the list of saves was damaged, or missing beside its files. The old list and the files are now in a folder beside. None was deleted |
+
+| Field of `notChecked` | Meaning |
+|-----------------------|---------|
+| `sources[]` | Each source that did not answer. A source of which no save has an app is named only on Windows. A source that this system cannot have is not among them, such as Flatpak on Windows |
+| `apps[]` | The apps of these sources, those that only another system can have, those of `unreadApps` in the file, and on Windows a row without a package, which only the person can check. They come from the save before and are in the new one. An app of `notSaved[]` is not among them |
+| `notKept[]` | The entries that the file has and the new save does not. Each one is, surely or probably, an app of `apps[]` or one that the person left out before, under the name that the uninstall list gives it. Also an app of the save before whose address holds a password or a token: `ref` is empty then |
+| `settings[]` | The settings that an earlier save had and this one could not read, or only in part. `savedIn` is the kept save that has them. It is absent when none has them any more |
+
+A package among the apps of the file takes in the entry of the uninstall list that the person left out
+before, when the file has the key and the publisher of that entry for the package. The new save has the
+package and no longer leaves the entry out, also while its package manager gives no answer or the uninstall
+list was not read whole. While the file has no key for the package, nothing says that the package has that
+entry, and the entry stays in `leftOut`.
+
+Two programs can use one key, so a key with another publisher is another entry. When a program gets another
+key or publisher, and its package manager gives no answer or the uninstall list is not read whole, a save by
+hand can have the program under two entries: both among its apps, or one of them in `leftOut`. The answer
+does not say that they can be one program. The next save by hand for which every source answers takes its
+apps and `leftOut` from its file.
+
+#### An app that waits
+
+A person can leave out an entry of the uninstall list while the source of a saved package gives no
+answer. Only that source knows which package has an entry. Endstate then cannot say whether the person
+left out the saved app or another program. This holds in two cases:
+
+- The entry is the one that the save has for the app. A look can have followed the app to that entry while
+  its source was silent.
+- The key that the save has for the app is in no entry any more, and the left-out entry is the only one
+  with the publisher and the name of the app, without the version.
+
+The app then waits. It is in neither list of the kept save:
+
+- not in `apps`, because the save would then hold an app that the person may have left out;
+- not in `leftOut` and in no `also`, because nobody took it out. `leftOut` has the entry alone.
+
+The save keeps the app whole in [`waitingApps`](profile-contract.md#apps-that-wait), with the entry that it
+can be, its hold and its place in the save. The save that has its settings keeps their files for as long as
+the app waits, and `notChecked.settings` names them with `savedIn`. `notChecked.apps` does not name the app.
+
+`notSaved[]` of the answer and `changes[]` of `history[]` name the app with `change` and `reason`
+`may_be_left_out`. `source`, `ref`, `name` and `from` are the app of the save before. `key`, `publisher`
+and `title` are the entry that the person left out. `to` is the version of that entry. It is absent when
+the entry has none, or the same one as `from`. A field of the row is empty when its text holds a login. An
+app whose address in the save holds a login does not wait: `notChecked.notKept` names it without that
+address.
+
+`left_out` is the choice of the person and nothing else. `may_be_left_out` is a doubt of Endstate. A
+client shows such a row with the name of the app, says that it is not in this save and waits, that it can be
+the program of `title` and `publisher` which the person left out, and that it comes back by itself or with
+the next save by hand. It does not show the row as a choice of the person, and it counts the app with the
+apps that wait.
+
+What happens next decides. The source of the app is the one that did not answer:
+
+| What happens | What the save gets |
+|--------------|--------------------|
+| Its source answers while the left-out entry is installed, and names another package for that entry. The app is installed too | The app is in the save again, with the ID and the hold that it had. An update of the save adds it. A look saves it as `new`, or names it in `notSaved[]` when it may not save. A save that a look makes has no settings of it: the earlier save by hand still has them, and the next save by hand names it or reads them again |
+| Its source answers, and its package has the left-out entry | It is that program: the key proves it. A look changes nothing and does not name it. An update puts the package into the left-out entry, without a warning, and it no longer waits. `--only` with the package takes it back |
+| Its source answers after the left-out entry is gone or has another key | Nobody can say any more which package had the entry. The app waits on. An update asks with `uncertain_match_left_out`, and a look names it with `may_be_left_out`, until the person names the package or makes a new save by hand |
+| Its source stays silent | It waits on. An update adds no app while a source is silent, so its file has no word of the app. A look names an entry with the key of the app as `needs_full_look`, or as `may_be_left_out` when the left-out entry is gone, and saves nothing. A new file by hand that has that entry among its apps brings the app back, as an app that was not checked. When `leftOut` has another package with the key of that entry, the file says nothing of the app, and it waits on. Another entry with the publisher and the name of the app brings nothing back while the left-out entry stays left out |
+| The app is not installed any more | It waits on while the entry is left out, as an app of a save that is not installed stays in it. A save by hand whose file no longer leaves out the entry, made while the source of the app answers, does not have it |
+| The person leaves out the package itself, in an entry of its own | It is in `leftOut`, and no longer waits |
+| The person left out the package itself in their save by hand before, and its source gives no answer now | It is in `leftOut`, as every app that the person left out is while its source is silent, and no longer waits |
+| Its source stays silent, the left-out entry has another key now, and a new file by hand leaves out that one | It waits on, with the entry of now: that one has the publisher and the name of the app under another key, and two apps can have become it |
+| A file by hand has the package among its apps, read by its own source | It is in the save with the row of that file, as every app of a file is, and no longer waits |
+| The file by hand no longer leaves out the entry | The app no longer waits. It is in the save when the file has it or its source gave no answer. When its source answered and the file does not have it, it is not installed, and the save does not have it. A file that has the entry among its apps while that source is silent gives the save both rows, although they can be one program: nobody took the app out, and nobody can say that it is gone. The save has both until a save reads that source |
+| The file by hand has no word of the app | It waits on while the entry is left out: an update adds no app that can be a left-out entry, so such a file does not say that the app is gone |
+
+Each save by hand names an app that waits on in `notSaved[]`, and each look leaves it alone. A look that
+saves the app names it as `new`. A save by hand names no app that its file has among its apps.
+
+A file can name the app in the entry that it can be: a file that a person edited, or one of another engine.
+No command of this engine writes such a name. `saves keep` reads a name of the app in that entry as a
+likeness and not as a choice, unless the name has `by` `person`. The entry stays as the save before had it,
+the app waits on, and `notSaved[]` names it. A name with `by` `person` is the choice of the person: the app
+is in `leftOut` and no longer waits. A name of the app that has the key of the entry is no likeness either:
+a source read that the package has that entry, so the app is the program that the person left out, and it
+is in `leftOut` with the entry.
+
+A save that has such an app has `version` 3, which an engine before this one refuses. See
+[Apps that wait](profile-contract.md#apps-that-wait). `plan`, `apply`, `rebuild`, `restore` and `verify`
+leave a waiting app alone, and one warning `apps_wait` names them in its message.
+
+This ends where two packages of one source have the same publisher and the same name without the version,
+and the entry of the saved one is gone:
+
+- A look that does not ask that source gives the saved package the entry and the version of the other one.
+  The save keeps the name of the first package, and no later look changes it. An update, or a new save by
+  hand, has the right package again.
+- When the person leaves out the other package in an update, the saved one leaves the save with it, and
+  `excluded_same_app_left_out` names it. When it is installed again, it stays out until the person names it
+  with `--only` or makes a new save by hand that has it.
+
+| Code | When |
+|------|------|
+| `MANIFEST_NOT_FOUND` | The file does not exist |
+| `MANIFEST_PARSE_ERROR` | The file is damaged or is no save |
+| `MANIFEST_VALIDATION_ERROR` | No `--from`. A file of another computer, or of this one before it got a new ID. A file with `--share`, `--portable` or `--sanitize`, or of an older engine: it does not say on which computer it was made. A file that a restore would refuse as a whole |
+
+### `saves list`
+
+| Field | Meaning |
+|-------|---------|
+| `newest` | `id`, `file` and `madeAt` of the save that holds everything. Absent without a save |
+| `compareWith` | `file` and `answeredAt`: the last state that the person made or answered. The file for `scan --manifest`. Absent without a save |
+| `unanswered[]` | The changes that are in `newest` and not in `compareWith` |
+| `lastLook` | The last answer of `saves refresh`, without `save`. Absent before the first one, and after `switched_off` and `no_save` it stays the one before |
+| `settings` | `by_hand`: only a save by hand has new settings. A later engine can have another word |
+| `history[]` | The saves, the newest first, at most 50 |
+
+| Field of `history[]` | Meaning |
+|----------------------|---------|
+| `id`, `madeAt`, `apps` | A stable name, the time in UTC, and the number of apps |
+| `kind` | `by_hand`, `update` from `install-updates`, `answer` from `saves refresh --by-hand`, or `automatic` from `saves refresh` |
+| `basedOn` | The save before this one. Absent for the first one |
+| `changes[]`, `answers[]` | What this save changed, and what the person accepted with it. `changes[]` of a `by_hand` has only the apps that [wait](#an-app-that-waits) in it, and it is empty for an `answer` to changes that were saved already. `answers[]` is only there for `answer` |
+| `notChecked` | As in `saves keep` |
+| `current` | `true` for the save in `newest` |
+| `canUndo` | `true` when `saves undo` takes it back without `--to` |
+| `canGoBack` | `true` when `saves undo --to` takes it |
+| `undoneAt` | When the person undid it, or went back from it |
+| `places[]` | `place`, `at` and `file`. `this_computer` is the copy of the engine, and is absent when that copy is no longer kept. `file` is the file of the person. The engine does not check whether it is still there |
+
+The last three saves by hand keep their copy, in the order in which the person made them or went back to
+them. So do the last five automatic ones, the last five of kind `update` or `answer`, and each save that an
+undo or a `savedIn` needs.
+
+### `saves refresh`
+
+Reads the installed apps, as `scan` does, and puts new apps and other versions into the save. It never
+saves settings, and never removes an app: only a save by hand does.
+
+- Without `--by-hand` it is an automatic save. It does nothing while the switch "Save what changed" is off.
+  `compareWith` stays, so `scan` goes on showing the change until the person answers it.
+- With `--by-hand` it is the answer of the person, also while the switch is off. It saves what changed, it
+  accepts that and everything in `unanswered`, and it takes in each change that an undo had blocked.
+- With `--local-only` it contacts no other computer. On Windows it starts no program: it reads the uninstall
+  list and the records in the folder of Chocolatey, and it saves only other versions of the apps that the
+  save has, and new packages of Chocolatey. On Linux it reads the lists of the package managers. The daily
+  run does this.
+- Without `--local-only` and with the switch on, it also registers a daily run that disappeared. When that
+  does not work, the answer is the same, and [`schedule status`](#schedule-status-response) has the reason.
+
+```json
+{
+  "at": "2031-05-09T07:30:00Z",
+  "localOnly": false,
+  "status": "saved",
+  "save": { "id": "20310509-073000-automatic-0123abcd", "kind": "automatic", "madeAt": "2031-05-09T07:30:00Z", "apps": 24, "basedOn": "20310508-190000-by-hand-89ab4567", "changes": [{ "source": "winget", "ref": "Example.Paint", "name": "Example Paint", "change": "moved", "from": "3.1", "to": "3.2" }], "current": true, "canUndo": true, "canGoBack": false, "places": [{ "place": "this_computer", "at": "2031-05-09T07:30:00Z" }] },
+  "notSaved": [{ "source": "winget", "ref": "Example.Notes", "name": "Example Notes", "change": "gone", "from": "2.5.0", "reason": "gone", "since": "2031-05-09T07:30:00Z" }],
+  "sources": [{ "source": "winget", "status": "succeeded" }]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `at` | The time of the reading, in UTC |
+| `localOnly` | `true` with `--local-only`. `sources[]` then has `winget` and `msstore` with `not_checked` on Windows. A change that waited in the look before and whose source nobody asked is still in `notSaved` |
+| `status` | `saved`. `unchanged`: nothing to save. `switched_off` and `no_save`: nothing was read. `computer_unknown`: the ID of this computer is lost, or another one than in the save, so nothing could be compared. A save by hand helps. With `--by-hand` it is `saved` also when the save held every change already: they are answered now |
+| `save` | The new entry, as in `history[]`. Only with `saved` |
+| `notSaved[]` | The changes that wait: a change as in `history[]`, with `reason` and `since` |
+| `sources[]` | As in [`scan`](#command-scan). The apps of a source that gave no answer stay in the save as they were |
+
+`since` is the time of the first look that named this change after the last save by hand. For `undone` it is
+the time of the last undo of this change: a file that the person made before it does not answer the undo.
+
+| `reason` | Meaning |
+|----------|---------|
+| `gone` | The app is no longer on the computer. It stays in the save |
+| `held` | The person holds the app on a version |
+| `undone` | The person undid a change of this app |
+| `needs_full_look` | An entry that came into the uninstall list of Windows while nobody asks Winget, or while Winget or Chocolatey does not answer or does not say which entries belong to its packages. Or a new package without a name. Only they can say what it is. It can also be a runtime, or an app that the person left out, so a client shows the number and no names |
+| `may_be_left_out` | It can be an app that the person left out: also a saved package whose source names an entry for it that is left out, or a second copy of one that is still here when one of the two uninstall keys is not known, so only a save by hand decides. `--by-hand` leaves it waiting. The publisher alone is enough for that when the left-out app is gone, and not in `capture --update`, because nobody watches an automatic save |
+| `uncertain_match` | More than one entry fits an app of the save, or the other way round, or `capture --update` holds the app back with this word. Its `change` is `not_checked` |
+
+The changes of a computer:
+
+| Field of a change | Meaning |
+|-------------------|---------|
+| `source`, `ref`, `name` | The app |
+| `change` | `new`, `moved`, and in `notSaved` also `gone` and `not_checked`. A save by hand can have `may_be_left_out`, for [an app that waits](#an-app-that-waits) |
+| `from`, `to` | The versions. Absent when nobody knows them. A `moved` without both has the same version, and its source or its entry in the uninstall list is another one |
+| `key`, `publisher`, `title` | For programs |
+
+### `saves undo`
+
+`--id` is the newest save that the person saw.
+
+- Without `--to` it takes back the newest change, for a save that nobody made by hand.
+- With `--to` it goes back to a save with `canGoBack`, which the person chose. The save that was the newest
+  then has `canGoBack` too, until the next save by hand.
+
+| Field | Meaning |
+|-------|---------|
+| `dryRun` | With `--dry-run` nothing is written, and the answer is the same |
+| `undone` | The save that was the newest, as in `history[]` |
+| `newest` | The save that is the newest then |
+| `changes[]` | What becomes another in the save: `source`, `ref`, `name`, `change`, `from` and `to`. An app can have two rows |
+| `settings[]` | `module` and `name` of the settings that become others, leave or come back |
+
+`change` is `new` for an app that comes back, `gone` for one that this save does not have, `left_out` for
+one that the person had left out of it, `may_be_left_out` for one that [waits](#an-app-that-waits) in it,
+`moved` for another version or another source, and `held` or `not_held` for an app that gets or loses its
+hold. `key`, `publisher` and `title` are for programs.
+
+| Code | When |
+|------|------|
+| `MANIFEST_VALIDATION_ERROR` | No `--id` |
+| `SAVE_NOT_NEWEST` | `--id` is not the newest save, or that one cannot be taken back without `--to` |
+| `SAVE_NOT_KEPT` | The save in `--to` has no `canGoBack` |
+
+### Errors of every `saves` command
+
+| Code | When |
+|------|------|
+| `MANIFEST_PARSE_ERROR` | The list of saves or a kept save is damaged, or the list is missing beside its files. Only `saves keep` works then, and starts a new list |
+| `SCHEMA_INCOMPATIBLE` | A newer engine wrote the list. `saves list` still works |
+| `MANIFEST_WRITE_FAILED` | The copies cannot be written. `detail.reason` is `write_failed` or `lock_unavailable`. It is `write_failed` too when a restore would refuse the new copy as a whole: `detail.error` then has the reason, and `remediation` asks for a new save |
+| `NOT_SUPPORTED` | macOS |
+
+A failed command leaves every save as it was.
+
+Consumers MUST accept an unknown `kind`, `change`, `reason`, `status`, `place` and `settings`, and MUST use
+`commands.saves` in `capabilities` to see whether the command is there. `--by-hand` in its flags says that
+`saves refresh` is there, and `--local-only` that it has this look.
 
 ## Command: `report`
 
@@ -2913,6 +3610,8 @@ New `homeManager` records distinguish `kind` (`settings`, `config`, or `flake`) 
 
 Settings-generated records add `sourceManifest` and `settingsDigest`; they omit the settings payload. Capture reloads that source through the manifest loader, including its includes. It recovers settings only when their digest and active output match. Legacy embedded settings remain readable.
 
+A capture does not copy the files that lie in the folder of that source. So the files of `homeManager.settings.files` with a path in that folder are left out, and the warning `config_not_carried` names them. `capture --update` copies the ones that the save holds that it updates, on Linux and macOS. They belong to no program: with `--exclude`, and in a save for other people, they are left out too. An update also keeps the other files of that save, as *The Home Manager files of an update* says. The new save can name a file that it does not hold: one of `homeManager.config`, or with `--only` one that the updated save named without holding it. `config_not_carried` then says so.
+
 Missing or changed declarations produce `home_manager_provenance_unavailable`; independent package and live-settings evidence remains usable.
 
 Unavailable native ownership also produces a capture provenance warning.
@@ -2939,7 +3638,7 @@ Linux supports a separate administrator transaction for catalogue packages on DN
 APT requires the distribution's Python 3 and `python3-apt` bindings and an existing package index.
 An ordinary apply checks native package presence. It never elevates the engine or changes repositories.
 The engine reports the catalogue reference, distribution, release, package and architecture in `mapping.native`.
-On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
+Without `--json`, `doctor` prints one line per check for a person, and the text is not part of this contract. On Linux, `doctor` reports whether the PackageKit backend advertises package lookup. An unavailable backend produces a warning.
 PackageKit previews the selected available packages together. A shared `simulationGroup` names the native ref that holds the combined effects and restarts.
 All members report the same completion status. These estimates do not authorize a transaction.
 A failed inventory read leaves the package state unknown.
@@ -3206,10 +3905,11 @@ A journal that exists but cannot be read, or a logs directory that cannot be lis
 
 ## Command: `schedule`
 
-Manages short-lived drift checks through Windows Task Scheduler or a Linux systemd user timer.
-Five subcommands: `enable`, `disable`, `status`, `run`, `discard-upload`. Additive in schema 1.x.
+Manages the daily run of Endstate through Windows Task Scheduler or a Linux systemd user timer. It can save what changed on this computer, check the drift from a manifest, or both.
+Six subcommands: `set`, `enable`, `disable`, `status`, `run`, `discard-upload`. Additive in schema 1.x.
 
 ```powershell
+endstate schedule set --save-changes on|off [--json]
 endstate schedule enable --manifest ./manifest.jsonc [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>] [--json]
 endstate schedule disable [--json]
 endstate schedule status [--json]
@@ -3219,7 +3919,7 @@ endstate schedule discard-upload --artifact-sha256 <sha> --confirm [--root <path
 
 ### Platform gating
 
-Windows and Linux support manual `run`, upload replay, and `discard-upload` independently of native registration. Saved `enabled` intent still governs manual runs.
+Windows and Linux support `set`, manual `run`, upload replay, and `discard-upload` independently of native registration. The switch "Save what changed" and the saved `enabled` intent govern manual runs too.
 `status` reads saved intent, queue state, and results even when native inspection is unavailable. Other hosts retain `NOT_SUPPORTED` for manual operations.
 
 `features.schedule.supported` advertises shared manual operations. `features.schedule.registration` contains `supported`, `backend`, and optional `reason`, `detail` and `remedy`. `detail` states the cause. `remedy` states the step that makes registration available, and is present only when the person can take that step. A client shows `remedy`, and falls back to `detail` when `remedy` is absent.
@@ -3228,6 +3928,48 @@ Availability never launches a bus or user manager. The engine uses no cron fallb
 
 The systemd executable parser rejects quotes, backslashes, and control characters in executable paths. Enable reports `INVALID_INTENT` before changing configuration or native registration.
 Spaces, dollar signs, and percent signs in executable paths remain literal. Root arguments also preserve quotes, backslashes, and newlines through native escaping.
+
+### `schedule set` response
+
+`--save-changes on` turns "Save what changed" on: the daily run then does what `saves refresh --local-only` does, and `saves refresh` works when a client opens. It is off until somebody has chosen. The drift check and its upload stay as they are.
+
+```json
+{ "success": true, "data": { "saveChanges": true, "daily": { "registered": true, "interval": "daily" } } }
+```
+
+The switch is stored beside the saves, so every client of the person has the same one. It is stored also when the system cannot start a daily run. Then the answer still has `success` `true`, and `daily` says why. `--save-changes` in `commands.schedule.flags` advertises the command.
+
+| Field of `daily` | Meaning |
+|------------------|---------|
+| `registered` | Whether the system starts a daily run of Endstate that does what is on, whichever state directory it has. It comes from the system. Absent only with the reason `NOT_KNOWN` |
+| `interval` | `daily` or `weekly`. Absent without a daily run |
+| `reason?`, `remedy?` | Why not. Absent when nobody wants a daily run. `reason` is one of the [stable reasons](#state-files) or one of the table below. It can also be there with `registered` `true`: the command could not change or remove a daily run that works |
+
+| `reason` | Meaning |
+|----------|---------|
+| `NOT_REGISTERED` | The system has none, for example because an older engine removed it. With "Save what changed" on, `saves refresh` registers it again, and with the drift check alone `schedule enable`. `remedy` names the right one |
+| `NOT_STARTED` | It is there, and somebody turned it off beside Endstate. Only `schedule set --save-changes on` turns it on again |
+| `OLDER_PROGRAM` | It starts another engine, and none that knows the switch registered it, or that program is gone. `schedule set --save-changes on` registers the calling engine in its place |
+| `STATE_DIRECTORY_UNAVAILABLE` | Its state directory is not there, and no folder above it is there either, as with a drive letter of Windows that is away. Endstate does not test whether it may write there: when only the mount folder of a Linux drive is left, `registered` can be `true` although the run fails. `schedule set --save-changes on` registers it with the state directory of the caller |
+| `NOT_KNOWN` | The system did not answer in time. Nothing is said about the daily run, and a later `schedule status` can know it |
+| `OWNERSHIP_CONFLICT` | Something else has the name of the daily run. Endstate did not start, change or delete it. `remedy` says what the person can do |
+| `OTHER_ACCOUNT` | The daily run belongs to another account of this Windows computer |
+| `ACCOUNT_UNKNOWN` | Windows gives the account of the daily run by a name, and cannot say now whose it is. Endstate leaves the task as it is. `remedy` says what the person can do |
+| `EXECUTABLE_UNKNOWN`, `CONFIG_READ_FAILED` | The engine does not find its own path, or cannot read the schedule configuration |
+
+**One daily run serves every state directory.** `set` first asks the system for the registered command, and its `--state-root` or `--root` says which state directory it has.
+
+- `on` keeps an existing daily run, with its state directory, time and interval, also a weekly one. When it starts another engine than the calling one and than the one in `switches.json`, the calling engine is registered in its place, with the same state directory, time and interval. When that state directory is gone, the caller's one takes its place. Nobody starts the other program. Without a daily run it registers one at the stored time, else at 09:00.
+- `off` removes the daily run, unless the drift check in its state directory is on. When the command does not say which directory that is, or the directory or its settings are gone, the one in `switches.json` and the one of the caller count. When the daily run stays, `daily` is the one of `schedule status`, also with the reason `NOT_STARTED`.
+- The program and the state directory in `switches.json` count only while they are there. Else each command works as if they were not noted, and none makes that directory again. The file keeps them, for a drive that comes back.
+- Known limit: an older engine that somebody puts at the path in `switches.json` counts as one that saves, because nobody starts it to ask. Its daily run then saves nothing until `schedule enable` registers a newer engine.
+- On Windows a task counts as the one of Endstate only with one action, with a full path to a program called `endstate` or to the calling engine, and with exactly the options of the daily run in the order that Endstate writes. The values of `--root` and `--state-root` do not matter. Any other task stays as it is, with `on`, `off`, `enable`, `disable` and `saves refresh`. No command starts the program of a daily run.
+- A console can lose letters of a path in the task. It still counts as the one of Endstate, and a new one is written from the values of the calling engine.
+- When another command or the daily run itself is at work, `set` waits up to 30 seconds and then gives the reason `LOCK_FAILED`.
+
+An AppImage cannot be started by a daily run (`EPHEMERAL_EXECUTABLE`). With the switch on, a client still saves each time it opens, through `saves refresh`.
+
+A missing or unknown value is `MANIFEST_VALIDATION_ERROR`. A list of switches that cannot be read or written gives the errors of [`saves`](#errors-of-every-saves-command). On macOS the command is `NOT_SUPPORTED`.
 
 ### `schedule enable` response
 
@@ -3247,6 +3989,7 @@ Spaces, dollar signs, and percent signs in executable paths remain literal. Root
 ```
 
 Registration is idempotent: `enable` reasserts one task or timer with the current executable and configuration.
+When the saved settings name another engine root that is still there, `enable` and `disable` fail with `OWNERSHIP_CONFLICT` and change nothing: a copy of the settings does not own the daily run. When that root is gone, for example after a person moved the folder of Endstate, both work and take the settings and the daily run over.
 The native argument vector is `schedule run --root R --json`. It reads the manifest from saved configuration, so automatic capture can replace the baseline.
 The CLI propagates the explicit root into nested verification, capture, and backup operations.
 
@@ -3260,7 +4003,7 @@ The refusal returns `NOT_SUPPORTED` with detail `{"phase": "preflight", "reason"
 Linux generates `endstate-drift-check.service` and `endstate-drift-check.timer` under the selected user unit directory.
 The Linux `taskName` is `endstate-drift-check.timer`; Windows retains `Endstate\DriftCheck`.
 The timer uses `Persistent=true`. A shared namespace lock serializes fixed unit names before the existing root run lock.
-One root owns this registration per user manager. Ownership requires recorded root scope and admitted unit hashes; a marker alone grants no overwrite authority.
+One root owns this registration per user manager. Ownership requires recorded root scope and admitted unit hashes; a marker alone grants no overwrite authority. A daily run that another state directory registered for "Save what changed" alone is taken over by `enable`. One with a drift check of another state directory is an ownership conflict.
 Enable persists disabled intent and per-unit recovery evidence before the first native change.
 It checkpoints each phase, publishes units atomically, reloads, checks effective identity, activates the timer, and commits enabled intent after native confirmation.
 A failed initial configuration write preserves the previous registration. Later failures retain evidence for retry or disable.
@@ -3278,8 +4021,10 @@ Linux runs wait for the root lock, so an immediate persistent catch-up reads com
 }
 ```
 
-Disable removes the Windows task, or stops and disables the owned Linux timer, removes its generated files, and reloads the user manager.
+Disable ends the drift check and its upload. While "Save what changed" is on, it stores only that, and the daily run stays registered. Else it removes the daily run:
+it removes the Windows task, or stops and disables the owned Linux timer, removes its generated files, and reloads the user manager.
 The recorded unit directory governs Linux cleanup after environment changes. Cleanup retains the shared namespace lock file.
+A Windows task that is not the one of Endstate produces the same conflict, and `enable` and `disable` then change nothing.
 Disable retains configuration, last-run history, pending uploads, and replay evidence. Modified, foreign, symlinked, shadowed, or other-root units produce an ownership conflict.
 
 ### `schedule status` response
@@ -3300,6 +4045,8 @@ path.
     "time": "09:00",
     "autoPush": false,
     "taskName": "Endstate\\DriftCheck",
+    "saveChanges": true,
+    "daily": { "registered": true, "interval": "daily" },
     "pendingUpload": { "pending": false },
     "lastRun": {
       "schemaVersion": "1.0",
@@ -3313,11 +4060,14 @@ path.
         ]
       },
       "autoBackup": null,
+      "save": { "status": "saved", "id": "20260710-090000-automatic-0123abcd" },
       "error": null
     }
   }
 }
 ```
+
+`enabled` and `autoPush` speak of the drift check and its upload alone. `saveChanges` is the switch of [`schedule set`](#schedule-set-response), absent until somebody has chosen, and `daily` is as in that answer. When the switch is on, the drift check of the calling client is off, and the daily run has the state directory of another client, `lastRun` and `registration` are those of that daily run. The other fields are always those of the caller.
 
 `pendingUpload` is additive cloud-delivery truth: it exposes `pending`, the
 oldest queued artifact SHA-256 when pending, `count` for the durable ordered
@@ -3349,7 +4099,9 @@ An override to owned execution or cadence fields reports `REGISTRATION_OVERRIDDE
 
 ### `schedule run` response
 
-`schedule run` verifies in-process, writes `state/schedule/last-run.json` atomically, and **exits 0 on drift** (drift is data, not error). When `--json` is passed for manual/debug invocation, the last-run document is returned as the envelope `data`:
+`schedule run` does what is on. With "Save what changed" it first does what [`saves refresh --local-only`](#saves-refresh) does. While the drift check is on, it then verifies the registered manifest, and uploads with `autoPush`. A failure of one does not stop the other. When only the switch is on, the run starts no Winget, makes no request to the internet, and leaves the upload queue as it is.
+
+It verifies in-process, writes `state/schedule/last-run.json` atomically, and **exits 0 on drift** (drift is data, not error). When `--json` is passed for manual/debug invocation, the last-run document is returned as the envelope `data`:
 
 ```json
 {
@@ -3364,32 +4116,53 @@ An override to owned execution or cadence fields reports `REGISTRATION_OVERRIDDE
       ]
     },
     "autoBackup": null,
+    "save": { "status": "unchanged" },
     "error": null
   }
 }
 ```
 
+`verify` is absent when the drift check is off, and `save` when the switch is off.
+
+| Field of `save` | Meaning |
+|-----------------|---------|
+| `status` | As in [`saves refresh`](#saves-refresh), or `failed`. A failed save does not change the exit code |
+| `reason` | Only with `failed`: `write_failed`, `lock_unavailable`, `saves_damaged`, `saves_newer`, or `apps_not_read` when the installed apps could not be read |
+| `id` | The new save. Only with `saved` |
+
 No NDJSON events are emitted by `schedule run` (headless; event contract v1 is untouched).
+
+On Windows the task starts on battery too, and makes up for a time at which the computer was off. A task that an older engine registered gets this with the next `schedule enable` or `schedule set --save-changes on`, and keeps its time and interval. In a console that no other program uses, `schedule run` goes on without a window and the console closes.
+
+**Limit:** Windows has one task for all accounts of a computer, so the daily run works for the account that turned it on first.
+
+`schedule run` waits at most one hour while another run of Endstate uses the package managers. Then it ends with `PACKAGE_MANAGER_BUSY`. Beside an installer that does not end it ends with [`INSTALLER_RUNNING`](#an-installer-that-does-not-end). It takes the package managers before it writes anything, so `last-run.json` keeps the last result. `schedule enable` and `schedule disable` work during this wait. The run frees the package managers before it uploads.
+
+Nobody sees the daily run, so its drift check has an end of its own. It ends after 30 minutes, and after 2 minutes when another command waits for the package managers. It then has no result, `last-run.json` has the error `PACKAGE_MANAGER_BUSY`, and nothing is uploaded. A save of the same run stays.
 
 ### Stable error codes
 
 | Code | Trigger |
 |------|---------|
 | `NOT_SUPPORTED` | Registration backend unavailable, manual operations unsupported on the host, or `enable` run from an AppImage mount (`reason: EPHEMERAL_EXECUTABLE`) |
-| `TASK_REGISTRATION_FAILED` | Native registration failed; detail contains `phase`, `reason`, and `detail` |
-| `SCHEDULE_DISABLED` | `schedule run` was invoked but no schedule is enabled; run `schedule enable` first |
+| `TASK_REGISTRATION_FAILED` | Native registration failed; detail contains `phase`, `reason`, and `detail`, and `remediation` the step that helps |
+| `SCHEDULE_DISABLED` | `schedule run` was invoked while both "Save what changed" and the drift check are off |
+| `MANIFEST_VALIDATION_ERROR` | `schedule set` without `on` or `off` |
+| `PACKAGE_MANAGER_BUSY` | `schedule run` waited one hour for another run that uses the package managers, and the last result stays. Or the drift check ended without a result, see above. Then this error is in `last-run.json` |
+| `INSTALLER_RUNNING` | An installer of `install-updates` does not end. The last result stays |
 | `MANIFEST_NOT_FOUND` | `--manifest` missing or path does not exist |
 
 ### State files
 
-Both files are written atomically (temp+rename):
+The switch, the state directory of the daily run and the program that was registered last are in `switches.json`, in the folder of the [saves](#command-saves). `enabled` in `config.json` stays `false` when only the switch registered the daily run. Both files below are written atomically (temp+rename):
 
 - `state/schedule/config.json` — `{schemaVersion, enabled, manifest, interval, time, autoPush, taskName, root, registeredAt, registration?, pendingUploads?, fallbackManifest?}`. `pendingUploads` is ordered capture history awaiting Cloud delivery; legacy `pendingArtifact` and `pendingSha256` remain mirrored to its first item during the compatibility window.
-- `state/schedule/last-run.json` — `{schemaVersion, runId, timestampUtc, status?, verify, autoBackup, error}`. A `running` status is persisted under `run.lock` before verification, capture, or Cloud work; terminal writes replace it with `completed` or `failed`.
+- `state/schedule/last-run.json` — `{schemaVersion, runId, timestampUtc, status?, verify, autoBackup, save?, error}`. A `running` status is persisted under `run.lock` before verification, capture, or Cloud work; terminal writes replace it with `completed` or `failed`.
 
 Linux `registration` evidence contains `backend`, `ownerRoot`, `unitDir`, `version`, `executable`, `operation`, `phase`, optional `cleanupPhase`, and per-unit `previous`/`desired` hashes.
 A phase records an attempted operation; it does not prove completion. Recovery checks each file independently against admitted hashes and rejects any third state.
-Stable failure reasons include `INVALID_INTENT`, `CONFIG_WRITE_FAILED`, `OWNERSHIP_CONFLICT`, `REGISTRATION_OVERRIDDEN`, `INSPECTION_FAILED`, and `NATIVE_OPERATION_FAILED`.
+When the settings with that evidence are gone, units count as the ones of Endstate only if they are byte for byte what Endstate writes for their command, interval, and time.
+Stable failure reasons include `INVALID_INTENT`, `CONFIG_WRITE_FAILED`, `OWNERSHIP_CONFLICT`, `OTHER_ACCOUNT`, `ACCOUNT_UNKNOWN`, `REGISTRATION_OVERRIDDEN`, `INSPECTION_FAILED`, and `NATIVE_OPERATION_FAILED`.
 Unavailable reasons include `USER_MANAGER_UNAVAILABLE`, `UNIT_NAMESPACE_UNAVAILABLE`, `SCHEDULER_UNAVAILABLE`, `PLATFORM_UNSUPPORTED`, and, on Linux, `EPHEMERAL_EXECUTABLE`. The last takes precedence when `APPDIR` is set and the running executable lies inside it, and `detail` then carries the cause and `remedy` carries the remedy that `enable` returns.
 
 If a legacy singular pending artifact was also the configured local baseline and
