@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
 )
 
@@ -58,38 +59,47 @@ func validateHomeManagerCapturePlan(plan SettingsFileCapturePlan) error {
 	return nil
 }
 
-func readStableHomeManagerSource(plan SettingsFileCapturePlan) ([]byte, error) {
+// readStableHomeManagerSource reads the file that was observed, unless the module of links
+// withholds it.
+func readStableHomeManagerSource(plan SettingsFileCapturePlan, links *linkedSettings) (_ []byte, withheld bool, _ error) {
 	info, err := os.Lstat(plan.Source)
 	if err != nil {
-		return nil, fmt.Errorf("capture bundle: inspect Home Manager settings source: %w", err)
+		return nil, false, fmt.Errorf("capture bundle: inspect Home Manager settings source: %w", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxHomeManagerCaptureFileSize {
-		return nil, fmt.Errorf("capture bundle: Home Manager settings source is linked, non-regular, or too large")
+		return nil, false, fmt.Errorf("capture bundle: Home Manager settings source is linked, non-regular, or too large")
 	}
 	if plan.ObservedSize > 0 && info.Size() != plan.ObservedSize {
-		return nil, fmt.Errorf("capture bundle: Home Manager settings source changed after discovery")
+		return nil, false, fmt.Errorf("capture bundle: Home Manager settings source changed after discovery")
 	}
-	file, err := os.Open(plan.Source)
+	file, err := safepath.OpenToRead(plan.Source)
 	if err != nil {
-		return nil, fmt.Errorf("capture bundle: open Home Manager settings source: %w", err)
+		return nil, false, fmt.Errorf("capture bundle: open Home Manager settings source: %w", err)
 	}
 	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return nil, fmt.Errorf("capture bundle: Home Manager settings source changed while opening")
+		return nil, false, fmt.Errorf("capture bundle: Home Manager settings source changed while opening")
+	}
+	place, err := safepath.RealPath(file)
+	if err != nil {
+		return nil, false, fmt.Errorf("capture bundle: Home Manager settings source: %w", errUnknownFile)
+	}
+	if withheld, err := links.holds(file, place); withheld || err != nil {
+		return nil, withheld, err
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxHomeManagerCaptureFileSize+1))
 	if err != nil {
-		return nil, fmt.Errorf("capture bundle: read Home Manager settings source: %w", err)
+		return nil, false, fmt.Errorf("capture bundle: read Home Manager settings source: %w", err)
 	}
 	if int64(len(data)) > maxHomeManagerCaptureFileSize || int64(len(data)) != opened.Size() {
-		return nil, fmt.Errorf("capture bundle: Home Manager settings source changed or exceeded the capture bound")
+		return nil, false, fmt.Errorf("capture bundle: Home Manager settings source changed or exceeded the capture bound")
 	}
 	if plan.ObservedSHA256 != "" {
 		sum := sha256.Sum256(data)
 		if hex.EncodeToString(sum[:]) != plan.ObservedSHA256 {
-			return nil, fmt.Errorf("capture bundle: Home Manager settings source changed after discovery")
+			return nil, false, fmt.Errorf("capture bundle: Home Manager settings source changed after discovery")
 		}
 	}
-	return data, nil
+	return data, false, nil
 }

@@ -8,6 +8,7 @@ package addresses
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -24,7 +25,8 @@ var loginNames = regexp.MustCompile(`(?:token|password|passwd|passphrase|passcod
 
 // HoldsLogin says whether text has an address with a password or a token in it: as the user
 // information before the host, or in a query or fragment. A plain user name, as in
-// ssh://git@host, is none. text can be one address or a longer text with addresses in it.
+// ssh://git@host, is none. Over HTTP a name that stands alone before the host is the whole
+// login, so it counts as one unless it is git or the path has it too. text can be one address or a longer text with addresses in it.
 func HoldsLogin(text string) bool {
 	return holdsLogin(text, 0)
 }
@@ -45,9 +47,10 @@ func holdsLogin(text string, depth int) bool {
 
 func fieldHoldsLogin(field string, depth int) bool {
 	field = strings.ReplaceAll(field, `\`, "/") // as browsers and some tools read it
+	field = fewSlashes.ReplaceAllString(field, "$1//$2")
 	address := strings.Contains(field, "//")
 	for rest := field; ; {
-		_, after, found := strings.Cut(rest, "//")
+		scheme, after, found := strings.Cut(rest, "//")
 		if !found {
 			break
 		}
@@ -55,7 +58,7 @@ func fieldHoldsLogin(field string, depth int) bool {
 		if end < 0 {
 			end = len(after)
 		}
-		if authorityHoldsLogin(after[:end], after[end:]) {
+		if authorityHoldsLogin(after[:end], after[end:]) || webScheme.MatchString(scheme) && loneLogin(after[:end], after[end:]) {
 			return true
 		}
 		rest = after
@@ -68,7 +71,7 @@ func fieldHoldsLogin(field string, depth int) bool {
 	if tokenStarts.MatchString(unescape(field)) {
 		return true
 	}
-	start := strings.IndexAny(field, "?#")
+	start := strings.IndexAny(field, "?#;")
 	if start < 0 {
 		return false
 	}
@@ -98,6 +101,28 @@ func authorityHoldsLogin(authority, rest string) bool {
 	}
 	user := unescape(authority[:at])
 	return strings.Contains(user, ":") || looksLikeToken(user)
+}
+
+// fewSlashes finds a web address with one slash or none after its scheme, which some programs take too.
+var fewSlashes = regexp.MustCompile(`(?i)^((?:[a-z]+\+)?https?:)/?([^/])`)
+
+var webScheme = regexp.MustCompile(`(?i)https?:$`)
+
+// loneLogin says whether the user information of a web address is an access key without a
+// name. An address that names the owner of the path a second time, as the ones that some
+// code hosts offer for copying, tells nothing new.
+func loneLogin(authority, rest string) bool {
+	at := strings.LastIndexByte(authority, '@')
+	if at < 0 {
+		return false
+	}
+	user := unescape(authority[:at])
+	if user == "" || strings.EqualFold(user, "git") {
+		return false
+	}
+	path, _, _ := strings.Cut(rest, "?")
+	path, _, _ = strings.Cut(path, "#")
+	return !slices.ContainsFunc(strings.Split(path, "/"), func(name string) bool { return strings.EqualFold(strings.TrimPrefix(unescape(name), "~"), user) })
 }
 
 func looksLikeToken(user string) bool {

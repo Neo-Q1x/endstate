@@ -7,11 +7,14 @@ import (
 	"archive/zip"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -34,13 +37,17 @@ type validationExtractionRemovalMember struct {
 	directory bool
 }
 
-// ExtractBundle extracts a zip bundle to a temporary directory and returns the
+// ExtractBundle extracts a zip bundle to a directory in the unpack folder and returns the
 // path to manifest.jsonc within the extracted directory. The caller is
 // responsible for cleaning up the returned directory.
 func ExtractBundle(zipPath string) (string, error) {
-	extractDir, err := os.MkdirTemp("", "endstate-apply-")
+	extractDir, err := makeUnpacked(UnpackedPrefix)
 	if err != nil {
-		return "", fmt.Errorf("failed to create extraction directory: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrNoUnpackFolder, err)
+	}
+	// A restore refuses a config set behind a link, and the temporary folder can lie behind one.
+	if place, err := safepath.PlaceOf(extractDir); err == nil {
+		extractDir = place
 	}
 
 	if err := extractZipToDir(zipPath, extractDir); err != nil {
@@ -52,10 +59,6 @@ func ExtractBundle(zipPath string) (string, error) {
 	if _, err := os.Stat(manifestPath); err != nil {
 		os.RemoveAll(extractDir)
 		return "", fmt.Errorf("zip does not contain manifest.jsonc")
-	}
-	if err := manifest.CheckExtractedBundle(zipPath, extractDir); err != nil {
-		os.RemoveAll(extractDir)
-		return "", err
 	}
 
 	return manifestPath, nil
@@ -392,67 +395,279 @@ func IsBundle(path string) bool {
 	return manifest.IsBundlePath(path)
 }
 
-// extractZipToDir extracts all entries from a zip file into destDir.
+// extractZipToDir extracts all entries from a zip file into destDir, except the looks: only a
+// screen needs them, and a damaged one must not stop the others.
+//
+// It stays within manifest.BundleLimits and leaves a reserve on the disk. A manifest over its
+// limits is refused before anything is written.
 func extractZipToDir(zipPath, destDir string) error {
-	r, err := zip.OpenReader(zipPath)
+	r, err := manifest.OpenBundle(zipPath)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-
-	for _, f := range r.File {
-		name, err := manifest.BundleEntryPath(f.Name)
-		if err != nil {
-			return err
-		}
-		destPath := filepath.Join(destDir, name)
-
-		// Security: prevent zip slip by ensuring the resolved path stays
-		// within destDir.
-		if !strings.HasPrefix(filepath.Clean(destPath)+string(os.PathSeparator), filepath.Clean(destDir)+string(os.PathSeparator)) {
-			// Also allow exact match (destPath == destDir for root entries).
-			if filepath.Clean(destPath) != filepath.Clean(destDir) {
-				return fmt.Errorf("illegal file path in zip: %s", f.Name)
-			}
-		}
-
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(destPath, 0755); err != nil {
-				return err
-			}
-			continue
-		}
-
-		// Ensure parent directory exists.
-		if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
-			return err
-		}
-
-		if err := extractZipFile(f, destPath); err != nil {
-			return err
-		}
+	// What else is wrong with the manifest is for the command that reads the extracted one.
+	if _, err := r.LoadManifest(); errors.Is(err, manifest.ErrBundleDamaged) {
+		return err
 	}
 
-	return nil
-}
+	if err := checkNames(runtime.GOOS, r.File, destDir); err != nil {
+		return err
+	}
 
-// extractZipFile extracts a single zip file entry to destPath.
-func extractZipFile(f *zip.File, destPath string) error {
-	rc, err := f.Open()
+	left := manifest.BundleLimits.Bytes
+	space := &spaceWriter{folder: destDir}
+	size := uint64(r.Objects) * objectSize // OpenBundle has limited both
+	for _, f := range r.File {
+		if !IsLookEntry(f.Name) {
+			size += f.UncompressedSize64
+		}
+	}
+	err = space.check(size)
+	for _, f := range r.File {
+		if err != nil {
+			break
+		}
+		if !IsLookEntry(f.Name) {
+			err = extractEntry(f, destDir, &left, space)
+		}
+	}
+	if isDiskFull(err) {
+		return fmt.Errorf("%w: %w", ErrNoSpace, err)
+	}
 	if err != nil {
 		return err
 	}
-	defer rc.Close()
+	return r.CheckExtracted(destDir)
+}
 
+func extractEntry(f *zip.File, destDir string, left *uint64, space *spaceWriter) error {
+	name, err := manifest.BundleEntryPath(f.Name)
+	if err != nil {
+		return err
+	}
+	destPath := filepath.Join(destDir, name)
+
+	// Security: prevent zip slip by ensuring the resolved path stays within destDir.
+	if !strings.HasPrefix(filepath.Clean(destPath)+string(os.PathSeparator), filepath.Clean(destDir)+string(os.PathSeparator)) {
+		return fmt.Errorf("illegal file path in zip: %s", f.Name)
+	}
+	if f.FileInfo().IsDir() {
+		return space.makeFolders(destPath, 0755)
+	}
+	if err := space.makeFolders(filepath.Dir(destPath), 0755); err != nil {
+		return err
+	}
+	if err := space.use(objectSize); err != nil {
+		return err
+	}
+	return extractZipFile(f, destPath, left, space)
+}
+
+// extractZipFile extracts a single zip file entry to destPath and takes its size from left.
+func extractZipFile(f *zip.File, destPath string, left *uint64, space *spaceWriter) error {
 	out, err := os.Create(destPath)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 
-	if _, err := io.Copy(out, rc); err != nil {
+	space.out = out
+	if err := manifest.CopyBundleEntry(space, f, left); err != nil {
 		return err
 	}
 
 	return out.Close()
 }
+
+// NameError is the error of a save with a name that cannot be stored where the save is unpacked. Another
+// computer can store it: file systems count characters or bytes, and Windows has names of its own.
+type NameError struct{ Name, Reason string }
+
+const (
+	NameTooLong      = "name_too_long"
+	NameNotOnWindows = "name_not_on_windows"
+)
+
+func (e *NameError) Error() string {
+	why := "its name is too long"
+	if e.Reason == NameNotOnWindows {
+		why = "Windows does not allow its name"
+	}
+	return fmt.Sprintf("This computer cannot store a file of this save, because %s: %q.", why, e.Name)
+}
+
+// everyNameFits is a number of bytes that every file system in use has room for.
+const everyNameFits = 140
+
+// checkNames looks for a name that folder cannot hold, before anything is written. It asks the file
+// system about a long one, because its rule depends on more than the operating system. On Windows a name
+// can also stand for a device or for a part of another file, and to write there is no error.
+func checkNames(goos string, files []*zip.File, folder string) error {
+	for _, f := range files {
+		if goos != "windows" && len(f.Name) <= everyNameFits || IsLookEntry(f.Name) {
+			continue
+		}
+		entry, err := manifest.BundleEntryPath(f.Name)
+		if err != nil {
+			return err
+		}
+		if goos == "windows" {
+			for _, name := range strings.Split(filepath.ToSlash(entry), "/") {
+				if !isWindowsName(name) {
+					return &NameError{Name: name, Reason: NameNotOnWindows}
+				}
+			}
+		}
+		for _, name := range append(strings.Split(entry, string(os.PathSeparator)), entry) { // the whole path has a limit too
+			if len(name) <= everyNameFits {
+				continue
+			}
+			if _, err := os.Lstat(filepath.Join(folder, name)); errors.Is(err, syscall.ENAMETOOLONG) {
+				return &NameError{Name: name, Reason: NameTooLong}
+			}
+		}
+	}
+	return nil
+}
+
+// isWindowsName says that a file of Windows can have name. IsLocal knows the devices of this Windows, and
+// elsewhere it knows none.
+func isWindowsName(name string) bool {
+	return filepath.IsLocal(name) && !strings.ContainsAny(name, `<>:"|?*`) &&
+		!strings.ContainsFunc(name, func(r rune) bool { return r < ' ' })
+}
+
+// ErrNoUnpackFolder is the error when nothing can be written in the unpack folder.
+var ErrNoUnpackFolder = errors.New("the folder for the files of a save cannot be made")
+
+// ErrNoSpace is the error of a save that does not fit on the disk where it is unpacked.
+var ErrNoSpace = errors.New("there is not enough free space to unpack the save")
+
+const (
+	spaceReserve = 100 << 20 // stays free, because a system with a full disk stops working
+	spaceStep    = 64 << 20  // is used between two looks at the free space
+	objectSize   = 4 << 10   // is what a file or a folder needs on the disk beside its content
+)
+
+// spaceWriter writes the files of an extraction and stops before the disk is full, also when
+// another program fills it.
+type spaceWriter struct {
+	folder string
+	out    io.Writer
+	left   uint64 // can be written before the next look
+	// A file system can tell of a write only much later. So what the first look found, less what was
+	// written since, is a limit too.
+	first, written uint64
+	looked         bool
+}
+
+func (s *spaceWriter) Write(data []byte) (int, error) {
+	if err := s.use(uint64(len(data))); err != nil {
+		return 0, err
+	}
+	return s.out.Write(data)
+}
+
+// use counts size bytes that are about to be written. It looks at the disk after each step, and more
+// often when less than a step is left above the reserve, which is a tenth of a small disk. Without an
+// answer of the system it lets the writer go on.
+func (s *spaceWriter) use(size uint64) error {
+	if size <= s.left {
+		s.left -= size
+	} else if err := s.check(size); err != nil {
+		return err
+	}
+	s.written += size
+	return nil
+}
+
+// makeFolders is os.MkdirAll that counts the folders that it makes.
+func (s *spaceWriter) makeFolders(path string, mode os.FileMode) error {
+	made := uint64(0)
+	for at := path; at != filepath.Dir(at); at = filepath.Dir(at) {
+		if _, err := os.Lstat(at); err == nil {
+			break
+		}
+		made++
+	}
+	if made > 0 {
+		if err := s.use(made * objectSize); err != nil {
+			return err
+		}
+	}
+	return os.MkdirAll(path, mode)
+}
+
+// check looks at the disk and gives ErrNoSpace when size more bytes would use the reserve.
+func (s *spaceWriter) check(size uint64) error {
+	s.left = 0        // after an error the next file looks again
+	place := s.folder // which can be new, so its disk is the one of the nearest folder that is there
+	for {
+		if _, err := os.Stat(place); err == nil || place == filepath.Dir(place) {
+			break
+		}
+		place = filepath.Dir(place)
+	}
+	free, total, err := freeSpaceFn(place)
+	if err != nil || total == 0 {
+		s.left = spaceStep
+		return nil
+	}
+	if !s.looked {
+		s.first, s.looked = free+s.written, true
+	}
+	free = min(free, s.first-min(s.first, s.written))
+	needed := size + min(total/10, spaceReserve)
+	if free < needed {
+		return fmt.Errorf("%w: %d bytes are free, and %d are needed with the reserve", ErrNoSpace, free, needed)
+	}
+	s.left = min(free-needed, spaceStep)
+	return nil
+}
+
+// Space keeps the reserve of a disk free for all files and folders that are copied to it together.
+type Space struct{ disk spaceWriter }
+
+// KeepSpace gives the Space for the disk of folder.
+func KeepSpace(folder string) *Space { return &Space{spaceWriter{folder: folder}} }
+
+// MakeFolders is os.MkdirAll, but it gives ErrNoSpace when the folders do not fit.
+func (s *Space) MakeFolders(path string, mode os.FileMode) error {
+	return s.disk.makeFolders(path, mode)
+}
+
+// Replace lets write put the content of file at path, in the place of what is there. The reader that write
+// gets gives ErrNoSpace before the copy fills the disk. After an error write leaves nothing of the copy.
+func (s *Space) Replace(path string, file io.Reader, write func(io.Reader) error) error {
+	before, freed := s.disk.written, uint64(0)
+	if old, err := os.Lstat(path); err == nil && old.Mode().IsRegular() {
+		freed = uint64(old.Size()) + objectSize
+	}
+	if err := write(&spaceReader{&s.disk, file, objectSize}); err != nil {
+		s.disk.written = before
+		return err
+	}
+	fromWritten := min(s.disk.written, freed)
+	s.disk.written -= fromWritten
+	s.disk.first += freed - fromWritten
+	return nil
+}
+
+type spaceReader struct {
+	space *spaceWriter
+	in    io.Reader
+	own   uint64 // what the file needs beside its content, until it is counted
+}
+
+func (r *spaceReader) Read(data []byte) (int, error) {
+	n, err := r.in.Read(data)
+	if full := r.space.use(uint64(n) + r.own); full != nil {
+		return 0, full
+	}
+	r.own = 0
+	return n, err
+}
+
+// freeSpaceFn is a seam for tests.
+var freeSpaceFn = freeSpace
