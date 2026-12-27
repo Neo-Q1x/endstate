@@ -4,10 +4,12 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -73,6 +75,9 @@ func isSystemic(code envelope.ErrorCode) bool {
 func realizerEnvelopeError(rerr *realizer.Error) *envelope.Error {
 	msg := "The package backend is unavailable."
 	rem := "Ensure the Nix daemon is running and 'nix' is on PATH."
+	if rerr.Subcode == "network" {
+		msg, rem = noNetwork, checkNetwork
+	}
 	if rerr.Code == envelope.ErrPermissionDenied {
 		msg = "Insufficient permissions to realize the package set."
 		rem = "Check write permissions on the Endstate Nix profile directory."
@@ -80,6 +85,15 @@ func realizerEnvelopeError(rerr *realizer.Error) *envelope.Error {
 	return envelope.NewError(rerr.Code, msg).
 		WithDetail(map[string]string{"subcode": rerr.Subcode, "stage": rerr.Stage, "raw": rerr.Raw}).
 		WithRemediation(rem)
+}
+
+// homeActivationError is the error of an activation that failed for a cause of its own.
+func homeActivationError(rerr *realizer.Error) *envelope.Error {
+	if nix.NoServerAnswered(rerr.Raw) {
+		return realizerEnvelopeError(rerr)
+	}
+	return envelope.NewError(envelope.ErrInstallFailed, "Home-manager configuration activation failed.").
+		WithDetail(map[string]string{"subcode": rerr.Subcode, "stage": rerr.Stage, "raw": rerr.Raw})
 }
 
 // itemFailureText gives the reason and the plain message for one package that
@@ -177,9 +191,9 @@ func requirePruner(r realizer.Realizer) (realizer.Pruner, *envelope.Error) {
 // resolveHomeFlake resolves the home-manager flakeref the config stage activates
 // this apply. There are three mutually-exclusive inputs (enforced at load):
 //   - homeManager.settings — a declarative Endstate catalog the engine compiles
-//     into a home.nix, then wraps into a generated flake (generated=true);
-//   - homeManager.config — a path to a home.nix the engine wraps (generated=true);
-//   - homeManager.flake — a direct flakeref returned unchanged (#81; generated=false).
+//     into a home.nix, then wraps into a generated flake (source);
+//   - homeManager.config — a path to a home.nix the engine wraps (source);
+//   - homeManager.flake — a direct flakeref returned unchanged (#81; source is empty).
 //
 // Both generated inputs reuse the wrapper's GenerateHomeFlake* and the EXISTING
 // ActivateHome — no new activation/recording path. File/config paths are resolved
@@ -187,47 +201,72 @@ func requirePruner(r realizer.Realizer) (realizer.Pruner, *envelope.Error) {
 // config stage applies (no --enable-restore, or no home-manager input). A
 // generation failure surfaces as INSTALL_FAILED with raw text confined to
 // error.detail (the moat), mirroring an activation failure.
-func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, generated bool, eerr *envelope.Error) {
+func resolveHomeFlake(flags ApplyFlags, mf *manifest.Manifest) (flake string, source nix.GeneratedHome, eerr *envelope.Error) {
 	if !flags.EnableRestore || mf.HomeManager == nil {
-		return "", false, nil
-	}
-	if besideErr := homeSourceBesideArchive(flags.Manifest, mf.HomeManager); besideErr != nil {
-		return "", false, envelope.NewError(
-			envelope.ErrInstallFailed, "Failed to generate the home-manager configuration.").
-			WithDetail(map[string]string{"raw": besideErr.Error()}).
-			WithRemediation("Extract the archive and use the setup in its folder.")
+		return "", nix.GeneratedHome{}, nil
 	}
 	switch {
 	case mf.HomeManager.Settings != nil:
-		ref, gerr := nix.GenerateHomeFlakeFromSettings(state.StateDir(), mf.HomeManager.Settings, filepath.Dir(flags.Manifest), mf.HomeManager.Secrets)
+		source, gerr := nix.GenerateHomeFlakeFromSettings(state.StateDir(), mf.HomeManager.Settings, flags.folder(), mf.HomeManager.Secrets)
 		if gerr != nil {
-			return "", false, envelope.NewError(
-				envelope.ErrInstallFailed, "Failed to generate the home-manager configuration from settings.").
+			return "", nix.GeneratedHome{}, envelope.NewError(
+				envelope.ErrInstallFailed, homeGenerationMessage(gerr, "Failed to generate the home-manager configuration from settings.")).
 				WithDetail(map[string]string{"raw": gerr.Error()}).
 				WithRemediation("Check homeManager.settings: curated keys, the raw programs block, and file sources.")
 		}
-		return ref, true, nil
+		flags.previewHomes.add(source)
+		return source.Ref(), source, nil
 	case mf.HomeManager.Config != "":
-		cfgPath := mf.HomeManager.Config
-		if !filepath.IsAbs(cfgPath) {
-			cfgPath = filepath.Join(filepath.Dir(flags.Manifest), cfgPath)
-		}
-		ref, gerr := nix.GenerateHomeFlake(state.StateDir(), cfgPath, mf.HomeManager.Secrets)
+		cfgPath := nix.HomeSource(flags.folder(), mf.HomeManager.Config)
+		source, gerr := nix.GenerateHomeFlake(state.StateDir(), cfgPath, mf.HomeManager.Secrets)
 		if gerr != nil {
-			return "", false, envelope.NewError(
-				envelope.ErrInstallFailed, "Failed to generate the home-manager configuration flake.").
+			return "", nix.GeneratedHome{}, envelope.NewError(
+				envelope.ErrInstallFailed, homeGenerationMessage(gerr, "Failed to generate the home-manager configuration flake.")).
 				WithDetail(map[string]string{"raw": gerr.Error()}).
 				WithRemediation("Check that homeManager.config points to a readable home.nix.")
 		}
-		return ref, true, nil
+		flags.previewHomes.add(source)
+		return source.Ref(), source, nil
 	case mf.HomeManager.Flake != "":
-		return mf.HomeManager.Flake, false, nil
+		return mf.HomeManager.Flake, nix.GeneratedHome{}, nil
 	}
-	return "", false, nil
+	return "", nix.GeneratedHome{}, nil
+}
+
+func homeGenerationMessage(err error, otherwise string) string {
+	if errors.Is(err, nix.ErrHomeSourcesTooLarge) {
+		return nix.ErrHomeSourcesTooLarge.Error()
+	}
+	return otherwise
+}
+
+// previewHomes are the Home Manager configurations that a dry run generated. The value says that the
+// answer asks a person to import it.
+type previewHomes map[nix.GeneratedHome]bool
+
+func (p previewHomes) add(source nix.GeneratedHome) {
+	if p != nil {
+		p[source] = false
+	}
+}
+
+func (p previewHomes) ask(source nix.GeneratedHome, asked bool) {
+	if _, generated := p[source]; generated {
+		p[source] = asked
+	}
+}
+
+func (p previewHomes) removeUnasked() {
+	for source, asked := range p {
+		if !asked {
+			_ = source.Remove(state.StateDir())
+		}
+	}
 }
 
 type preparedHomeManager struct {
 	flake            string
+	source           nix.GeneratedHome // of flake, empty for one of a person
 	generated        bool
 	ownershipAction  *HomeManagerOwnershipAction
 	previousHome     *provision.HomeGenRef
@@ -240,8 +279,8 @@ type preparedHomeManager struct {
 	capturedFiles    map[string]*provision.HomeFileExpectations
 	// capturedInPlace compares the live files of a captured set with its staged content, as verify does.
 	capturedInPlace map[string]func() bool
-	// importRef is the generated module that the owning configuration has to import.
-	importRef                string
+	// toImport has the generated module that the owning configuration has to import.
+	toImport                 nix.GeneratedHome
 	capturedPreparationError error
 	forceBlock               configRestoreBlock
 	// explicitProjected and definedOutside come from the explicit configuration's
@@ -270,14 +309,15 @@ func prepareHomeManager(flags ApplyFlags, mf *manifest.Manifest, r realizer.Real
 	if _, ok := r.(realizer.HomeActivator); !ok {
 		return nil, nil
 	}
-	flake, generated, err := resolveHomeFlake(flags, mf)
+	flake, source, err := resolveHomeFlake(flags, mf)
 	if err != nil || flake == "" {
 		return nil, err
 	}
-	home := &preparedHomeManager{flake: flake, generated: generated}
+	home := &preparedHomeManager{flake: flake, source: source, generated: source != nix.GeneratedHome{}}
 	if ownershipErr := home.observeOwnership(r); ownershipErr != nil {
 		return nil, homeOwnershipError(ownershipErr)
 	}
+	flags.previewHomes.ask(source, home.ownershipAction != nil)
 	if flags.DryRun && bringsHomeConfiguration(mf.HomeManager) {
 		home.notEvaluated = home.ownershipAction == nil
 		return home, nil
@@ -307,7 +347,7 @@ func (home *preparedHomeManager) adoptPreparation(preparation *realizer.HomePrep
 }
 
 func (home *preparedHomeManager) observeOwnership(r realizer.Realizer) error {
-	action, previous, err := externalHomeManagerAction(r, home.flake, home.generated)
+	action, previous, err := externalHomeManagerAction(r, home.source.Module(), home.generated)
 	if err != nil {
 		if home.generated {
 			return err
@@ -320,7 +360,7 @@ func (home *preparedHomeManager) observeOwnership(r realizer.Realizer) error {
 	return nil
 }
 
-func externalHomeManagerAction(r realizer.Realizer, flake string, generated bool) (*HomeManagerOwnershipAction, *provision.HomeGenRef, error) {
+func externalHomeManagerAction(r realizer.Realizer, module string, generated bool) (*HomeManagerOwnershipAction, *provision.HomeGenRef, error) {
 	reader, ok := r.(realizer.HomeObserver)
 	if !ok {
 		return nil, nil, fmt.Errorf("the backend cannot observe Home Manager ownership")
@@ -352,7 +392,7 @@ func externalHomeManagerAction(r realizer.Realizer, flake string, generated bool
 	}
 	return &HomeManagerOwnershipAction{
 		Owner: "external", Action: "import_generated_module", Required: true,
-		ActiveGeneration: active.Generation, ModulePath: generatedHomeModulePath(flake),
+		ActiveGeneration: active.Generation, ModulePath: module,
 		Message: "Active Home Manager configuration left unchanged. Import the generated module to apply these settings.",
 	}, nil, nil
 }
@@ -376,12 +416,6 @@ func homeOwnershipError(err error) *envelope.Error {
 	}
 	return envelope.NewError(code, "Home Manager ownership could not be established; settings activation stopped.").
 		WithDetail(map[string]string{"subcode": "home-ownership", "stage": stage, "raw": raw})
-}
-
-func generatedHomeModulePath(flake string) string {
-	location, _, _ := strings.Cut(flake, "#")
-	location = strings.TrimPrefix(location, "path:")
-	return filepath.Join(filepath.FromSlash(location), nix.HomeImportModule)
 }
 
 // runApplyRealizer is the whole-set apply path for a realizer backend (Nix). It
@@ -522,6 +556,10 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	}
 	var configFields *ConfigResultFields
 	var homeBlocked configRestoreBlock
+	if flags.DryRun {
+		flags.previewHomes = previewHomes{}
+		defer flags.previewHomes.removeUnasked()
+	}
 	preparedHome, homePreparationErr := prepareApplyHomeManager(flags, mf, r, configSession)
 	if homePreparationErr != nil {
 		return nil, homePreparationErr
@@ -625,9 +663,11 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 	// number, so the single Provisioning Generation below records the converged
 	// set with the final advancing op's native generation.
 	installAdvanced, pruneAdvanced := false, false
-	installGen, pruneGen := 0, 0
-	var removed []string
+	installGen, pruneGen, installedOn := 0, 0, 0
+	previous := previousProfile(r, curSet)
+	var removed, toPrune []string
 	var homeRef *provision.HomeGenRef
+	var availabilityWarnings []CommandWarning
 	defer func() {
 		native := ""
 		if installAdvanced {
@@ -660,20 +700,20 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		if current, ok := result.(*ApplyResult); ok {
 			current.ConfigResultFields = configFields
-		} else if resultErr != nil && configSession != nil && configSession.lastExecution != nil {
-			// The config step ran, so the result names what it restored. The summary counts
-			// brew and unsupported apps, so the list names them too.
-			lateActions := append(append(append([]ApplyAction{}, actions...), brew.laneActions()...), unsupportedActions...)
+		} else if lateActions := slices.Concat(actions, brew.laneActions(), unsupportedActions); resultErr != nil && (installAdvanced || pruneAdvanced || homeRef != nil ||
+			configSession != nil && configSession.lastExecution != nil || slices.ContainsFunc(lateActions, ApplyAction.added)) {
+			// The run changed something before it stopped, so the result names it. The summary
+			// counts brew and unsupported apps, so the list names them too.
 			result = &ApplyResult{
 				Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Actions: lateActions,
 				Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
 				ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
-				Pruned: removed, ConfigResultFields: configFields,
+				Pruned: removed, toPrune: toPrune, ConfigResultFields: configFields, Warnings: availabilityWarnings,
 			}
 		}
 		var persistErr error
 		if installAdvanced || pruneAdvanced || homeRef != nil {
-			persistErr = writeProvisioningGeneration(runID, driverName, actions, removed, native, failedCount > 0 || resultErr != nil, homeRef, previousProfile(r, curSet))
+			persistErr = writeProvisioningGeneration(runID, driverName, actions, removed, native, failedCount > 0 || resultErr != nil, homeRef, previous)
 		}
 		if err := brew.writeGeneration(runID); err != nil && persistErr == nil {
 			persistErr = err
@@ -682,7 +722,8 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			resultErr = provenanceWriteError(persistErr)
 		}
 	}()
-	toAdd, unavailable, availabilityWarnings := filterUnavailable(r, uniqueRefs(diff.ToAdd))
+	toAdd, unavailable, notAvailable := filterUnavailable(r, uniqueRefs(diff.ToAdd))
+	availabilityWarnings = notAvailable
 	for _, ins := range unavailable {
 		reason := ins.why.Reason
 		msg := fmt.Sprintf("Not installable from Nix on this host (%s)", reason)
@@ -731,6 +772,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 			preparationCommitted = true
 			installAdvanced = true
 			installGen = res.ToGeneration
+			installedOn = res.FromGeneration
 		}
 		if res.Err != nil && res.Advanced {
 			for position, ins := range toAdd {
@@ -796,6 +838,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 		}
 		if !flags.Confirm {
 			// Refuse the destructive prune; the install phase results stand.
+			if cur, readErr := r.Current(); readErr == nil {
+				toPrune = computeDrift(cur, desired)
+			}
 			return nil, envelope.NewError(
 				envelope.ErrInternalError,
 				"convergence (--prune) requires --confirm (it uninstalls undeclared packages)").
@@ -815,6 +860,9 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				removed = drift
 				pruneAdvanced = true
 				pruneGen = pres.ToGeneration
+				if previous == "" && installAdvanced && installedOn > 0 {
+					previous = fmt.Sprint(installedOn) // two steps back, and not the one before
+				}
 			}
 			if pres.Err != nil {
 				if isSystemic(pres.Err.Code) {
@@ -882,6 +930,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				verifyPass++
 			} else {
 				emitter.EmitPackage(e.ins.Ref, driverName, "failed", "missing", "Missing after apply", e.name)
+				actions[e.row].notFound()
 				verifyFail++
 			}
 		}
@@ -971,8 +1020,7 @@ func runApplyRealizer(flags ApplyFlags, mf *manifest.Manifest, r realizer.Realiz
 				if rerr.Code == realizer.ErrInputProvenanceUnresolved {
 					return nil, inputResolutionError(rerr)
 				}
-				return nil, envelope.NewError(envelope.ErrInstallFailed, "Home-manager configuration activation failed.").
-					WithDetail(map[string]string{"subcode": rerr.Subcode, "stage": rerr.Stage, "raw": rerr.Raw})
+				return nil, homeActivationError(rerr)
 			}
 			homeResult = &ApplyHomeManager{Flake: flake, Generated: generated, Activated: true}
 			emitter.EmitItem(flake, driverName, "configured", "", fmt.Sprintf("Activated home-manager generation %d", hmGen), "home-manager")
@@ -1048,8 +1096,17 @@ func inputResolutionError(err error) *envelope.Error {
 			return envelope.NewError(code, "State committed, but its native identity could not be verified.").WithDetail(map[string]interface{}{"committed": true, "raw": rerr.Raw})
 		}
 	}
+	if detail["subcode"] == "network" {
+		return envelope.NewError(code, noNetwork).WithDetail(detail).WithRemediation(checkNetwork)
+	}
 	return envelope.NewError(code, "The requested input could not be frozen before mutation.").WithDetail(detail)
 }
+
+// What a person reads when the package manager reached no server. The detail has its own words.
+const (
+	noNetwork    = "Endstate could not get what it needs from the internet."
+	checkNetwork = "Check the internet connection, then try again."
+)
 
 func installedElement(set realizer.Set, item realizer.Installable) (realizer.Element, bool) {
 	for _, element := range set.Elements {
@@ -1144,7 +1201,7 @@ func homeGenerationReference(flags ApplyFlags, mf *manifest.Manifest, home *prep
 		}
 		if mf.HomeManager != nil && mf.HomeManager.Settings != nil {
 			result.Kind = "settings"
-			result.SourceManifest, _ = filepath.Abs(flags.Manifest)
+			result.SourceManifest, _ = filepath.Abs(cmp.Or(flags.save, flags.Manifest))
 			result.SettingsDigest = settingsDigest(mf.HomeManager.Settings)
 		}
 	}
@@ -1190,7 +1247,11 @@ func filterUnavailable(r realizer.Realizer, toAdd []realizer.Installable) ([]rea
 		dropped = append(dropped, unavailableInstallable{Installable: ins, why: why})
 		if why.Reason == realizer.ReasonSourceUnreadable && !warned[why.Source] {
 			warned[why.Source] = true
-			warnings = append(warnings, CommandWarning{Code: WarningSourceUnreadable, Driver: r.Name(), Source: why.Source,
+			plain := ""
+			if why.Offline {
+				plain = noNetwork + " " + checkNetwork
+			}
+			warnings = append(warnings, CommandWarning{Code: WarningSourceUnreadable, Driver: r.Name(), Source: why.Source, plain: plain,
 				Message: fmt.Sprintf("The package source %s could not be read, so its apps were not installed. It did not answer, or it holds no usable flake: %s", why.Source, why.Cause)})
 		}
 	}

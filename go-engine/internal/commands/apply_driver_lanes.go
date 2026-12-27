@@ -161,7 +161,7 @@ func runApplyDriverLanes(
 			entry.detectErr = detection.err
 		} else if detection.batchUsed {
 			if result, ok := detection.results[route.ref]; ok {
-				installed, displayName, version = result.Installed, result.DisplayName, result.Version
+				installed, displayName, version, entry.detectErr = result.Installed, result.DisplayName, result.Version, result.Err
 			}
 		} else if sourceDriver, ok := route.drv.(driver.SourceDriver); ok && route.source != "" {
 			installed, displayName, entry.detectErr = sourceDriver.DetectSource(route.ref, route.source)
@@ -237,6 +237,21 @@ func runApplyDriverLanes(
 	}
 
 	successCount, skippedCount, failedCount := 0, 0, 0
+	// finish is the only end after the installs, with or without an error: it writes the
+	// history of the run, which rollback reads, and says so when it could not.
+	finish := func() *ApplyResult {
+		summary := ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount}
+		if flags.DryRun {
+			summary = ApplySummary{Total: totalApps, Skipped: presentCount + planSkipped, Failed: planFailed}
+		} else if err := writePackageDriverGenerations(runID, lanes, finalActions); err != nil {
+			warnings = append(warnings, historyNotWritten())
+		}
+		return &ApplyResult{
+			DryRun: flags.DryRun, Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name}, Summary: summary,
+			Actions: finalActions, ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap,
+			Warnings: warnings, RestoreModulesAvailable: restoreScope.modules(), ConfigResultFields: configFields,
+		}
+	}
 	mutated := false
 	if !flags.DryRun {
 		emitter.EmitPhase("apply")
@@ -349,7 +364,7 @@ func runApplyDriverLanes(
 		emitter.EmitSummary("apply", successCount+skippedCount+failedCount, successCount, skippedCount, failedCount)
 
 		if flags.Repin && !flags.Confirm {
-			return nil, envelope.NewError(
+			return finish(), envelope.NewError(
 				envelope.ErrInternalError,
 				"version convergence (--repin) requires --confirm (it reinstalls drifted packages)").
 				WithRemediation("Re-run with --repin --confirm, or use --repin --dry-run to preview.")
@@ -360,16 +375,7 @@ func runApplyDriverLanes(
 			context.Background(), flags, runID, emitter, configSession, nil, nil,
 		)
 		if configErr != nil {
-			// Package mutation already committed. Preserve backend rollback facts
-			// even when the transactional configuration stage refuses or fails.
-			writePackageDriverGenerations(runID, lanes, finalActions)
-			return &ApplyResult{
-				DryRun:   false,
-				Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-				Summary:  ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
-				Actions:  finalActions, ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap,
-				Warnings: warnings, RestoreModulesAvailable: restoreScope.modules(), ConfigResultFields: configFields,
-			}, configErr
+			return finish(), configErr
 		}
 
 		emitter.EmitPhase("verify")
@@ -385,7 +391,7 @@ func runApplyDriverLanes(
 			if route.isManual {
 				expanded, exists, verifyPathErr := checkVerifyPathWithValidation(route.app.Manual.VerifyPath, currentValidationMode)
 				if verifyPathErr != nil {
-					return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+					return finish(), validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
 				}
 				if exists {
 					emitter.EmitItem(route.app.ID, "manual", driver.StatusPresent, "", fmt.Sprintf("Verified at %s", expanded), route.app.DisplayName)
@@ -415,7 +421,7 @@ func runApplyDriverLanes(
 				detectErr = detection.err
 			} else if detection.batchUsed {
 				if result, ok := detection.results[route.ref]; ok {
-					detected, verifyName, verifyVersion = result.Installed, result.DisplayName, result.Version
+					detected, verifyName, verifyVersion, detectErr = result.Installed, result.DisplayName, result.Version, result.Err
 				}
 			} else if sourceDriver, ok := route.drv.(driver.SourceDriver); ok && route.source != "" {
 				detected, verifyName, detectErr = sourceDriver.DetectSource(route.ref, route.source)
@@ -424,6 +430,7 @@ func runApplyDriverLanes(
 			}
 			if detectErr != nil {
 				emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonInstallFailed, detectErr.Error(), entry.displayName)
+				finalActions[i].notChecked(detectErr)
 				verifyFail++
 			} else {
 				presence := observeAppPresence(detected, verifyVersion, route.app, inventory)
@@ -448,38 +455,18 @@ func runApplyDriverLanes(
 					verifyPass++
 				} else {
 					emitter.EmitPackage(route.ref, route.driverName, driver.StatusFailed, driver.ReasonMissing, "Missing after apply", entry.displayName)
+					finalActions[i].notFound()
 					verifyFail++
 				}
 			}
 		}
 		emitter.EmitSummary("verify", verifyPass+verifyFail+verifySkip, verifyPass, verifySkip, verifyFail)
-		writePackageDriverGenerations(runID, lanes, finalActions)
 	}
-
-	outSummary := ApplySummary{Total: totalApps}
-	if flags.DryRun {
-		outSummary.Skipped = presentCount + planSkipped
-		outSummary.Failed = planFailed
-	} else {
-		outSummary.Success, outSummary.Skipped, outSummary.Failed = successCount, skippedCount, failedCount
-	}
-	return &ApplyResult{
-		DryRun: flags.DryRun,
-		Manifest: ApplyManifestRef{
-			Path: flags.Manifest,
-			Name: mf.Name,
-		},
-		Summary:                 outSummary,
-		Actions:                 finalActions,
-		ConfigModuleMap:         configModuleMap,
-		PackageModuleMap:        packageModuleMap,
-		Warnings:                warnings,
-		RestoreModulesAvailable: restoreScope.modules(),
-		ConfigResultFields:      configFields,
-	}, nil
+	return finish(), nil
 }
 
-func writePackageDriverGenerations(runID string, lanes []packageDriverLane, actions []ApplyAction) {
+func writePackageDriverGenerations(runID string, lanes []packageDriverLane, actions []ApplyAction) error {
+	var failed error
 	written := map[string]bool{}
 	for _, lane := range lanes {
 		if written[lane.name] {
@@ -495,6 +482,9 @@ func writePackageDriverGenerations(runID string, lanes []packageDriverLane, acti
 			laneActions = append(laneActions, action)
 			partial = partial || action.Status == driver.StatusFailed || action.Reason == driver.ReasonVersionDrift
 		}
-		writeProvisioningGeneration(runID, lane.name, laneActions, nil, "", partial, nil)
+		if err := writeProvisioningGeneration(runID, lane.name, laneActions, nil, "", partial, nil); err != nil {
+			failed = err
+		}
 	}
+	return failed
 }

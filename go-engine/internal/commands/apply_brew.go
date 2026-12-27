@@ -291,6 +291,7 @@ func (l *packageLane) verify() (pass, fail, skipped int) {
 			pass++
 		} else {
 			l.emitter.EmitPackage(ref, name, "failed", driver.ReasonMissing, "Missing after apply", itemName)
+			l.actions[i].notFound()
 			fail++
 		}
 	}

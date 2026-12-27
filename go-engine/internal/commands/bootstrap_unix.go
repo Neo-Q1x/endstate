@@ -12,12 +12,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
+	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 )
 
 // RunBootstrap installs the running binary to the user-local Endstate
@@ -138,10 +140,16 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 	}
 
 	// Never edit PATH or shell rc files on Unix. If the symlink directory is
-	// not already on PATH, surface a one-line hint to stderr so the human
-	// message helps without changing the JSON payload shape.
+	// not already on PATH, give the person the line to type on stderr, which
+	// leaves the JSON payload shape alone.
 	if !isInUserPath(binDir) {
-		fmt.Fprintf(os.Stderr, "Hint: add %s to your PATH to run `endstate` directly.\n", binDir)
+		switch line, typed := pathLine(runtime.GOOS, os.Getenv("SHELL"), home); {
+		case typed:
+		case line != "":
+			fmt.Fprintf(os.Stderr, "Your terminal does not find `endstate` yet. Type this line, then open a new terminal:\n\n  %s\n\n", line)
+		default:
+			fmt.Fprintf(os.Stderr, "Your terminal does not find `endstate` yet. Add %s to the PATH of your shell, then open a new terminal.\n", terminal.Line(binDir))
+		}
 	}
 
 	return &BootstrapData{
@@ -149,6 +157,75 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 		ShimPath:         shimPath,
 		CatalogInstalled: catalogInstalled,
 	}, nil
+}
+
+const pathExport = `export PATH="$HOME/.local/bin:$PATH"`
+
+// pathLine is the line that a person types once to have $HOME/.local/bin on the PATH of each
+// new terminal and each new session, for their login shell, or "" for a shell that it does
+// not know. The line only adds to the files that this shell reads, on a line of its own, and
+// typed again it changes nothing. typed says that it was typed already.
+func pathLine(goos, shell, home string) (line string, typed bool) {
+	name := filepath.Base(shell)
+	if shell == "" && goos == "darwin" {
+		name = "zsh" // of each new account since macOS 10.15
+	}
+	type file struct{ word, path string }
+	var files []file
+	switch name {
+	case "zsh":
+		folder := os.Getenv("ZDOTDIR")
+		if folder == "" {
+			folder = home
+		}
+		for _, name := range []string{".zshrc", ".zprofile"} {
+			files = append(files, file{`"${ZDOTDIR:-$HOME}"/` + name, filepath.Join(folder, name)})
+		}
+	case "bash":
+		// A login shell reads the first of its files alone. A new .bash_profile would hide
+		// the other two. The Terminal of a Mac starts a login shell.
+		login := ".profile"
+		if goos == "darwin" {
+			login = ".bash_profile"
+		}
+		for _, name := range []string{".bash_profile", ".bash_login", ".profile"} {
+			if _, err := os.Stat(filepath.Join(home, name)); err == nil {
+				login = name
+				break
+			}
+		}
+		for _, name := range []string{".bashrc", login} {
+			files = append(files, file{"~/" + name, filepath.Join(home, name)})
+		}
+	case "fish":
+		return `fish_add_path "$HOME/.local/bin"`, fishHasUserBin(home)
+	default:
+		return "", false
+	}
+	typed = true
+	var words []string
+	for _, f := range files {
+		words = append(words, f.word)
+		text, _ := os.ReadFile(f.path)
+		typed = typed && slices.Contains(strings.Split(string(text), "\n"), pathExport)
+	}
+	return `(l='` + pathExport + `'; for f in ` + strings.Join(words, " ") + `; do grep -qsxF "$l" "$f" || printf '\n%s\n' "$l" >> "$f"; done)`, typed
+}
+
+// fishHasUserBin reports that fish_add_path has added ~/.local/bin. fish keeps it in a
+// variable of its own, and writes a dot as \x2e.
+func fishHasUserBin(home string) bool {
+	folder := os.Getenv("XDG_CONFIG_HOME")
+	if folder == "" {
+		folder = filepath.Join(home, ".config")
+	}
+	text, _ := os.ReadFile(filepath.Join(folder, "fish", "fish_variables"))
+	for _, line := range strings.Split(string(text), "\n") {
+		if strings.Contains(line, " fish_user_paths:") && strings.Contains(strings.ReplaceAll(line, `\x2e`, "."), "/.local/bin") {
+			return true
+		}
+	}
+	return false
 }
 
 // isInUserPath checks whether dir is present in the current PATH environment
