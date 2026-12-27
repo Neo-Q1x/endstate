@@ -91,7 +91,8 @@ func (c *ChocolateyDriver) uninstallEntries(ref, version string) (entries []stri
 var uninstallKey = regexp.MustCompile(`(?i)^(HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Uninstall\\([^\\]+)$`)
 
 // record is the folder with the record of a package, or "" without one. Its name is the
-// ID and the version, and Chocolatey wrote that version in more than one way.
+// ID and the version, and Chocolatey wrote that version in more than one way. Two folders
+// for one version describe the same install, so the first one is enough.
 func (c *ChocolateyDriver) record(ref, version string) string {
 	if c.Folder == "" || strings.TrimSpace(version) == "" {
 		return ""
@@ -102,17 +103,13 @@ func (c *ChocolateyDriver) record(ref, version string) string {
 		return ""
 	}
 	wantVersion := plainVersion(version)
-	match := ""
 	for _, folder := range folders {
 		name := folder.Name()
 		if len(name) > len(ref)+1 && strings.EqualFold(name[:len(ref)+1], ref+".") && plainVersion(name[len(ref)+1:]) == wantVersion {
-			if match != "" {
-				return ""
-			}
-			match = filepath.Join(store, name)
+			return filepath.Join(store, name)
 		}
 	}
-	return match
+	return ""
 }
 
 // plainVersion is version without what two writings of it differ in: zeros before a

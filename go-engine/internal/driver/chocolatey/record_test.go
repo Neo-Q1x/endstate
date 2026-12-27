@@ -128,7 +128,7 @@ func TestTheFolderOfChocolatey(t *testing.T) {
 	}
 }
 
-func TestEnumerateInstalledRejectsAmbiguousRecordFolders(t *testing.T) {
+func TestEnumerateInstalledReadsOneOfTwoRecordFolders(t *testing.T) {
 	folder := t.TempDir()
 	for _, name := range []string{"example.1.2", "example.1.2.0"} {
 		record := filepath.Join(folder, ".chocolatey", name)
@@ -147,7 +147,8 @@ func TestEnumerateInstalledRejectsAmbiguousRecordFolders(t *testing.T) {
 	if err != nil || len(packages) != 1 {
 		t.Fatalf("EnumerateInstalled = %+v, %v", packages, err)
 	}
-	if got := packages[0]; got.InventoryRelationshipKnown || len(got.InventoryLocalIdentifiers) != 0 {
-		t.Fatalf("known %v with %q, want false with empty identifiers", got.InventoryRelationshipKnown, got.InventoryLocalIdentifiers)
+	want := []string{arp.LocalIdentifier(false, false, "Example")}
+	if got := packages[0]; !got.InventoryRelationshipKnown || !reflect.DeepEqual(got.InventoryLocalIdentifiers, want) {
+		t.Fatalf("known %v with %q, want true with %q", got.InventoryRelationshipKnown, got.InventoryLocalIdentifiers, want)
 	}
 }
