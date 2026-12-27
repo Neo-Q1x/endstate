@@ -1,0 +1,32 @@
+name: small questions
+on:
+  push:
+    branches: [test/small-questions]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, winget: '' }
+          - { os: windows-latest, winget: v1.12.470 }
+          - { os: windows-latest, winget: v1.28.240 }
+          - { os: windows-11-arm, winget: '' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: { persist-credentials: false }
+      - shell: pwsh
+        env: { WINGET: '${{ matrix.winget }}' }
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File sandbox-tests/small-questions/ask.ps1 -Winget "$env:WINGET"
+  homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          brew --version
+          brew install --cask rectangle > /dev/null 2>&1; echo "cask exit $?"
+          for form in "--versions" "--formula --versions" "--cask --versions"; do echo "ANSWER brew list $form: exit $(brew list $form > out.txt 2>&1; echo $?), $(wc -l < out.txt) lines, names the cask: $(grep -c '^rectangle' out.txt)"; done
