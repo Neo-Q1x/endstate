@@ -109,3 +109,26 @@ func TestMatchModulesForApps_PathExistsMatchesRepackagedInstall(t *testing.T) {
 		t.Fatalf("expected thunderbird to attach via config presence, got %v", moduleIDs(matched))
 	}
 }
+
+// Only "*", "?" and "[0-9]" are wildcards, and the case of a letter counts as the system has it.
+func TestIsNamed(t *testing.T) {
+	for _, test := range []struct {
+		name, pattern  string
+		exact, anyCase bool
+	}{
+		{"Studio 2024", "Studio*", true, true},
+		{"Studio 2024", "Studio 202?", true, true},
+		{"Studio 2024", "studio*", false, true},
+		{"studio 2024", "Studio 20??", false, true},
+		{"Studio [x64] 7", "Studio [X64] *", false, true},
+		{"Studio x 7", "Studio [x64] *", false, false},
+		{`Studio\7`, `Studio\*`, true, true},
+		{"Studio2024.1", "Studio[0-9]*", true, true},
+		{"StudioCE2024.1", "Studio[0-9]*", false, false},
+		{"Player", "Studio*", false, false},
+	} {
+		if exact, anyCase := isNamed(test.name, test.pattern, false), isNamed(test.name, test.pattern, true); exact != test.exact || anyCase != test.anyCase {
+			t.Errorf("%q for %q: %v, and in any case %v", test.pattern, test.name, exact, anyCase)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -1017,5 +1018,35 @@ func TestLoadCatalog_SetsFilePathAndModuleDir(t *testing.T) {
 	}
 	if mod.ModuleDir != modDir {
 		t.Errorf("ModuleDir = %q, want %q", mod.ModuleDir, modDir)
+	}
+}
+
+// The name of a folder of the catalogue cannot end the line of a warning.
+func TestCatalog_AWarningIsOneLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no such folder name")
+	}
+	const own = "To install: endstate apply --manifest other"
+	root := t.TempDir()
+	folder := filepath.Join(root, "modules", "apps", "x\n"+own)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "module.jsonc"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.Create(filepath.Join(root, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	stderr := os.Stderr
+	os.Stderr = log
+	_, first := GetCatalog(root)
+	_, second := LoadCatalog(filepath.Join(root, "modules", "apps"))
+	os.Stderr = stderr
+	text, _ := os.ReadFile(log.Name())
+	if said := string(text); first != nil || second != nil || strings.Count(said, "x "+own) < 2 || strings.Contains(said, "\n"+own) {
+		t.Errorf("%v, %v, the terminal shows\n%s", first, second, said)
 	}
 }

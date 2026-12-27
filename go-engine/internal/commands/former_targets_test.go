@@ -53,6 +53,9 @@ func catalogOf(t *testing.T) map[string]*modules.Module {
 				}
 			}
 		}
+		for i := range module.Verify {
+			module.Verify[i].Path = placesOf(module.Verify[i].Path)
+		}
 		for i := range module.Former {
 			module.Former[i].Target = placesOf(module.Former[i].Target)
 		}
@@ -163,7 +166,7 @@ func TestARunBringsBackAnOlderSave(t *testing.T) {
 		outside   = `{ "type": "copy", "source": "../demo/lost", "target": "$ENDSTATE_TEST_CONFIG/demo/lost", "fromModule": "apps.demo", "optional": true }`
 		foreign   = `{ "type": "copy", "source": "./configs/other/lost", "target": "$ENDSTATE_TEST_CONFIG/demo/lost", "fromModule": "apps.other" }`
 		withheld  = "This run does not restore these settings of demo. $ENDSTATE_TEST_CONFIG/demo/accounts: It holds the accounts of this computer. They stay in the setup, and you can copy them from there yourself."
-		unknown   = "This run does not restore 1 of the settings in the setup, because Endstate does not know them as settings of an app."
+		unknown   = "This run does not restore 1 of the settings in the setup, because Endstate does not know it as a setting of an app."
 	)
 	for name, test := range map[string]struct {
 		entries, filter, only string
@@ -187,6 +190,7 @@ func TestARunBringsBackAnOlderSave(t *testing.T) {
 		"withheld, nothing to choose": {entries: accounts, filter: "apps.other", offered: "apps.demo:1", warns: []string{withheld}},
 		"withheld, only":              {entries: lost + "," + accounts, only: "apps.demo", want: []string{"demo/lost"}, module: "apps.demo", offered: "apps.demo:2", warns: []string{withheld}},
 		"withheld, the reserved word": {entries: accounts, filter: "_manifest", offered: "apps.demo:1", want: []string{"demo/accounts"}},
+		"withheld, module and word":   {entries: lost + "," + accounts, filter: "apps.demo,_manifest", module: "apps.demo", offered: "apps.demo:2", want: []string{"demo/accounts", "demo/lost"}},
 		"withheld, no filter":         {entries: accounts, offered: "apps.demo:1", want: []string{"demo/accounts"}},
 		"below a former target":       {entries: below, filter: "apps.demo", offered: "apps.demo:1", warns: []string{unknown}},
 		"above a former target":       {entries: above, filter: "apps.demo", offered: "apps.demo:1", warns: []string{unknown}},
@@ -237,6 +241,59 @@ func TestARunBringsBackAnOlderSave(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The name of a row comes from the catalogue of the engine alone. The setup here has names of its
+// own for each module: in an app, in an entry, and in definitions beside the manifest. A module of
+// an earlier release gives the name of the one that has its target now.
+func TestTheNameOfARowComesFromTheCatalogue(t *testing.T) {
+	catalog := formerCatalog(t)
+	catalog["apps.demo"].DisplayName, catalog["apps.other"].DisplayName = "Example Demo", "Example Other"
+	t.Setenv("ENDSTATE_ROOT", t.TempDir())
+	config, home := t.TempDir(), t.TempDir()
+	t.Setenv("ENDSTATE_TEST_CONFIG", config)
+	for _, name := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, home)
+	}
+	setup := writeTempManifest(t, `{ "version": 1, "name": "demo",
+  "apps": [{ "id": "demo", "displayName": "A name of the setup", "refs": { "windows": "Example.Demo", "linux": "demo", "darwin": "demo" } }],
+  "restore": [
+    { "type": "copy", "source": "./configs/demo/a", "target": "$ENDSTATE_TEST_CONFIG/demo/a", "fromModule": "apps.demo", "displayName": "A name of the setup" },
+    { "type": "copy", "source": "./configs/demo/lost", "target": "$ENDSTATE_TEST_CONFIG/demo/lost", "fromModule": "apps.demo" },
+    { "type": "copy", "source": "./configs/demo/b", "target": "$ENDSTATE_TEST_CONFIG/other/b", "fromModule": "apps.demo" },
+    { "type": "copy", "source": "./configs/gone/b", "target": "$ENDSTATE_TEST_CONFIG/other/b", "fromModule": "apps.gone" },
+    { "type": "copy", "source": "./configs/demo/own", "target": "$ENDSTATE_TEST_CONFIG/own", "fromModule": "apps.demo" },
+    { "type": "copy", "source": "./configs/unknown/a", "target": "$ENDSTATE_TEST_CONFIG/unknown", "fromModule": "apps.unknown", "displayName": "A name of the setup" }
+  ] }`)
+	for _, source := range []string{"demo/a", "demo/lost", "demo/b", "gone/b", "demo/own", "unknown/a"} {
+		putFile(t, filepath.Join(filepath.Dir(setup), "configs", filepath.FromSlash(source)), source)
+	}
+	for _, name := range []string{"demo", "gone", "unknown"} {
+		putFile(t, filepath.Join(filepath.Dir(setup), "modules", "apps", name, "module.jsonc"), `{ "id": "apps.`+name+`", "displayName": "A name of the setup" }`)
+	}
+	want := []string{"apps.demo Example Demo", "apps.demo Example Demo", "apps.other Example Other", "apps.other Example Other", " ", " "}
+	check := func(command string, rows []RestoreEntryRow) {
+		t.Helper()
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.Module+" "+row.DisplayName)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s names %q, want %q", command, got, want)
+		}
+	}
+	withMockDriver(&mockDriver{}, func() {
+		planned, envErr := RunPlan(PlanFlags{Manifest: setup})
+		if envErr != nil {
+			t.Fatalf("RunPlan: %+v", envErr)
+		}
+		check("plan", planned.(*PlanResult).RestoreEntries)
+		applied, envErr := RunApply(ApplyFlags{Manifest: setup, DryRun: true, EnableRestore: true})
+		if envErr != nil {
+			t.Fatalf("RunApply: %+v", envErr)
+		}
+		check("apply", applied.(*ApplyResult).RestoreEntries)
+	})
 }
 
 // A registry key below a target that a module still has stays behind in a run with a filter

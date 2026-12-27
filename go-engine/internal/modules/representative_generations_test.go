@@ -183,7 +183,11 @@ func TestRepositoryCatalogValidatesMixedSchemaGenerations(t *testing.T) {
 	if v1Count == 0 {
 		t.Fatal("mixed catalog has no schema-v1 modules")
 	}
-	wantV2 := []string{"apps.owncloud", "apps.studio-one", "apps.windows-terminal"}
+	wantV2 := []string{
+		"apps.after-effects", "apps.android-studio", "apps.cinema-4d", "apps.clion", "apps.datagrip", "apps.goland",
+		"apps.intellij-idea", "apps.owncloud", "apps.phpstorm", "apps.pycharm", "apps.pycharm-professional", "apps.rider",
+		"apps.rubymine", "apps.rustrover", "apps.studio-one", "apps.webstorm", "apps.windows-terminal",
+	}
 	if len(v2IDs) != len(wantV2) {
 		t.Fatalf("schema-v2 module IDs = %v, want %v", v2IDs, wantV2)
 	}

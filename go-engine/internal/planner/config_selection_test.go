@@ -132,7 +132,7 @@ func TestCompatibilityResolverResolveSources_TargetSelection(t *testing.T) {
 			wantStatus: StatusSkipped,
 		},
 		{
-			name:    "zero viable mixed outcomes are ambiguous",
+			name:    "zero viable mixed outcomes give the reason of the newest target",
 			current: baseModule,
 			source:  selectionTestSource("g2", "", ""),
 			targets: []TargetInstance{
@@ -140,7 +140,7 @@ func TestCompatibilityResolverResolveSources_TargetSelection(t *testing.T) {
 				selectionTestTarget("target-g1", "1.5", "1.5"),
 			},
 			want:       ResolutionUnknown,
-			wantReason: reasonPointer(ReasonAmbiguousTargetInstance),
+			wantReason: reasonPointer(ReasonUnknownGeneration),
 			wantStatus: StatusSkipped,
 		},
 	}

@@ -5,8 +5,12 @@ package modules
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 )
 
 func TestChoiceSettingNeedsAClosedListOfPlainWords(t *testing.T) {
@@ -251,6 +255,72 @@ func TestLibreOfficeTargetsNameOnlyListedPreferences(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// The whole files of LibreOffice wait for the sign of its first start, so the engine has to
+// know the profile in each spelling that a restore entry uses.
+func TestLibreOfficeOptions(t *testing.T) {
+	const flatpak = "~/.var/app/org.libreoffice.LibreOffice/config/libreoffice/4/user"
+	for _, c := range []struct{ os, target, file string }{
+		{"windows", `%APPDATA%\LibreOffice\4\user\autotext`, `%APPDATA%\LibreOffice\4\user/registrymodifications.xcu`},
+		{"windows", `%appdata%\libreoffice\4\user\config\standard.soc`, `%appdata%\libreoffice\4\user/registrymodifications.xcu`},
+		{"windows", "${windows.appdata}/LibreOffice/4/user/", "${windows.appdata}/LibreOffice/4/user/registrymodifications.xcu"},
+		{"windows", "~/AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu", "~/AppData/Roaming/LibreOffice/4/user/registrymodifications.xcu"},
+		{"windows", `%APPDATA%\LibreOffice\4\users\autotext`, ""},
+		{"windows", `%APPDATA%\LibreOffice\4`, ""},
+		{"windows", `D:\Copy\LibreOffice\4\user\autotext`, ""},
+		{"linux", "${xdg.config}/libreoffice/4/user/basic", "${xdg.config}/libreoffice/4/user/registrymodifications.xcu"},
+		{"linux", flatpak + "/basic", flatpak + "/registrymodifications.xcu"},
+		{"linux", "~/.config/LibreOffice/4/user/basic", ""},
+		{"linux", `%APPDATA%\LibreOffice\4\user\autotext`, ""},
+		{"darwin", "~/Library/Application Support/LibreOffice/4/user/basic", ""},
+	} {
+		if file, found := LibreOfficeOptions(c.os, c.target); file != c.file || found != (c.file != "") {
+			t.Errorf("%s on %s: %q, %v", c.target, c.os, file, found)
+		}
+	}
+}
+
+// The sign says that LibreOffice was started. So no setup writes it as a preference, and no
+// new save brings it.
+func TestSignOfTheFirstStartOfLibreOffice(t *testing.T) {
+	if libreOfficePreferences[libreOfficeSetup+"/"+libreOfficeStarted] {
+		t.Error("the sign is a preference")
+	}
+	catalog, err := GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := catalog["apps.libreoffice"]
+	if module == nil || len(module.Restore) == 0 || module.Secrets == nil {
+		t.Fatal("the catalogue has no files of LibreOffice")
+	}
+	for _, entry := range module.Restore {
+		file, found := LibreOfficeOptions(PlatformWindows, entry.Target)
+		if !found || !slices.ContainsFunc(module.Secrets.Files, func(secret string) bool {
+			return SameTargetText(PlatformWindows, RestoreDef{Target: secret}, RestoreDef{Target: file})
+		}) {
+			t.Errorf("%s does not wait, or a save takes %q", entry.Target, file)
+		}
+	}
+	content, err := LibreOfficeAfterStart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		data             string
+		started, refused bool
+	}{
+		"after the start":        {string(content), true, false},
+		"the value false":        {strings.Replace(string(content), ">true<", ">false<", 1), false, false},
+		"no value":               {string(configdoc.NewXCU()), false, false},
+		"a file that breaks off": {string(content[:len(content)/2]), false, true},
+		"an empty file":          {"", false, true},
+	} {
+		if started, err := LibreOfficeStarted([]byte(c.data)); started != c.started || (err != nil) != c.refused {
+			t.Errorf("%s: %v, %v", name, started, err)
 		}
 	}
 }

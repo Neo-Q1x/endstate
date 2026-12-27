@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -199,7 +200,7 @@ func TestOnlyAnEntryOfPuTTYLosesItsKeys(t *testing.T) {
 		"names PuTTY":                   {entries: []manifest.RestoreEntry{entry("putty/a.reg", "apps.putty")}, file: both, filter: "apps.putty", warnings: 1, written: 1},
 		"names no module":               {entries: []manifest.RestoreEntry{entry("putty/a.reg", "")}, file: both, filter: "apps.putty", warnings: 1, written: 1},
 		"names no module, only":         {entries: []manifest.RestoreEntry{entry("putty/a.reg", "")}, file: both, only: "apps.putty", warnings: 1, written: 1},
-		"two entries":                   {entries: []manifest.RestoreEntry{entry("putty/a.reg", ""), entry("putty/b.reg", "apps.putty")}, file: both, filter: "apps.putty", warnings: 1, written: 0},
+		"two entries":                   {entries: []manifest.RestoreEntry{entry("putty/a.reg", ""), entry("putty/b.reg", "apps.putty")}, file: both, filter: "apps.putty", warnings: 1, written: 1}, // the one that names no module waits
 		"with the reserved word":        {entries: []manifest.RestoreEntry{entry("putty/a.reg", "")}, file: both, filter: "apps.putty,_manifest", warnings: 1, written: 1},
 		"with the reserved word, only":  {entries: []manifest.RestoreEntry{entry("putty/a.reg", "")}, file: both, filter: "apps.putty,_manifest", only: "apps.putty", warnings: 1, written: 1},
 		"the file has none of the keys": {entries: []manifest.RestoreEntry{entry("putty/a.reg", "")}, file: registryFileOf(puttyKey, "Sessions", "SshHostKeys2"), filter: "apps.putty", written: 1, whole: true},
@@ -210,7 +211,7 @@ func TestOnlyAnEntryOfPuTTYLosesItsKeys(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, imported := exceptionsHere(t)
-			setup := writeSetup(t, manifest.App{ID: "putty", Refs: map[string]string{"windows": "SimonTatham.PuTTY"}}, test.entries)
+			setup := writeSetup(t, manifest.App{ID: "putty", Refs: map[string]string{"windows": "PuTTY.PuTTY"}}, test.entries)
 			for _, entry := range test.entries {
 				putFile(t, filepath.Join(filepath.Dir(setup), entry.Source), test.file)
 			}
@@ -262,5 +263,49 @@ func TestKeysOfAFileThatCannotBeReadAreNamed(t *testing.T) {
 	putFile(t, filepath.Join(filepath.Dir(setup), entry.Source, "inside"), "") // a folder in its place
 	if messages := keptBack(t, "plan", setup, "apps.putty", "", "apps.putty"); len(messages) != 1 {
 		t.Errorf("warnings = %q", messages)
+	}
+}
+
+// A config set that its module has no more is named when the person selected that app, and
+// not when they chose another one.
+func TestARetiredConfigSetIsNamedOnlyForAChosenApp(t *testing.T) {
+	catalog := ownerCatalog()
+	catalog["apps.demo"].Former = []modules.FormerTarget{{On: modules.PlatformOSes(), Module: "apps.demo", ConfigSet: "old", Reason: "It holds a login."}}
+	owners := newRestoreEntryOwners(catalog, filepath.Join(t.TempDir(), "setup.jsonc"), "")
+	sets := []manifest.ConfigCapture{{ModuleID: "apps.demo", ConfigSetID: "old"}, {ModuleID: "apps.demo", ConfigSetID: "new"}, {ModuleID: "apps.gone", ConfigSetID: "old"}}
+	for filter, want := range map[string]int{"apps.demo": 1, "apps.other": 0, manifestEntriesWord: 0} {
+		selection := &restoreEntrySelection{filter: map[string]struct{}{filter: {}}, owners: owners}
+		got := selection.leftOutWarnings(nil, sets)
+		if len(got) != want {
+			t.Errorf("filter %s: warnings = %+v, want %d", filter, got, want)
+		}
+		for _, warning := range got {
+			if warning.ModuleID != "apps.demo" || !strings.Contains(warning.Message, "old: It holds a login.") || strings.Contains(warning.Message, "new") {
+				t.Errorf("filter %s: warning = %+v, want only the set old of apps.demo", filter, warning)
+			}
+		}
+	}
+}
+
+// The warning about keys that stay behind names those that the saved file has. A file on a
+// network share is not opened for that, so the warning names every key that can be there.
+func TestTheWarningOpensNoSourceOnANetworkShare(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a setup on a share needs a share here")
+	}
+	catalog, _ := exceptionsHere(t)
+	folder := t.TempDir()
+	entry := savedEntry("apps.putty", modules.FormerTarget{Type: "registry-import", Target: puttyKey})
+	putFile(t, filepath.Join(folder, filepath.FromSlash(entry.Source)), registryFileOf(puttyKey, "Sessions", "SshHostKeys"))
+	// The second folder is the first one in the form of a network path, so a look would find
+	// the file.
+	for dir, everyKey := range map[string]bool{folder: false, "/" + folder: true} {
+		owners := newRestoreEntryOwners(catalog, filepath.Join(folder, "setup.jsonc"), "")
+		owners.folders.ManifestDir = dir
+		warnings := owners.withheldWarnings(WarningRestoreEntriesNotSelected, []manifest.RestoreEntry{entry}, nil, false,
+			func(manifest.RestoreEntry) bool { return true }, func(string) bool { return true })
+		if len(warnings) != 1 || !strings.Contains(warnings[0].Message, `\SshHostKeys: `) || strings.Contains(warnings[0].Message, `\SshHostCAs: `) != everyKey {
+			t.Errorf("setup in %s: warnings = %+v, want one that names SshHostKeys, and SshHostCAs too: %v", dir, warnings, everyKey)
+		}
 	}
 }
