@@ -346,11 +346,11 @@ func TestRunCapture_UnknownRelationshipWarnsWithoutARPInventory(t *testing.T) {
 				t.Fatalf("RunCapture: %v", envelopeErr)
 			}
 			for _, warning := range raw.(*CaptureResult).Warnings {
-				if warning.Code == "inventory_union_skipped" {
+				if warning.Code == warningNoDetails {
 					return
 				}
 			}
-			t.Fatalf("warnings = %#v, want inventory_union_skipped", raw.(*CaptureResult).Warnings)
+			t.Fatalf("warnings = %#v, want winget_details_unavailable", raw.(*CaptureResult).Warnings)
 		})
 	})
 }
@@ -374,7 +374,7 @@ func TestRunCapture_KeepsLedgerAppWithoutFingerprintWhenInventoryDoesNotMatch(t 
 }
 
 func TestRunCaptureUpdateJoinsByFingerprintAndIsIdempotent(t *testing.T) {
-	existing := filepath.Join(t.TempDir(), "existing.jsonc")
+	existing, out := filepath.Join(t.TempDir(), "existing.jsonc"), filepath.Join(t.TempDir(), "updated"+manifest.BundleExt)
 	if err := os.WriteFile(existing, []byte(`{
   "version": 1,
   "apps": [{"id":"chrome","driver":"chocolatey","refs":{"windows":"Google.Chrome"},"fingerprint":{"key":"Google Chrome","publisher":"Google LLC","version":"135"}}]
@@ -382,24 +382,26 @@ func TestRunCaptureUpdateJoinsByFingerprintAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	withCaptureEnumerators(t, map[string]fakeInstalledEnumerator{
-		"winget": {packages: []driver.InstalledPackage{{Ref: "Google.Chrome.EXE", DisplayName: "Google Chrome", InventoryLocalIdentifiers: []string{`ARP\Machine\X64\Google Chrome`}, InventoryRelationshipKnown: true}}},
+		"winget":     {packages: []driver.InstalledPackage{{Ref: "Google.Chrome.EXE", DisplayName: "Google Chrome", InventoryLocalIdentifiers: []string{`ARP\Machine\X64\Google Chrome`}, InventoryRelationshipKnown: true}}},
+		"chocolatey": {packages: []driver.InstalledPackage{{Ref: "chocolatey", DisplayName: "Chocolatey"}}}, // it has the app no more
 	}, nil)
 	withMockARPInventory(t, []arpInventoryFixture{{LocalIdentifier: `ARP\Machine\X64\Google Chrome`, Key: "Google Chrome", DisplayName: "Google Chrome", Publisher: "Google LLC", Version: "136"}}, func() {
 		withMockCatalog(nil, nil, func() {
 			for attempt := 0; attempt < 2; attempt++ {
-				if _, envelopeErr := RunCapture(CaptureFlags{Out: existing, Manifest: existing, Update: true, Sanitize: true, Drivers: []string{"winget"}}); envelopeErr != nil {
+				if _, envelopeErr := RunCapture(CaptureFlags{Out: out, Manifest: existing, Update: true, Drivers: []string{"winget", "chocolatey"}}); envelopeErr != nil {
 					t.Fatalf("RunCapture attempt %d: %v", attempt, envelopeErr)
 				}
+				existing = out
 				apps := readManifestApps(t, existing)
-				if len(apps) != 1 || apps[0]["id"] != "chrome" {
-					t.Fatalf("apps after update = %#v, want one stable Chrome app", apps)
+				if len(apps) != 2 || apps[1]["id"] != "chrome" {
+					t.Fatalf("apps after update = %#v, want Chocolatey and one stable Chrome app", apps)
 				}
-				refs := apps[0]["refs"].(map[string]interface{})
+				refs := apps[1]["refs"].(map[string]interface{})
 				if refs["windows"] != "Google.Chrome.EXE" {
 					t.Fatalf("refs after update = %#v, want refreshed ref", refs)
 				}
-				if _, exists := apps[0]["driver"]; exists {
-					t.Fatalf("driver after Winget ref refresh = %#v, want implicit winget", apps[0]["driver"])
+				if _, exists := apps[1]["driver"]; exists {
+					t.Fatalf("driver after Winget ref refresh = %#v, want implicit winget", apps[1]["driver"])
 				}
 			}
 		})
@@ -407,7 +409,7 @@ func TestRunCaptureUpdateJoinsByFingerprintAndIsIdempotent(t *testing.T) {
 }
 
 func TestRunCaptureUpdateDoesNotJoinAmbiguousFingerprint(t *testing.T) {
-	existing := filepath.Join(t.TempDir(), "existing.jsonc")
+	existing, out := filepath.Join(t.TempDir(), "existing.jsonc"), filepath.Join(t.TempDir(), "updated"+manifest.BundleExt)
 	if err := os.WriteFile(existing, []byte(`{
   "version": 1,
   "apps": [
@@ -422,12 +424,12 @@ func TestRunCaptureUpdateDoesNotJoinAmbiguousFingerprint(t *testing.T) {
 	}, nil)
 	withMockARPInventory(t, []arpInventoryFixture{{LocalIdentifier: `ARP\Machine\X64\Google Chrome`, Key: "Google Chrome", DisplayName: "Google Chrome", Publisher: "Google LLC"}}, func() {
 		withMockCatalog(nil, nil, func() {
-			if _, envelopeErr := RunCapture(CaptureFlags{Out: existing, Manifest: existing, Update: true, Sanitize: true, Drivers: []string{"winget"}}); envelopeErr != nil {
+			if _, envelopeErr := RunCapture(CaptureFlags{Out: out, Manifest: existing, Update: true, Drivers: []string{"winget"}}); envelopeErr != nil {
 				t.Fatalf("RunCapture: %v", envelopeErr)
 			}
 		})
 	})
-	apps := readManifestApps(t, existing)
+	apps := readManifestApps(t, out)
 	if len(apps) != 2 {
 		t.Fatalf("apps = %#v, want two preserved declarations", apps)
 	}
@@ -440,7 +442,7 @@ func TestRunCaptureUpdateDoesNotJoinAmbiguousFingerprint(t *testing.T) {
 }
 
 func TestRunCaptureUpdateInventoryOnlyFingerprintPreservesExistingRef(t *testing.T) {
-	existing := filepath.Join(t.TempDir(), "existing.jsonc")
+	existing, out := filepath.Join(t.TempDir(), "existing.jsonc"), filepath.Join(t.TempDir(), "updated"+manifest.BundleExt)
 	if err := os.WriteFile(existing, []byte(`{
   "version": 1,
   "apps": [{"id":"chrome","refs":{"windows":"Google.Chrome"},"fingerprint":{"key":"Google Chrome","publisher":"Google LLC","version":"135"}}]
@@ -456,9 +458,10 @@ func TestRunCaptureUpdateInventoryOnlyFingerprintPreservesExistingRef(t *testing
 	}, func() {
 		withMockCatalog(nil, nil, func() {
 			for attempt := 0; attempt < 2; attempt++ {
-				if _, envelopeErr := RunCapture(CaptureFlags{Out: existing, Manifest: existing, Update: true, Sanitize: true, Drivers: []string{"winget"}}); envelopeErr != nil {
+				if _, envelopeErr := RunCapture(CaptureFlags{Out: out, Manifest: existing, Update: true, Drivers: []string{"winget"}}); envelopeErr != nil {
 					t.Fatalf("RunCapture attempt %d: %v", attempt, envelopeErr)
 				}
+				existing = out
 				apps := readManifestApps(t, existing)
 				if len(apps) != 1 || apps[0]["id"] != "chrome" {
 					t.Fatalf("apps after inventory-only update = %#v, want one stable Chrome app", apps)

@@ -1,0 +1,535 @@
+// Copyright 2026 Substrate Systems OÜ
+// SPDX-License-Identifier: Apache-2.0
+
+package commands
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/distro"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/packagekit"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+)
+
+// The places of the shipped modules, as plain text. The save holds each name below
+// configs/<app>/. A folder ends with a separator, and the name follows it.
+var shippedCrossings = []struct{ app, names, windows, linux string }{
+	{"alacritty", "alacritty.toml themes/", `%APPDATA%\alacritty\`, "settings/alacritty/"},
+	{"arduino-ide", "keymaps.json", `%USERPROFILE%\.arduinoIDE\`, ".arduinoIDE/"},
+	{"bat", "config themes/ syntaxes/", `%APPDATA%\bat\`, "settings/bat/"},
+	{"calibre", "shortcuts", `%APPDATA%\calibre\`, ".var/app/com.calibre_ebook.calibre/config/calibre/"},
+	{"cherrytree", "styles/", `%LOCALAPPDATA%\cherrytree\`, ".var/app/net.giuspen.cherrytree/config/cherrytree/"},
+	{"copyq", "themes/", `%APPDATA%\copyq\`, ".var/app/com.github.hluk.copyq/config/copyq/"},
+	{"cursor", "settings.json keybindings.json snippets/", `%APPDATA%\Cursor\User\`, "settings/Cursor/User/"},
+	{"darktable", "shortcutsrc user.css luarc lua/", `%LOCALAPPDATA%\darktable\`, ".var/app/org.darktable.Darktable/config/darktable/"},
+	{"dolphin-emulator", "documents-GameSettings", `%USERPROFILE%\Documents\Dolphin Emulator\GameSettings`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GameSettings"},
+	{"dolphin-emulator", "documents-Styles", `%USERPROFILE%\Documents\Dolphin Emulator\Styles`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Styles"},
+	{"dolphin-emulator", "documents-Themes", `%USERPROFILE%\Documents\Dolphin Emulator\Themes`, ".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Themes"},
+	{"emacs", "early-init.el abbrev_defs user-lisp/", `%APPDATA%\.emacs.d\`, ".emacs.d/"},
+	{"espanso", "config/ match/", `%APPDATA%\espanso\`, "settings/espanso/"},
+	{"eza", "theme.appdata.yml", `%APPDATA%\eza\theme.yml`, "settings/eza/theme.yml"},
+	{"fastfetch", "config.xdg.jsonc", `%USERPROFILE%\.config\fastfetch\config.jsonc`, "settings/fastfetch/config.jsonc"},
+	{"gajim", "shortcuts.json theme/", `%APPDATA%\Gajim\`, ".var/app/org.gajim.Gajim/config/gajim/"},
+	{"github-cli", "config.yml", `%APPDATA%\GitHub CLI\`, "settings/gh/"},
+	{"godot", "text_editor_themes/ script_templates/ feature_profiles/", `%APPDATA%\Godot\`, ".var/app/org.godotengine.Godot/config/godot/"},
+	{"handbrake", "presets.json", `%APPDATA%\HandBrake\`, ".var/app/fr.handbrake.ghb/config/ghb/"},
+	{"helix", "config.toml languages.toml themes/", `%APPDATA%\helix\`, "settings/helix/"},
+	{"inkscape", "keys/ templates/", `%APPDATA%\inkscape\`, ".var/app/org.inkscape.Inkscape/config/inkscape/"},
+	{"joplin", "keymap-desktop.json userstyle.css userchrome.css plugins/", `%USERPROFILE%\.config\joplin-desktop\`, ".config/joplin-desktop/"},
+	{"k9s", "aliases.yaml hotkeys.yaml views.yaml skins/", `%LOCALAPPDATA%\k9s\`, "settings/k9s/"},
+	{"kdenlive", "data/", `%APPDATA%\kdenlive`, ".var/app/org.kde.kdenlive/data/kdenlive"},
+	{"krita", "kritashortcutsrc", `%LOCALAPPDATA%\`, ".var/app/org.kde.krita/config/"},
+	{"krita", "paintoppresets/ brushes/ preset_icons/ gradients/ palettes/ patterns/ gamutmasks/ symbols/ asl/ layerstyles/ css_styles/ seexpr_scripts/ workspaces/ tasksets/ input/ shortcuts/ color-schemes/ templates/ tags/", `%APPDATA%\krita\`, ".var/app/org.kde.krita/data/krita/"},
+	{"lazydocker", "config.yml", `%APPDATA%\lazydocker\`, "settings/lazydocker/"},
+	{"lazygit", "config-legacy.yml", `%APPDATA%\jesseduffield\lazygit\config.yml`, "settings/lazygit/config.yml"},
+	{"marktext", "keybindings.json", `%APPDATA%\marktext\`, ".var/app/com.github.marktext.marktext/config/marktext/"},
+	{"mixxx", "effects.xml Custom.kbd.cfg controllers/", `%LOCALAPPDATA%\Mixxx\`, ".var/app/org.mixxx.Mixxx/.mixxx/"},
+	{"mongodb-compass", "FavoriteQueries/ SavedPipelines/", `%APPDATA%\MongoDB Compass\`, ".var/app/com.mongodb.Compass/config/MongoDB Compass/"},
+	{"neovim", "init.lua filetype.lua lua/ lsp/ queries/", `%LOCALAPPDATA%\nvim\`, "settings/nvim/"},
+	{"nushell", "config.nu env.nu login.nu autoload/", `%APPDATA%\nushell\`, "settings/nushell/"},
+	{"openscad", "libraries/", `%USERPROFILE%\Documents\OpenSCAD\`, ".local/share/OpenSCAD/"},
+	{"openscad", "templates/ color-schemes/", `%LOCALAPPDATA%\OpenSCAD\`, ".var/app/org.openscad.OpenSCAD/config/OpenSCAD/"},
+	{"powershell-profile", "PS7_Microsoft.PowerShell_profile.ps1", `%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`, "settings/powershell/Microsoft.PowerShell_profile.ps1"},
+	{"powershell-profile", "PS7_profile.ps1", `%USERPROFILE%\Documents\PowerShell\profile.ps1`, "settings/powershell/profile.ps1"},
+	{"rawtherapee", "camconst.json profiles/", `%LOCALAPPDATA%\RawTherapee\`, ".var/app/com.rawtherapee.RawTherapee/config/RawTherapee/"},
+	{"rstudio", "rstudio-prefs.json keybindings/ snippets/ templates/ themes/", `%APPDATA%\RStudio\`, "settings/rstudio/"},
+	{"shotcut", "presets/ profiles/ transitions/", `%LOCALAPPDATA%\Meltytech\Shotcut\`, ".var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/"},
+	{"smplayer", "themes/", `%USERPROFILE%\.smplayer\`, ".var/app/info.smplayer.SMPlayer/config/smplayer/"},
+	{"starship", "starship.toml", `%USERPROFILE%\.config\`, ".config/"},
+	{"sublime-text", "Preferences.sublime-settings", `%APPDATA%\Sublime Text\Packages\User\Preferences.sublime-settings`, ".var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Preferences.sublime-settings"},
+	{"sublime-text", "Default (Windows).sublime-keymap", `%APPDATA%\Sublime Text\Packages\User\Default (Windows).sublime-keymap`, ".var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-keymap"},
+	{"sublime-text", "Default (Windows).sublime-mousemap", `%APPDATA%\Sublime Text\Packages\User\Default (Windows).sublime-mousemap`, ".var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-mousemap"},
+	{"typora", "conf.user.json", `%APPDATA%\Typora\conf\`, ".var/app/io.typora.Typora/config/Typora/conf/"},
+	{"typora", "themes/", `%APPDATA%\Typora\`, ".var/app/io.typora.Typora/config/Typora/"},
+	{"vagrant", "Vagrantfile aliases", `%USERPROFILE%\.vagrant.d\`, ".vagrant.d/"},
+	{"vscode", "settings.json keybindings.json snippets/ tasks.json", `%APPDATA%\Code\User\`, ".var/app/com.visualstudio.code/config/Code/User/"},
+	{"vscodium", "settings.json keybindings.json snippets/ tasks.json", `%APPDATA%\VSCodium\User\`, ".var/app/com.vscodium.codium/config/VSCodium/User/"},
+	{"wireshark", "cfilters dfilters dmacros dfilter_buttons colorfilters disabled_protos hosts ethers services manuf", `%APPDATA%\Wireshark\`, ".var/app/org.wireshark.Wireshark/config/wireshark/"},
+	{"yazi", "yazi.toml keymap.toml theme.toml", `%APPDATA%\yazi\config\`, "settings/yazi/"},
+	{"zed", "keymap.json themes/ snippets/", `%APPDATA%\Zed\`, ".var/app/dev.zed.Zed/config/zed/"},
+	{"zellij", "config.kdl layouts/ themes/", `%APPDATA%\Zellij\config\`, ".config/zellij/"},
+	{"zettlr", "custom.css dict/", `%APPDATA%\Zettlr\`, ".var/app/com.zettlr.Zettlr/config/Zettlr/"},
+}
+
+// fileIn gives a name that the module saves from its folder.
+func fileIn(folder string) string {
+	return cmp.Or(map[string]string{"autoload/": "one.nu", "controllers/": "one.js", "libraries/": "one.scad", "lsp/": "one.lua", "lua/": "one.lua", "plugins/": "one.jpl", "queries/": "one.scm", "script_templates/": "one.gd", "seexpr_scripts/": "one.kse", "user-lisp/": "one.el"}[folder], "one")
+}
+
+// These have a place on Windows only, or another file comes to their place.
+var shippedStaying = []struct{ app, name, windows string }{
+	{"alacritty", "alacritty.yml", `%APPDATA%\alacritty\`},
+	{"arduino-ide", "settings.json", `%USERPROFILE%\.arduinoIDE\`},
+	{"calibre", "gui.json", `%APPDATA%\calibre\`},
+	{"cherrytree", "print.cfg", `%LOCALAPPDATA%\cherrytree\`},
+	{"cherrytree", "lang", `%LOCALAPPDATA%\cherrytree\`},
+	{"cherrytree", "language-specs/", `%LOCALAPPDATA%\cherrytree\`},
+	{"cursor", "rules/", `%USERPROFILE%\.cursor\`},
+	{"darktable", "data.db", `%LOCALAPPDATA%\darktable\`},
+	{"darktable", "styles/", `%LOCALAPPDATA%\darktable\`},
+	{"dolphin-emulator", "appdata-GFX.ini", `%APPDATA%\Dolphin Emulator\Config\GFX.ini`},
+	{"dolphin-emulator", "appdata-Profiles", `%APPDATA%\Dolphin Emulator\Config\Profiles`},
+	{"dolphin-emulator", "documents-GFX.ini", `%USERPROFILE%\Documents\Dolphin Emulator\Config\GFX.ini`},
+	{"dolphin-emulator", "documents-Profiles", `%USERPROFILE%\Documents\Dolphin Emulator\Config\Profiles`},
+	{"dolphin-emulator", "appdata-GameSettings", `%APPDATA%\Dolphin Emulator\GameSettings`},
+	{"dolphin-emulator", "appdata-Styles", `%APPDATA%\Dolphin Emulator\Styles`},
+	{"dolphin-emulator", "appdata-Themes", `%APPDATA%\Dolphin Emulator\Themes`},
+	{"emacs", "bookmarks", `%APPDATA%\.emacs.d\`},
+	{"emacs", "lisp/", `%APPDATA%\.emacs.d\`},
+	{"emacs", "snippets/", `%APPDATA%\.emacs.d\`},
+	{"emacs", "themes/", `%APPDATA%\.emacs.d\`},
+	{"eza", "theme.yml", `%USERPROFILE%\.config\eza\`},
+	{"fastfetch", "config.jsonc", `%APPDATA%\fastfetch\`},
+	{"godot", "editor_layouts.cfg", `%APPDATA%\Godot\`},
+	{"handbrake", "settings.json", `%APPDATA%\HandBrake\`},
+	{"k9s", "config.yaml", `%LOCALAPPDATA%\k9s\`},
+	{"k9s", "plugins.yaml", `%LOCALAPPDATA%\k9s\`},
+	{"kdenlive", "kdenlive-layoutsrc", `%LOCALAPPDATA%\`},
+	{"kdenlive", "kdenliveui.rc", `%LOCALAPPDATA%\kxmlgui5\kdenlive\`},
+	{"krita", "kritadisplayrc", `%LOCALAPPDATA%\`},
+	{"krita", "sessions/", `%APPDATA%\krita\`},
+	{"krita", "windowlayouts/", `%APPDATA%\krita\`},
+	{"lazygit", "config-localappdata.yml", `%LOCALAPPDATA%\lazygit\config.yml`},
+	{"lazygit", "config-appdata.yml", `%APPDATA%\lazygit\config.yml`},
+	{"marktext", "preferences.json", `%APPDATA%\marktext\`},
+	{"marktext", "themes/", `%APPDATA%\marktext\`},
+	{"mixxx", "soundconfig.xml", `%LOCALAPPDATA%\Mixxx\`},
+	{"mixxx", "samplers.xml", `%LOCALAPPDATA%\Mixxx\`},
+	{"neovim", "init.vim", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "ginit.vim", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "after/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "autoload/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "colors/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "compiler/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "ftdetect/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "ftplugin/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "indent/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "snippets/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "spell/", `%LOCALAPPDATA%\nvim\`},
+	{"neovim", "syntax/", `%LOCALAPPDATA%\nvim\`},
+	{"powershell-profile", "PS5_Microsoft.PowerShell_profile.ps1", `%USERPROFILE%\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`},
+	{"powershell-profile", "PS5_profile.ps1", `%USERPROFILE%\Documents\WindowsPowerShell\profile.ps1`},
+	{"rawtherapee", "options", `%LOCALAPPDATA%\RawTherapee\`},
+	{"rstudio", "dictionaries-custom", `%APPDATA%\RStudio\dictionaries\custom`},
+	{"smplayer", "styles.ass", `%USERPROFILE%\.smplayer\`},
+	{"smplayer", "shortcuts/", `%USERPROFILE%\.smplayer\`},
+	{"wireshark", "vlans", `%APPDATA%\Wireshark\`},
+	{"yazi", "init.lua", `%APPDATA%\yazi\config\`},
+}
+
+// linuxWith is a computer that has each app: as a Flatpak, as a package of the distribution, or
+// else as a package of Nix.
+func linuxWith(t *testing.T, catalog map[string]*modules.Module, apps ...string) (home string) {
+	t.Helper()
+	flatpaks, packages, present := map[string]bool{}, map[string]bool{}, []string{}
+	for _, app := range apps {
+		linux := catalog["apps."+app].Platforms[modules.PlatformLinux]
+		if linux.Install.Driver == "flatpak" {
+			flatpaks[linux.Install.Ref] = true
+		} else if linux.Install.Driver == "packagekit" {
+			packages[linux.Install.Ref] = true
+		} else if apt := linux.Equivalents[string(distro.APT)]; len(apt) > 0 {
+			packages[apt[0]] = true
+		} else {
+			present = append(present, app)
+		}
+	}
+	home = linuxHost{catalog: catalog, present: present}.use(t)
+	native, err := os.ReadFile(filepath.Join("..", "..", "..", "catalog", "native-packages.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepoFile(t, os.Getenv("ENDSTATE_ROOT"), "catalog/native-packages.json", string(native))
+	release, resolve := hostReleaseFn, packagekitResolveFn
+	t.Cleanup(func() { hostReleaseFn, packagekitResolveFn = release, resolve })
+	hostReleaseFn = func() (distro.Release, error) {
+		return distro.Release{ID: "ubuntu", Version: "26.04", Manager: distro.APT}, nil
+	}
+	packagekitResolveFn = func(context.Context, []packagekit.Request) ([]packagekit.Resolution, error) {
+		return nil, packagekit.ErrUnavailable // so the answer of the package manager counts
+	}
+	withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: flatpaks}, nil }, fakeHostPackages{manager: distro.APT, installed: packages})
+	return home
+}
+
+// The folders below a crossing one whose files exist to hold a key or a typed address. The whole
+// folder stays.
+var shippedKeyFolders = []string{"kdenlive/data/resourceproviders", "shotcut/presets/NetworkProducerWidget"}
+
+// A folder that crosses brings what the app keeps there, and nothing that its module leaves out
+// for a login. An app reads a file of such a folder by any name, so the rule names the whole
+// folder. A folder with a list of file types brings only these.
+func TestAShippedFolderLeavesOutWhatHoldsALogin(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for id, module := range catalog {
+		crossings := module.CrossingsBetween(modules.PlatformWindows, modules.PlatformLinux)
+		if len(crossings) == 0 {
+			continue
+		}
+		crosses := bundle.FileOfASave(module, crossings, modules.PlatformWindows)
+		for _, crossing := range crossings {
+			folder := crossing.On(modules.PlatformWindows).Target
+			for _, glob := range crossing.File.IncludeGlobs {
+				name := strings.ReplaceAll(strings.ReplaceAll(glob, `\`, "/"), "*", "own")
+				if !crosses(folder+"/"+name, 1) {
+					t.Errorf("%s: %s of %s does not come", id, name, folder)
+				}
+				for _, stray := range []string{"own.other", name + ".bak", name + "~", "deeper/own.other"} {
+					if crosses(folder+"/"+stray, 1) {
+						t.Errorf("%s: %s of %s comes", id, stray, folder)
+					}
+				}
+			}
+			if module.Secrets == nil {
+				continue
+			}
+			for _, secret := range module.Secrets.Files {
+				inside, below := strings.CutPrefix(strings.ToLower(secret), strings.ToLower(folder)+`\`)
+				if !below {
+					continue
+				}
+				whole, ok := strings.CutSuffix(inside, `\*`)
+				if !ok || strings.Contains(whole, "*") {
+					t.Errorf("%s leaves out %s of %s: name the whole folder, because a copy beside it holds the same", id, inside, folder)
+				}
+				found = append(found, strings.TrimPrefix(id, "apps.")+" "+strings.ReplaceAll(whole, `\`, "/"))
+			}
+		}
+	}
+	slices.Sort(found)
+	if want := []string{"kdenlive resourceproviders", "shotcut networkproducerwidget"}; !slices.Equal(found, want) {
+		t.Errorf("folders that hold a login: %v, want %v", found, want)
+	}
+}
+
+// The shipped modules bring each file of a save from Windows to the place that its app reads
+// on Linux, a second run writes nothing, and revert gives the home folder back. An older save
+// that names no system brings the same.
+func TestTheShippedModulesBringTheirFilesToLinux(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, want, stays, names := map[string]string{}, map[string]string{}, []string{}, map[string]int{}
+	var entries []string
+	add := func(app, name, target string) string {
+		inside := "configs/" + app + "/" + strings.TrimSuffix(name, "/")
+		if strings.HasSuffix(target, `\`) {
+			target += strings.TrimSuffix(name, "/")
+		}
+		entry, _ := json.Marshal(manifest.RestoreEntry{Type: "copy", Source: "./" + inside, Target: target, Backup: true, Optional: true, FromModule: "apps." + app})
+		entries = append(entries, string(entry))
+		file := inside
+		if strings.HasSuffix(name, "/") {
+			file += "/" + fileIn(name)
+		}
+		saved[file] = "saved " + file
+		return file
+	}
+	for _, row := range shippedCrossings {
+		all := strings.Fields(row.names)
+		if !strings.HasSuffix(row.windows, `\`) { // the place of one file, whose name can have a space
+			all = []string{row.names}
+		}
+		for _, name := range all {
+			file, place := add(row.app, name, row.windows), row.linux
+			if strings.HasSuffix(place, "/") {
+				place += strings.TrimSuffix(name, "/")
+			}
+			if strings.HasSuffix(name, "/") {
+				place += "/" + fileIn(name)
+			}
+			want[place] = saved[file]
+			names[row.app]++
+		}
+	}
+	for _, row := range shippedStaying {
+		add(row.app, row.name, row.windows)
+		stays = append(stays, "configs/"+row.app+"/"+strings.TrimSuffix(row.name, "/"))
+	}
+	// No entry reads these lists.
+	for _, inside := range []string{"cursor/extensions.json", "vscode/extensions.json", "vscodium/extensions.json"} {
+		saved["configs/"+inside] = "saved"
+		stays = append(stays, "configs/"+inside)
+	}
+	// Files that exist to hold a key or an address stay, whatever their name.
+	for _, folder := range shippedKeyFolders {
+		for _, name := range []string{"own.json", "own", "own.txt", "own.json.bak", "own.json~", "deeper/own.json", "deeper/own"} {
+			saved["configs/"+folder+"/"+name] = "a key"
+		}
+		stays = append(stays, "configs/"+folder)
+	}
+	// Of a folder with a list of file types only these come.
+	for folder, listed := range map[string]string{"joplin/plugins": "one.jpl", "krita/seexpr_scripts": "one.kse"} {
+		for _, name := range []string{"own", "own.json", listed + ".bak", listed + "~", "deeper/own.json"} {
+			saved["configs/"+folder+"/"+name] = "stray"
+			stays = append(stays, "configs/"+folder+"/"+strings.TrimSuffix(name, "/own.json"))
+		}
+	}
+	slices.Sort(stays)
+	for app, count := range names {
+		declared := map[string]bool{} // two folders of Windows can have one place
+		for _, crossing := range catalog["apps."+app].Crossings(modules.PlatformLinux) {
+			declared[crossing.Place] = true
+		}
+		if len(declared) != count {
+			t.Errorf("%s declares %d places, and this test knows %d", app, len(declared), count)
+		}
+	}
+	var apps []string
+	for _, app := range slices.Sorted(maps.Keys(names)) {
+		apps = append(apps, `{"id":"`+app+`","refs":{"windows":"`+catalog["apps."+app].Matches.Winget[0]+`"}}`)
+	}
+
+	for name, source := range map[string]string{"a save from Windows": `,"captureOs":"windows"`, "a save that names no system": ""} {
+		t.Run(name, func(t *testing.T) {
+			home := linuxWith(t, catalog, slices.Collect(maps.Keys(names))...)
+			// The Flatpaks of CopyQ and Wireshark and the package of Espanso do less than the programs for Windows, so they need an approval.
+			choices := writeTempManifest(t, `{"version":1,"target":"linux","apps":{"winget:`+catalog["apps.copyq"].Matches.Winget[0]+`":{"allowLossy":true},"winget:`+catalog["apps.espanso"].Matches.Winget[0]+`":{"allowLossy":true},"winget:`+catalog["apps.wireshark"].Matches.Winget[0]+`":{"allowLossy":true}}}`)
+			file := writeTempManifest(t, `{"version":1,"name":"shipped"`+source+`,"apps":[`+strings.Join(apps, ",")+`],"restore":[`+strings.Join(entries, ",")+`]}`)
+			putHome(t, filepath.Dir(file), saved)
+			putHome(t, home, map[string]string{"settings/bat/config": "own"})
+			before := readTree(t, home)
+
+			run := func() *ApplyResult {
+				t.Helper()
+				raw, e := RunApply(ApplyFlags{Manifest: file, Choices: choices, EnableRestore: true})
+				if e != nil {
+					t.Fatalf("apply: %+v", e)
+				}
+				return raw.(*ApplyResult)
+			}
+			applied := run()
+			got := readTree(t, home)
+			for place, content := range want {
+				if got[place] != content {
+					t.Errorf("%s has %q, want %q", place, got[place], content)
+				}
+			}
+			if len(got) != len(want) {
+				t.Errorf("%d files in the home folder, want %d: %v", len(got), len(want), slices.Sorted(maps.Keys(got)))
+			}
+			var left []string
+			for _, item := range applied.Staying {
+				left = append(left, item.Path)
+			}
+			if slices.Sort(left); !slices.Equal(left, stays) {
+				t.Errorf("stays %v, want %v", left, stays)
+			}
+			if applied.Outcome != "complete" {
+				t.Errorf("outcome %s", applied.Outcome)
+			}
+			again := run()
+			for _, item := range again.RestoreItems {
+				if item.Status == "restored" {
+					t.Errorf("the second run wrote %s", item.Target)
+				}
+			}
+			// The list of Zed for Linux has two files that a save no longer holds. A save that names no
+			// system uses that list, so its second run has a record too, with nothing to undo.
+			reverts := 1
+			if source == "" {
+				reverts = 2
+			}
+			for range reverts {
+				if _, e := RunRevert(RevertFlags{}); e != nil {
+					t.Fatalf("revert: %+v", e)
+				}
+			}
+			if after := readTree(t, home); !maps.Equal(after, before) {
+				t.Errorf("revert left %v", slices.Sorted(maps.Keys(after)))
+			}
+		})
+	}
+}
+
+// A save that was made on Linux has the Linux places. It restores as before.
+func TestASaveFromLinuxKeepsTheFilesOfVSCode(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const place = ".var/app/com.visualstudio.code/config/Code/User/settings.json"
+	for name, source := range map[string]string{"names its system": `,"captureOs":"linux"`, "names no system": ""} {
+		t.Run(name, func(t *testing.T) {
+			home := linuxHost{catalog: catalog}.use(t)
+			ref := catalog["apps.vscode"].Platforms[modules.PlatformLinux].Install.Ref
+			withLinuxLanes(t, func() (driver.Driver, error) { return &fakeBrewDriver{installed: map[string]bool{ref: true}}, nil }, fakeHostPackages{manager: distro.DNF})
+			file := writeTempManifest(t, `{"version":1,"name":"linux"`+source+`,"apps":[{"id":"vscode","driver":"flatpak","refs":{"linux":"`+ref+`"}}],
+				"restore":[{"type":"copy","source":"./configs/vscode/settings.json","target":"~/`+place+`","backup":true,"optional":true,"fromModule":"apps.vscode"}]}`)
+			putHome(t, filepath.Dir(file), map[string]string{"configs/vscode/settings.json": "{}"})
+			raw, e := RunApply(ApplyFlags{Manifest: file, EnableRestore: true})
+			if e != nil {
+				t.Fatalf("apply: %+v", e)
+			}
+			applied := raw.(*ApplyResult)
+			if got := readTree(t, home); got[place] != "{}" || len(applied.Staying) != 0 || applied.Outcome != "complete" {
+				t.Errorf("files %v, stays %+v, outcome %s", got, applied.Staying, applied.Outcome)
+			}
+		})
+	}
+}
+
+// ownFiles names files that the apps made themselves at their first start in an empty home, one
+// for each folder of the lists in https://github.com/substrate-systems/endstate/actions/runs/51722881646
+// and https://github.com/substrate-systems/endstate/actions/runs/51729710157, and of the hosted
+// run of 25 December 2026. The other apps made none. kept says that the file lies at a place to
+// which a save brings files. The app then has to keep the file of the person, before its first
+// start and after it. The runs showed that, for Krita with the palette default.gpl and for
+// CherryTree with user-style-1.xml.
+var ownFiles = []struct {
+	app, folder, linux, windows string
+	kept                        string
+	others                      string
+}{
+	{"cherrytree", "cherrytree/", "~/.var/app/net.giuspen.cherrytree/config/", `%LOCALAPPDATA%\`, "styles/user-style-1.xml styles/user-style-2.xml", ""},
+	{"cursor", "Cursor/User/", "${xdg.config}/", `%APPDATA%\`, "settings.json",
+		"History/1ff09767/entries.json globalStorage/conversation-search.db globalStorage/state.vscdb globalStorage/state.vscdb-wal globalStorage/storage.json workspaceStorage/empty-window/state.vscdb"},
+	{"darktable", "darktable/", "~/.var/app/org.darktable.Darktable/config/", `%LOCALAPPDATA%\`, "shortcutsrc", "data.db library.db shortcutsrc.defaults"},
+	{"gajim", "gajim/", "~/.var/app/org.gajim.Gajim/config/", `%APPDATA%\`, "", "settings.sqlite"},
+	{"joplin", ".config/joplin-desktop/", "~/", `%USERPROFILE%\`, "",
+		"cache/7zip/7za database.sqlite internal/Cookies internal/Preferences ipc_secret_key.txt log.txt resources/8d553b591a64428eb8b6b1ed041a397a.png settings.json spell-checker-migration-done tmp/plugin_io.github.jackgruber.backup.js window-state-prod.json"},
+	{"k9s", "k9s/", "${xdg.config}/", `%LOCALAPPDATA%\`, "aliases.yaml", ""},
+	{"krita", "krita/", "~/.var/app/org.kde.krita/data/", `%APPDATA%\`, "gradients/GPS-Fire-Dust.ggr palettes/default.gpl palettes/web.gpl", ""},
+	{"krita", "", "~/.var/app/org.kde.krita/config/", `%LOCALAPPDATA%\`, "", "kritadisplayrc"},
+	{"lazydocker", "lazydocker/", "${xdg.config}/", `%APPDATA%\`, "config.yml", ""},
+	{"lazygit", "lazygit/", "${xdg.config}/", `%LOCALAPPDATA%\`, "config.yml", ""},
+	{"marktext", "marktext/", "~/.var/app/com.github.marktext.marktext/config/", `%APPDATA%\`, "", "Cache/Cache_Data/index"},
+	{"nushell", "nushell/", "${xdg.config}/", `%APPDATA%\`, "config.nu env.nu", ""},
+	{"rawtherapee", "RawTherapee/", "~/.var/app/com.rawtherapee.RawTherapee/config/", `%LOCALAPPDATA%\`, "", "options"},
+	{"vscode", "Code/User/", "~/.var/app/com.visualstudio.code/config/", `%APPDATA%\`, "",
+		"chatLanguageModels.json globalStorage/agent-host-config.json globalStorage/agent-host.db globalStorage/state.vscdb globalStorage/state.vscdb.backup globalStorage/storage.json workspaceStorage/1798172257846/state.vscdb"},
+	{"vscodium", "VSCodium/User/", "~/.var/app/com.vscodium.codium/config/", `%APPDATA%\`, "",
+		"chatLanguageModels.json globalStorage/state.vscdb globalStorage/state.vscdb.backup globalStorage/storage.json workspaceStorage/1798172364870/state.vscdb"},
+	{"wireshark", "wireshark/", "~/.var/app/org.wireshark.Wireshark/config/", `%APPDATA%\`, "", "recent recent_common"},
+	{"zellij", "", "~/.config/zellij/", `%APPDATA%\Zellij\config\`, "config.kdl", ""},
+	{"zettlr", "Zettlr/", "~/.var/app/com.zettlr.Zettlr/config/", `%APPDATA%\`, "", "Cache/Cache_Data/index Cookies Crashpad/client_id"},
+}
+
+// The shipped modules carry named files and folders, so what an app keeps beside them has no
+// way into a save that crosses, whatever its name is.
+func TestTheOwnFilesOfAnAppHaveNoWayAcross(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried := func(app, place string) bool {
+		return slices.ContainsFunc(catalog["apps."+app].Crossings(modules.PlatformLinux), func(c modules.Crossing) bool {
+			target := c.On(modules.PlatformLinux).Target
+			return place == target || strings.HasPrefix(place, target+"/")
+		})
+	}
+	saved := map[string]string{}
+	var entries, apps []string
+	add := func(app, source, target string) {
+		entry, _ := json.Marshal(manifest.RestoreEntry{Type: "copy", Source: "./configs/" + app + "/" + source, Target: strings.ReplaceAll(target, "/", `\`), Optional: true, FromModule: "apps." + app})
+		entries = append(entries, string(entry))
+	}
+	for _, row := range ownFiles {
+		for _, name := range strings.Fields(row.kept) {
+			if !carried(row.app, row.linux+row.folder+name) {
+				t.Errorf("%s: %s is not carried, and the list says that the app keeps it", row.app, name)
+			}
+		}
+		for _, name := range append(strings.Fields(row.others), "invented", "folder/invented") {
+			if carried(row.app, row.linux+row.folder+name) {
+				t.Errorf("%s: %s is carried", row.app, name)
+			}
+			// The save has the file, an entry with its place on Windows, and one with its folder.
+			saved["configs/"+row.app+"/"+name] = "own"
+			add(row.app, name, row.windows+row.folder+name)
+		}
+		if row.folder != "" {
+			saved["configs/"+row.app+"/all/one"] = "own"
+			add(row.app, "all", row.windows+strings.TrimSuffix(row.folder, "/"))
+			add(row.app, ".", row.windows+strings.TrimSuffix(row.folder, "/"))
+		}
+		apps = append(apps, row.app)
+	}
+	for name, source := range map[string]string{"a save from Windows": `,"captureOs":"windows"`, "a save that names no system": ""} {
+		t.Run(name, func(t *testing.T) {
+			home := linuxWith(t, catalog, apps...)
+			file := writeTempManifest(t, `{"version":1,"name":"own"`+source+`,"apps":[],"restore":[`+strings.Join(entries, ",")+`]}`)
+			putHome(t, filepath.Dir(file), saved)
+			before := readTree(t, home)
+			raw, e := RunApply(ApplyFlags{Manifest: file, EnableRestore: true})
+			if e != nil {
+				t.Fatalf("apply: %+v", e)
+			}
+			if after := readTree(t, home); !maps.Equal(after, before) {
+				t.Errorf("the save brought %v", slices.Sorted(maps.Keys(after)))
+			}
+			if len(raw.(*ApplyResult).Staying) == 0 {
+				t.Error("the answer names nothing that stays")
+			}
+		})
+	}
+}
+
+// Krita and Cursor make files of their own at places to which a save brings files. The file of
+// the person takes the place of one with its name, the others stay, and revert gives all back.
+func TestAFileOfThePersonTakesThePlaceOfOneThatTheAppMade(t *testing.T) {
+	catalog, _, err := modules.GetCatalogWithDiagnostics(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := linuxHost{catalog: catalog}.use(t)
+	withLinuxLanes(t, func() (driver.Driver, error) {
+		return &fakeBrewDriver{installed: map[string]bool{catalog["apps.krita"].Platforms[modules.PlatformLinux].Install.Ref: true}}, nil
+	}, fakeHostPackages{manager: distro.DNF, installed: map[string]bool{"cursor": true}})
+	file := writeTempManifest(t, `{"version":1,"name":"own","captureOs":"windows","apps":[{"id":"krita","refs":{"windows":"KDE.Krita"}},{"id":"cursor","refs":{"windows":"Anysphere.Cursor"}}],"restore":[
+		{"type":"copy","source":"./configs/krita/palettes","target":"%APPDATA%\\krita\\palettes","backup":true,"optional":true,"fromModule":"apps.krita"},
+		{"type":"copy","source":"./configs/cursor/settings.json","target":"%APPDATA%\\Cursor\\User\\settings.json","backup":true,"optional":true,"fromModule":"apps.cursor"}]}`)
+	putHome(t, filepath.Dir(file), map[string]string{"configs/krita/palettes/default.gpl": "person", "configs/krita/palettes/mine.gpl": "person", "configs/cursor/settings.json": "person"})
+	const palettes, settings = ".var/app/org.kde.krita/data/krita/palettes/", "settings/Cursor/User/settings.json"
+	putHome(t, home, map[string]string{palettes + "default.gpl": "app", palettes + "web.gpl": "app", settings: "app"})
+	before := readTree(t, home)
+	if _, e := RunApply(ApplyFlags{Manifest: file, EnableRestore: true}); e != nil {
+		t.Fatalf("apply: %+v", e)
+	}
+	want := map[string]string{palettes + "default.gpl": "person", palettes + "mine.gpl": "person", palettes + "web.gpl": "app", settings: "person"}
+	if got := readTree(t, home); !maps.Equal(got, want) {
+		t.Errorf("the home folder has %v, want %v", got, want)
+	}
+	if _, e := RunRevert(RevertFlags{}); e != nil {
+		t.Fatalf("revert: %+v", e)
+	}
+	if after := readTree(t, home); !maps.Equal(after, before) {
+		t.Errorf("revert left %v", after)
+	}
+}

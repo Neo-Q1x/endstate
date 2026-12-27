@@ -205,3 +205,24 @@ func TestRunDoctor_AllChecksHaveValidStatus(t *testing.T) {
 		}
 	}
 }
+
+// Without --json a person reads lines, and every check and its cause is there.
+func TestDoctorIsReadable(t *testing.T) {
+	got := (&DoctorResult{
+		Checks: []DoctorCheck{
+			{Name: "state-dir", Status: "pass", Message: "The folder can be written."},
+			{Name: "packagekit", Status: "warn", Message: "PackageKit could not report.", Detail: "no answer"},
+			{Name: "winget", Status: "fail", Message: "winget not found"},
+		},
+		Summary: DoctorSummary{Total: 3, Pass: 1, Warn: 1, Fail: 1},
+	}).String()
+	want := `ok       state-dir: The folder can be written.
+warning  packagekit: PackageKit could not report.
+         no answer
+failed   winget: winget not found
+
+Checks: 1 ok, 1 with a warning, 1 failed`
+	if got != want {
+		t.Errorf("doctor prints\n%s\nwant\n%s", got, want)
+	}
+}
