@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "lazydocker" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "lazydocker" },
+      "equivalents": { "pacman": ["lazydocker"] },
+      "verify": [
+        { "type": "command-exists", "command": "lazydocker" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // GUI prefs, custom commands, keybindings, log/whitelist settings
@@ -31,7 +42,7 @@
   "capture": {
     "files": [
       // The single user config file (Windows: %APPDATA%\lazydocker\config.yml)
-      { "source": "%APPDATA%\\lazydocker\\config.yml", "dest": "apps/lazydocker/config.yml", "optional": true }
+      { "source": "%APPDATA%\\lazydocker\\config.yml", "dest": "apps/lazydocker/config.yml", "optional": true, "across": { "linux": "${xdg.config}/lazydocker/config.yml" } }
     ],
     "excludeGlobs": [
       // lazydocker writes a development log here — not config
@@ -40,5 +51,5 @@
     ]
   },
 
-  "notes": "Captures lazydocker's config.yml (GUI preferences, custom commands, keybindings, log/whitelist settings) from %APPDATA%\\lazydocker\\. lazydocker reads Docker connection info from the Docker environment, not from this file, so no credentials are stored here. The development.log is excluded. Confidence: high - %APPDATA%\\lazydocker\\config.yml location confirmed by the official lazydocker Config documentation."
+  "notes": "Captures lazydocker's config.yml (GUI preferences, custom commands, keybindings, log/whitelist settings) from %APPDATA%\\lazydocker\\. lazydocker reads Docker connection info from the Docker environment, not from this file, so no credentials are stored here. The development.log is excluded. A save from Windows brings config.yml to Linux, to ${xdg.config}/lazydocker (https://github.com/jesseduffield/lazydocker/blob/596fd59df6/docs/Config.md#L12-L13). A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes a config.yml, and it keeps one that is there. Confidence: high - %APPDATA%\\lazydocker\\config.yml location confirmed by the official lazydocker Config documentation."
 }

@@ -9,6 +9,7 @@
 
   "matches": {
     "winget": [],
+    // The free edition, whose last version is 8.0.7783 of December 2023
     "chocolatey": ["reflect-free"],
     "exe": ["Reflect.exe", "ReflectMonitor.exe"],
     "uninstallDisplayName": ["^Macrium Reflect"],
@@ -21,6 +22,14 @@
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Macrium\\Reflect\\Reflect.exe" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "reflect-free", "driver": "chocolatey" }
+    }
+  },
 
   "restore": [],
 
@@ -39,5 +48,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Install-only. Macrium Reflect keeps its backup definitions and scripts in Documents\\Reflect. A definition file (.xml) can hold the password of the image or of a network share, and a script starts such a definition, so the module captures neither. The HKCU\\Software\\Macrium\\Reflect key can hold the mail password. Create the backup definitions again on a new PC."
+  "notes": "Install-only. The package of Chocolatey is the free edition, whose last version is 8.0.7783 of December 2023. Macrium Reflect keeps its backup definitions and scripts in Documents\\Reflect. A definition file (.xml) can hold the password of the image or of a network share, and a script starts such a definition, so the module captures neither. The HKCU\\Software\\Macrium\\Reflect key can hold the mail password. Create the backup definitions again on a new PC."
 }

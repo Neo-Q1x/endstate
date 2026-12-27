@@ -27,28 +27,28 @@
     // --- Gpg4win 5+ location (%APPDATA%\gnupg\kleopatra) ---
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/gnupg/kleopatrarc",
+      "source": "./payload/apps/kleopatra/gnupg-kleopatrarc",
       "target": "%APPDATA%\\gnupg\\kleopatra\\kleopatrarc",
       "backup": true,
       "optional": true
     },
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/gnupg/libkleopatrarc",
+      "source": "./payload/apps/kleopatra/gnupg-libkleopatrarc",
       "target": "%APPDATA%\\gnupg\\kleopatra\\libkleopatrarc",
       "backup": true,
       "optional": true
     },
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/gnupg/kleopatragroupsrc",
+      "source": "./payload/apps/kleopatra/gnupg-kleopatragroupsrc",
       "target": "%APPDATA%\\gnupg\\kleopatra\\kleopatragroupsrc",
       "backup": true,
       "optional": true
     },
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/gnupg/klanguageoverridesrc",
+      "source": "./payload/apps/kleopatra/gnupg-klanguageoverridesrc",
       "target": "%APPDATA%\\gnupg\\kleopatra\\klanguageoverridesrc",
       "backup": true,
       "optional": true
@@ -57,21 +57,21 @@
     // --- Legacy location (Gpg4win 4.x and earlier: %APPDATA%\kleopatra) ---
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/legacy/kleopatrarc",
+      "source": "./payload/apps/kleopatra/legacy-kleopatrarc",
       "target": "%APPDATA%\\kleopatra\\kleopatrarc",
       "backup": true,
       "optional": true
     },
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/legacy/libkleopatrarc",
+      "source": "./payload/apps/kleopatra/legacy-libkleopatrarc",
       "target": "%APPDATA%\\kleopatra\\libkleopatrarc",
       "backup": true,
       "optional": true
     },
     {
       "type": "merge-ini",
-      "source": "./payload/apps/kleopatra/legacy/kleopatragroupsrc",
+      "source": "./payload/apps/kleopatra/legacy-kleopatragroupsrc",
       "target": "%APPDATA%\\kleopatra\\kleopatragroupsrc",
       "backup": true,
       "optional": true
@@ -90,15 +90,15 @@
   "capture": {
     "files": [
       // Gpg4win 5+ location (%APPDATA%\gnupg\kleopatra = %GNUPGHOME%\kleopatra)
-      { "source": "%APPDATA%\\gnupg\\kleopatra\\kleopatrarc", "dest": "apps/kleopatra/gnupg/kleopatrarc", "optional": true },
-      { "source": "%APPDATA%\\gnupg\\kleopatra\\libkleopatrarc", "dest": "apps/kleopatra/gnupg/libkleopatrarc", "optional": true },
-      { "source": "%APPDATA%\\gnupg\\kleopatra\\kleopatragroupsrc", "dest": "apps/kleopatra/gnupg/kleopatragroupsrc", "optional": true },
-      { "source": "%APPDATA%\\gnupg\\kleopatra\\klanguageoverridesrc", "dest": "apps/kleopatra/gnupg/klanguageoverridesrc", "optional": true },
+      { "source": "%APPDATA%\\gnupg\\kleopatra\\kleopatrarc", "dest": "apps/kleopatra/gnupg-kleopatrarc", "optional": true },
+      { "source": "%APPDATA%\\gnupg\\kleopatra\\libkleopatrarc", "dest": "apps/kleopatra/gnupg-libkleopatrarc", "optional": true },
+      { "source": "%APPDATA%\\gnupg\\kleopatra\\kleopatragroupsrc", "dest": "apps/kleopatra/gnupg-kleopatragroupsrc", "optional": true },
+      { "source": "%APPDATA%\\gnupg\\kleopatra\\klanguageoverridesrc", "dest": "apps/kleopatra/gnupg-klanguageoverridesrc", "optional": true },
 
       // Legacy location (Gpg4win 4.x and earlier: %APPDATA%\kleopatra)
-      { "source": "%APPDATA%\\kleopatra\\kleopatrarc", "dest": "apps/kleopatra/legacy/kleopatrarc", "optional": true },
-      { "source": "%APPDATA%\\kleopatra\\libkleopatrarc", "dest": "apps/kleopatra/legacy/libkleopatrarc", "optional": true },
-      { "source": "%APPDATA%\\kleopatra\\kleopatragroupsrc", "dest": "apps/kleopatra/legacy/kleopatragroupsrc", "optional": true }
+      { "source": "%APPDATA%\\kleopatra\\kleopatrarc", "dest": "apps/kleopatra/legacy-kleopatrarc", "optional": true },
+      { "source": "%APPDATA%\\kleopatra\\libkleopatrarc", "dest": "apps/kleopatra/legacy-libkleopatrarc", "optional": true },
+      { "source": "%APPDATA%\\kleopatra\\kleopatragroupsrc", "dest": "apps/kleopatra/legacy-kleopatragroupsrc", "optional": true }
     ],
     "registryKeys": [
       { "key": "HKCU\\Software\\GNU\\Kleopatra", "dest": "apps/kleopatra/Kleopatra.reg", "optional": true }
@@ -122,11 +122,17 @@
 
   "secrets": {
     "files": [
+      // The same list as apps.gpg4win has for this folder
       "%APPDATA%\\gnupg\\private-keys-v1.d",
+      "%APPDATA%\\gnupg\\openpgp-revocs.d",
+      "%APPDATA%\\gnupg\\secring.gpg",
       "%APPDATA%\\gnupg\\pubring.kbx",
-      "%APPDATA%\\gnupg\\trustdb.gpg"
+      "%APPDATA%\\gnupg\\pubring.gpg",
+      "%APPDATA%\\gnupg\\trustdb.gpg",
+      // ldapserver host:port:user:password: the login of an LDAP key server
+      "%APPDATA%\\gnupg\\dirmngr.conf"
     ],
-    "warning": "GnuPG secret keys, keyrings, and the trust database live alongside Kleopatra's config under %APPDATA%\\gnupg but are NOT part of this module. They are explicitly excluded and MUST NOT be auto-restored - export/import keys manually via Kleopatra instead.",
+    "warning": "GnuPG secret keys, revocation certificates, keyrings, the trust database and dirmngr.conf, which can hold the login of an LDAP key server, live alongside Kleopatra's config under %APPDATA%\\gnupg but are NOT part of this module. They are explicitly excluded and MUST NOT be auto-restored - export/import keys manually via Kleopatra instead.",
     "restorer": "warn-only"
   },
 

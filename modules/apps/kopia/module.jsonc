@@ -8,7 +8,7 @@
   "sensitivity": "high",
 
   "matches": {
-    "winget": ["Kopia.Kopia", "Kopia.KopiaUI"],
+    "winget": ["Kopia.KopiaUI"],
     "exe": ["kopia.exe", "KopiaUI.exe"],
     "uninstallDisplayName": ["^Kopia(UI)?\\b"]
   },
@@ -16,6 +16,18 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\kopia\\repository.config" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Kopia.KopiaUI", "driver": "winget" }
+    },
+    "linux": {
+      "class": "exact",
+      "note": "Linux gets the KopiaUI desktop app. It does not add a `kopia` command to the terminal.",
+      "install": { "ref": "io.kopia.KopiaUI", "driver": "flatpak" }
+    }
+  },
 
   "restore": [],
 

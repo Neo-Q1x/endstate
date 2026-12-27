@@ -59,7 +59,8 @@
         ],
         "dnf": [
           "google-chrome-stable"
-        ]
+        ],
+        "zypper": ["google-chrome-stable"]
       }
     }
   },

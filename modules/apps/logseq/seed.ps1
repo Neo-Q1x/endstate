@@ -8,9 +8,8 @@
     for module validation.
 
     Configures:
-    - config.edn (app-level EDN config)
+    - config\config.edn (the options for every graph)
     - preferences.json (UI preferences)
-    - custom.css (custom styling)
 
     DOES NOT configure:
     - Graph data (pages, journals)
@@ -46,9 +45,11 @@ Write-Host ""
 # ============================================================================
 $logseqDir = Join-Path $env:USERPROFILE ".logseq"
 
-if (-not (Test-Path $logseqDir)) {
-    Write-Step "Creating .logseq directory..."
-    New-Item -ItemType Directory -Path $logseqDir -Force | Out-Null
+$configDir = Join-Path $logseqDir "config"
+
+if (-not (Test-Path $configDir)) {
+    Write-Step "Creating .logseq\config directory..."
+    New-Item -ItemType Directory -Path $configDir -Force | Out-Null
 }
 
 # ============================================================================
@@ -56,7 +57,7 @@ if (-not (Test-Path $logseqDir)) {
 # ============================================================================
 Write-Step "Writing config.edn..."
 
-$configPath = Join-Path $logseqDir "config.edn"
+$configPath = Join-Path $configDir "config.edn"
 $config = @'
 {;; Logseq App-Level Config - Endstate Seed
 
@@ -129,61 +130,11 @@ $prefs | ConvertTo-Json -Depth 5 | Set-Content -Path $prefsPath -Encoding UTF8
 Write-Pass "preferences.json written to: $prefsPath"
 
 # ============================================================================
-# CUSTOM.CSS
-# ============================================================================
-Write-Step "Writing custom.css..."
-
-$cssPath = Join-Path $logseqDir "custom.css"
-$css = @'
-/* Logseq Custom CSS - Endstate Seed */
-
-/* Wider main content area */
-.cp__sidebar-main-content {
-    max-width: 900px;
-    margin: 0 auto;
-}
-
-/* Custom heading sizes */
-.editor-inner .h1 {
-    font-size: 2em;
-    font-weight: 700;
-}
-
-.editor-inner .h2 {
-    font-size: 1.5em;
-    font-weight: 600;
-}
-
-/* Subtle block reference styling */
-.block-ref {
-    border-bottom: 1px dashed var(--ls-link-ref-text-color);
-    padding: 2px 4px;
-    border-radius: 3px;
-}
-
-/* Tag styling */
-a.tag {
-    background-color: var(--ls-tertiary-background-color);
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 0.9em;
-}
-
-/* Code block font */
-.CodeMirror {
-    font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
-    font-size: 13px;
-}
-'@
-$css | Set-Content -Path $cssPath -Encoding UTF8
-Write-Pass "custom.css written to: $cssPath"
-
-# ============================================================================
 # POST-SEED DIAGNOSTIC
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($configPath, $prefsPath, $cssPath)
+$seededFiles = @($configPath, $prefsPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

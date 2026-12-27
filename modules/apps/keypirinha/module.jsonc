@@ -215,5 +215,14 @@
     ]
   },
 
+  "secrets": {
+    // The .ini file of any other package can hold the key of an online service
+    "unnamedFilesIn": [
+      "%APPDATA%\\Keypirinha\\User"
+    ],
+    "warning": "The .ini file of a package that does not come with Keypirinha can hold the key of an online service. Such a file is not captured. Copy it yourself after a rebuild.",
+    "restorer": "warn-only"
+  },
+
   "notes": "Captures the options of Keypirinha (Keypirinha.ini) and of the packages that come with it from %APPDATA%\\Keypirinha\\User, and the packages of the person from %APPDATA%\\Keypirinha\\Packages. The .ini file of any other package is not captured, because such a package can take the key of an online service from it. Copy these files yourself. The downloaded packages (InstalledPackages) and the caches are excluded; download the packages again on a new PC. Keypirinha keeps nothing in the registry. A login that you type into one of the captured files is saved as it is. From the folder Packages only .py files and icons travel. The .ini file with the default values of a package stays behind too. Copy it yourself. Confidence: high - Keypirinha documentation and the repository of the official packages."
 }
