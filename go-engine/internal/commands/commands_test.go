@@ -32,6 +32,8 @@ type mockDriver struct {
 	installErr error
 	// versions maps ref -> installed version reported by DetectBatch (capture).
 	versions map[string]string
+	// batchErr, if non-nil, is returned by DetectBatch for every call.
+	batchErr error
 	// afterInstall observes a successful plain install (used by command-level
 	// tests where installation makes a versioned config root detectable).
 	afterInstall func(string)
@@ -81,6 +83,9 @@ func (m *mockDriver) Detect(ref string) (bool, string, error) {
 }
 
 func (m *mockDriver) DetectBatch(refs []string) (map[string]driver.DetectResult, error) {
+	if m.batchErr != nil {
+		return nil, m.batchErr
+	}
 	results := make(map[string]driver.DetectResult, len(refs))
 	for _, ref := range refs {
 		if m.installed[ref] {
