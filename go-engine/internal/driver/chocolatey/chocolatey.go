@@ -34,7 +34,9 @@ var absentPattern = regexp.MustCompile(`(?i)(not installed|cannot uninstall.*not
 type ChocolateyDriver struct {
 	ExecCommand func(name string, args ...string) *exec.Cmd
 	Executable  string
+	Folder      string // of Chocolatey, with its records; "" when it is not known
 	resolveErr  error
+	rights      administratorRights // nil for those of the system
 }
 
 // New returns a Chocolatey driver backed by the host command runner.
@@ -47,6 +49,7 @@ func newWithExecutableResolver(execCommand func(name string, args ...string) *ex
 	return &ChocolateyDriver{
 		ExecCommand: execCommand,
 		Executable:  executablePath,
+		Folder:      chocolateyFolder(os.Getenv("ChocolateyInstall"), executablePath),
 		resolveErr:  err,
 	}
 }
@@ -104,7 +107,7 @@ func (c *ChocolateyDriver) run(args ...string) (commandResult, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
+	err := driver.RunToEnd(cmd)
 	result := commandResult{stdout: stdout.String(), stderr: stderr.String()}
 	if err == nil {
 		return result, nil

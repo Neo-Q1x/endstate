@@ -5,6 +5,8 @@
 // manager adapters (e.g. winget) in the Endstate engine.
 package driver
 
+import "context"
+
 // Status values for InstallResult. These match the item-event status values
 // defined in the Endstate event contract v1.
 const (
@@ -166,6 +168,9 @@ type DetectResult struct {
 	// Version is the installed version reported by the package manager, or ""
 	// when the manager exposes none (best-effort capture).
 	Version string
+	// Err is set when the package manager did not say whether this package is
+	// installed. Installed is false then, and does not mean "missing".
+	Err error
 }
 
 // BatchDetector is an optional interface that drivers can implement to detect
@@ -173,7 +178,8 @@ type DetectResult struct {
 // Driver to BatchDetector; if unsupported, fall back to per-ref Detect calls.
 type BatchDetector interface {
 	// DetectBatch checks multiple refs at once. Returns a map of ref →
-	// DetectResult. A ref absent from the map means not installed.
+	// DetectResult. A ref absent from the map means not installed, unless the
+	// call has an error.
 	DetectBatch(refs []string) (map[string]DetectResult, error)
 }
 
@@ -191,6 +197,11 @@ type InstalledPackage struct {
 	Source                     string
 	InventoryLocalIdentifiers  []string
 	InventoryRelationshipKnown bool
+	// Dependency is true for a package that is there only because another one needs it.
+	Dependency bool
+	// Unreadable is true for a package that is on the computer and that the manager could not read. Only
+	// its Ref is known then.
+	Unreadable bool
 }
 
 // InstalledEnumerator is an optional driver capability for capture. It reports
@@ -198,4 +209,24 @@ type InstalledPackage struct {
 // deduplication or changing the manager's configured sources.
 type InstalledEnumerator interface {
 	EnumerateInstalled() ([]InstalledPackage, error)
+}
+
+// TimedEnumerator is an optional capability of an InstalledEnumerator: reading the
+// ledger with an end. When ctx ends, it ends the package manager with everything
+// that this started. What it returns then can lack a part.
+type TimedEnumerator interface {
+	EnumerateInstalledWithin(ctx context.Context) ([]InstalledPackage, error)
+}
+
+// EnumerateInstalled reads the ledger of e, and only until the deadline of ctx if it has one.
+func EnumerateInstalled(ctx context.Context, e InstalledEnumerator) ([]InstalledPackage, error) {
+	timed, ok := e.(TimedEnumerator)
+	if _, limited := ctx.Deadline(); !ok || !limited {
+		return e.EnumerateInstalled()
+	}
+	installed, err := timed.EnumerateInstalledWithin(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return installed, err
 }
