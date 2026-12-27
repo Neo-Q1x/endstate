@@ -73,7 +73,8 @@ only.**
 - On Windows, a module with no `platforms.windows.install` installs its one
   `matches.winget` package, because the module's own entries are its Windows
   entries. A module that lists several winget packages gives no install, and
-  the app is skipped with reason `ambiguous_install`.
+  the app is skipped with reason `ambiguous_install`. A module without a winget
+  package installs its one `matches.chocolatey` package.
 - An app with no package identity (ARP-only Windows apps) is skipped with
   reason `no_package_identity`. ARP display-name matching is out of scope.
 - An app that matches no module with an install for X is skipped with reason
@@ -96,10 +97,12 @@ only.**
 - Each module's data decides the channel through `install.driver`. There is
   no code-level guard, because every module carries `matches.exe`.
 
-**D4. Transfer only declared preferences between operating systems.**
+**D4. Transfer only what the destination catalogue declares between operating systems.**
 
-A capture identifies its source OS. For a different destination, retain package identities and bounded setting values.
-Drop source commands, paths, manual checks, pinned versions, raw payload operations and Home Manager activation.
+A capture identifies its source OS. For a different destination, retain package identities, bounded setting values and the files that a module takes across with `across`.
+Drop source commands, paths, manual checks, pinned versions, other payload operations and Home Manager activation.
+The capture never decides a path: the type, the place and the options of each file come from the destination catalogue. The change `carry-settings-files-between-systems` has the rules.
+This rule makes a transfer predictable. It is no protection against a capture of a stranger, because a capture for the same system can already write such files.
 Report omitted configuration. Leave same-system restore and legacy authored manifest projection available.
 An incomplete capture and any cross-system projection are additive. Neither describes everything the destination should keep.
 

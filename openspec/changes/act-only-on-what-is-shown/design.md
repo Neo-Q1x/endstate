@@ -272,7 +272,7 @@ is no drive and no relative path counts as another computer.
 
 A path on a share in the manifest's own `verify` entries belongs to no module. So it comes and
 goes with the setup's own part, and `--no-restore` leaves it unchecked with that same reason.
-`plan` names it in a warning and in `networkPaths`. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
+`plan` names it in a warning and in `networkPaths`, and a dry run gives that warning too. The share of the manifest itself is no exception. `manual.verifyPath` belongs to an
 app: `--only` limits it, and `apply` and `verify` look at it as before.
 
 ### 9. Support

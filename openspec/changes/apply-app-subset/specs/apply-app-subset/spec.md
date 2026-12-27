@@ -62,7 +62,12 @@ With `--only`, a restore SHALL bring exactly the settings of the selected apps. 
 
 ### Requirement: Settings of no app can be selected and are named
 
-`--only` SHALL accept the ID of a module with settings in the file, which brings these settings and no app. `plan`, and `apply` with restore on, SHALL warn about settings that stay out and belong to no app of the file.
+`--only` SHALL accept the ID of a module with settings in the file, which brings these settings and no app. `plan`, and `apply` with restore on, SHALL warn about settings that stay out and belong to no app of the file. The `message` SHALL say in plain words what stays out and why, without an option of the command line. The option SHALL be in `terminalHint`.
+
+#### Scenario: The warning is read in the app
+- **WHEN** a run with `--only player` leaves out the settings of `desktop.clock`, and an app shows the `message` word for word
+- **THEN** the text names the settings and the reason and holds no option
+- **AND** `terminalHint` says to add `desktop.clock` to `--only`
 
 #### Scenario: A desktop setting is left out and named
 - **WHEN** a file holds the app `player` and the settings of `apps.player` and `desktop.clock`, and `apply --only player --enable-restore` runs

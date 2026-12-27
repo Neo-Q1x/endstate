@@ -42,3 +42,4 @@
 - [x] 5.17 Select the entries of `verify` as the restore entries: with their module, or as a part of the own part, in `verify` and `rebuild`
 - [x] 5.18 Say `target_collision` for a set that the lists leave out, by the text of the setup alone
 - [x] 5.19 Take `--show-left-out=true` in `plan` and `apply` alike, and refuse it and `--expect-manifest-hash` in every command that does not follow them
+- [x] 5.20 Say in `message` of `only_settings_left_out` what stays out and why in plain words, with the option in `terminalHint`

@@ -17,27 +17,22 @@ So merge-preferring restore cannot be a global change to how config restores; it
 - **Merge-preferring restore entries** in share bundles, with `backup` forced on so any merge is revertable.
 - **`machineName` omitted** from share metadata — it identifies the sender.
 - **New metadata: `os`, `share`, `name`.** All additive.
-- **Cross-OS refusal on `rebuild`** driven by `metadata.os`.
+- **The system of the save in `metadata.os`.** `rebuild` refused a save from another system until 2.34. Since 2.35 it takes one; `add-cross-os-transfer` has the rules.
 
 ### Why the retyping is conservative
 
 A wrong merge silently corrupts a config file. An honest replace is backed up and revertable. So a `copy` entry is retyped only when the bundled payload proves it is safe:
 
 - **`merge-json` only for a strict JSON object.** Two independent reasons: `RestoreMergeJson` parses with `json.Unmarshal`, which rejects the comments and trailing commas common in editor settings; and `DeepMerge` merges only when *both* sides are objects, replacing wholesale otherwise. A JSON array — VS Code's `keybindings.json` — would pass a naive "is it valid JSON" check and then silently overwrite the recipient's file *under a merge label*. Unmarshalling into `map[string]interface{}` enforces both conditions at once.
-- **`merge-ini` only for `.ini` targets, never git config.** `MergeIni` stores values in a `map[string]string` and so collapses duplicate keys, while git legitimately repeats them (multiple fetch refspecs, `insteadOf` entries). Merging there drops data with no error.
+- **`merge-ini` only for `.ini` targets, never git config.** Git repeats keys (multiple fetch refspecs, `insteadOf` entries), and an INI merge replaces the whole list of a key. Merging there drops the lines of the recipient with no error. A payload that has lines and no key stays `copy` too, because there is nothing to merge it by. A payload without any line merges, which leaves the recipient's file as it is; as a `copy` it would replace that file with nothing.
 - **Declared types are never retyped.** A module author who chose `append` or `registry-set` knows something the inspection does not.
 
 The decision is made at capture time and encoded in the bundled restore `type`, so an older engine applying a newer share bundle still merges.
-
-### Why cross-OS is refused rather than degraded
-
-`modules.MatchCriteria` has no non-Windows package identity (winget/chocolatey only) and module paths are Windows-shaped. A cross-OS apply installs nothing and restores to paths that do not exist. A per-item report whose every skip reads "wrong OS" is less useful than refusing with both operating systems named.
 
 ## Capabilities
 
 ### New Capabilities
 - `capture-share-mode`: capture can produce a bundle intended for another person, with merge-preferring restore and sender identity omitted.
-- `cross-os-bundle-refusal`: rebuild refuses a bundle captured on a different OS.
 
 ### Modified Capabilities
 <!-- none — self-rebuild capture and apply are unchanged -->
@@ -48,7 +43,6 @@ The decision is made at capture time and encoded in the bundled restore `type`, 
 - `go-engine/internal/bundle/capture_bundle.go` — `Share`/`Name` on the request; retype hook; `os`/`share`/`name` metadata; blanked machine name.
 - `go-engine/internal/bundle/create.go` — `BundleMetadata` gains `OS`, `Share`, `Name` (additive).
 - `go-engine/internal/commands/capture.go` — `CaptureFlags.Share`, `validateShareFlags`.
-- `go-engine/internal/commands/rebuild.go` — `refuseCrossOSBundle`, `rebuildGOOSFn` seam.
 - `go-engine/cmd/endstate/main.go`, `capabilities.go`, `docs/contracts/cli-json-contract.md` — PROTECTED; modified under explicit instruction.
 - Backward-compatible: without `--share`, every path is unchanged. Bundles with no recorded `os` are still accepted. No schema bump.
 
@@ -58,6 +52,6 @@ A share bundle also has identity removed from its payloads, in three conservativ
 
 `metadata.redaction` reports per-rule counts and names every payload that could **not** be decoded as text, so identity inside a binary or database is a known unknown rather than a silent pass. Encoding is preserved — UTF-16 registry exports are decoded, redacted, and written back with their BOM.
 
-Two shapes were found only by scanning real bundles, not by reasoning about the code: JSON stores paths escaped (`C:\Users\name`), and editors store file URIs with a percent-encoded drive colon (`file:///c%3A/Users/name/...`). A VSCodium `extensions.json` leaked the username in the second form after every plain path in the same bundle had been redacted.
+The pattern for user paths covers two more shapes: JSON stores paths escaped (`C:\\Users\\name`), and editors store file URIs with a percent-encoded drive colon (`file:///c%3A/Users/name/...`). A pattern for plain paths alone leaves the user name in both.
 
 **Documented limits, asserted in tests so they stay visible:** bare usernames outside a path context, licence-key shapes, paths on drives without a `Users` directory, and anything inside an undecodable payload. Patterns aggressive enough to catch these corrupt functional configuration at an unacceptable rate, so the boundary is stated rather than pushed.

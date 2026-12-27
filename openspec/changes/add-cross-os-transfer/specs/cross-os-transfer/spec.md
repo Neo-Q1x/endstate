@@ -5,7 +5,7 @@
 The engine SHALL resolve package identities through the catalogue for plan, apply, verify and rebuild.
 A foreign capture SHALL supply only its source identity. An authored manifest MAY declare a direct host reference.
 An exact mapping SHALL be the default. A lossy mapping or alternative SHALL require a destination choice.
-On Windows a single unambiguous Winget identity MAY supply the target. An unresolved item SHALL report a skip reason.
+On Windows a single unambiguous Winget identity MAY supply the target, and without any Winget identity a single Chocolatey one. An unresolved item SHALL report a skip reason.
 
 #### Scenario: A mapped app installs through the host's channel
 - **WHEN** a Windows capture is applied on Linux and an app's winget ref matches a module whose `platforms.linux` is `exact` with `install.driver: "flatpak"`
@@ -40,6 +40,7 @@ On Windows a single unambiguous Winget identity MAY supply the target. An unreso
 - **WHEN** an app with only `refs.linux: "ripgrep"` is applied on Windows and the ripgrep module has no `platforms.windows` but one `matches.winget` entry
 - **THEN** apply SHALL install `BurntSushi.ripgrep.MSVC` through winget
 - **AND** a module with several `matches.winget` entries and no `platforms.windows.install` SHALL give a skip with reason `ambiguous_install`
+- **AND** a module without a `matches.winget` entry and with one `matches.chocolatey` entry SHALL be installed through Chocolatey
 
 #### Scenario: An existing Windows manifest on Windows
 - **WHEN** a manifest whose apps all name `refs.windows` is applied on Windows
@@ -159,10 +160,11 @@ It SHALL keep the administrator transaction separate from ordinary user setup.
 - **WHEN** a different installation replaced a recorded package or another package would need removal
 - **THEN** undo SHALL leave the packages installed and report the conflict
 
-### Requirement: A foreign capture transfers only supported preferences
+### Requirement: A foreign capture transfers only what the destination catalogue declares
 
-The engine SHALL ignore foreign paths, payloads, manual operations and executable checks.
-The destination catalogue SHALL constrain the owner, type, range or listed words, and local address of each portable preference.
+The engine SHALL take only package identities, declared preferences and the files for which a module of the destination catalogue names a place on both systems.
+It SHALL ignore every other foreign path, payload, operation and check.
+The destination catalogue SHALL constrain the owner, type, range or listed words, and address of each preference and file.
 A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged packages.
 
 #### Scenario: A person creates a portable transfer
@@ -172,7 +174,9 @@ A filtered or incomplete inventory SHALL NOT authorize removal of unmanaged pack
 
 #### Scenario: The source contains local actions
 - **WHEN** a capture contains restore entries or local checks from another system
-- **THEN** apply SHALL report `config_not_carried` and omit these operations
+- **THEN** apply SHALL omit each operation that no module of the destination catalogue declares for both systems
+- **AND** apply SHALL name each omitted file and registry setting in `staying[]`
+- **AND** apply SHALL report `config_not_carried` for a module of which nothing comes and for omitted checks
 
 #### Scenario: A destination preference differs
 - **WHEN** apply changes a supported preference with restore enabled

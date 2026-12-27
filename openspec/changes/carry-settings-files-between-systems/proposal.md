@@ -1,0 +1,71 @@
+# Carry settings files between systems
+
+## Why
+
+A person who moves from Windows to Linux keeps the apps and loses most of their
+settings. Between two systems, only the single preferences of 16 modules cross.
+Every whole file stays behind, also a file that both systems read in the same
+way, such as the snippets of VS Code or the brushes of Krita.
+
+A save on Linux holds few settings files at all. Most modules describe only
+where an app keeps its files on Windows. So there is nothing to bring back.
+
+## What changes
+
+- A file or folder in `capture.files` gets one new field, `across`. It names the
+  place of the same file on Linux.
+- A file crosses only when it is proven that the app reads it at that place. A file
+  without the field stays, as today, and is named.
+- For VS Code, VSCodium and Cursor, the whole `settings.json` crosses. The single
+  preferences of the module run only for a save that does not have this file.
+- A file that names a place of the old computer comes unchanged, and a warning
+  names it.
+- `plan`, the preview and `apply` get `staying[]`, the list of what stays, with the reason.
+  `plan --target` gets the value `partly`.
+- What stays gives the outcome `partial` only when the person can still bring it. A file
+  that stays by decision does not lower the outcome any more.
+- Later in this change, Endstate on Linux saves and restores the files that have the
+  field. Then a file crosses in both directions.
+
+The change ships in this order:
+
+1. From Windows to Linux: Krita, Joplin, Kdenlive, Shotcut, VS Code, VSCodium, Cursor
+   and bat.
+2. The other modules with a proof. `modules.md` plans 51 modules, with the reason for
+   each module that has files on Windows and an app on Linux.
+3. The save on Linux, and the way back.
+
+## What does not change
+
+- What a save may hold, the backup before each write, the undo, and the switch
+  that turns restore on.
+- One file has one writer.
+- `config_not_carried` keeps its meaning: nothing of this module comes. Only its effect on
+  the outcome changes.
+- Nothing is written that the preview did not show.
+
+## What a person has to do
+
+A save of 2.35.0 to 2.38.1 can hold the whole folder of an app. Such a folder does
+not cross. Its app is named, with the advice to make a new save on the old computer, when
+the old folder has a file at a declared place.
+Of the planned modules, `catalog/former-targets.json` gives this for Emacs and Krita up
+to 2.38.1, and for Godot and Sublime Text up to 2.36.0.
+
+After the restore of themes or syntaxes for bat, the person runs `bat cache --build`, as
+after every new theme. The documentation says so.
+
+## Impact
+
+- Affected specs: `cross-os-transfer`, which the open change
+  `add-cross-os-transfer` adds. This change replaces its rule that every whole
+  file stays behind.
+- Affected code: `go-engine/internal/modules`, `internal/portable`,
+  `internal/bundle`, `internal/commands`, and the modules.
+- The module schema gets one optional field, `across`. The format of a save stays as it is.
+- An older engine opens a new save. It carries single preferences only, as today.
+- A script that reads the outcome gets `complete` where it got `partial`, when only files
+  without a place on this system stay.
+- Contracts: `docs/contracts/cli-json-contract.md`,
+  `capture-artifact-contract.md` and `gui-integration-contract.md`, with the
+  same change in endstate-gui.

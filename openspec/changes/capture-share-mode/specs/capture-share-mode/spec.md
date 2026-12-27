@@ -37,7 +37,7 @@ In a share bundle, every restore entry SHALL have backup enabled, so any merge c
 A `copy` entry SHALL be retyped to a merging strategy only when the bundled payload proves the merge is safe. A wrong merge silently corrupts a configuration file, whereas a replace is backed up and revertable, so an uncertain case SHALL remain a `copy`.
 
 - A `copy` entry SHALL become a JSON merge only when its bundled payload parses as a strict JSON **object**. Payloads carrying comments or trailing commas, and payloads that are arrays or scalars, SHALL remain `copy`.
-- A `copy` entry SHALL become an INI merge only for `.ini` targets, and SHALL NOT do so for git configuration files, whose duplicate keys INI merging would collapse.
+- A `copy` entry SHALL become an INI merge only for `.ini` targets, and SHALL NOT do so for git configuration files, whose repeated keys INI merging would replace, or for a payload that has lines of text and no line that is a key with `=`. A payload without any line of text SHALL become an INI merge.
 - An entry that already declares a restore type SHALL NOT be retyped.
 
 The retyping decision SHALL be recorded in the bundled entry itself, so an engine that predates this behaviour still merges when applying a share bundle.
@@ -60,7 +60,18 @@ The retyping decision SHALL be recorded in the bundled entry itself, so an engin
 #### Scenario: Git configuration stays a copy
 
 - **WHEN** the restore target is a git configuration file
-- **THEN** the entry remains a `copy`, because INI merging collapses the duplicate keys git relies on
+- **THEN** the entry remains a `copy`, because INI merging replaces all lines of a key that git repeats
+
+#### Scenario: A list of key bindings stays a copy
+
+- **WHEN** the payload for an `.ini` target has lines, and `=` is only in the comments at their ends
+- **THEN** the entry remains a `copy` with backup enabled
+
+#### Scenario: An INI payload without any setting
+
+- **WHEN** the payload for an `.ini` target is empty, or has only comments and section names
+- **THEN** the entry is an INI merge
+- **AND** the recipient's file keeps its bytes
 
 #### Scenario: A declared strategy is preserved
 
@@ -71,30 +82,6 @@ The retyping decision SHALL be recorded in the bundled entry itself, so an engin
 
 - **WHEN** a bundled payload cannot be read
 - **THEN** the entry remains a `copy`, rather than becoming a merge that would fail during restore
-
-### Requirement: Rebuild refuses a bundle captured on a different OS
-
-`rebuild` SHALL refuse a bundle whose recorded capture OS differs from the host, with `NOT_SUPPORTED` and a message naming both operating systems.
-
-Configuration modules carry no non-Windows package identity and their paths are OS-specific, so a cross-OS apply installs nothing and restores to paths that do not exist. Refusing is more truthful than reporting a run whose every skip is "wrong OS".
-
-A bundle that records no capture OS predates the field and SHALL be accepted.
-
-#### Scenario: Cross-OS bundle is refused
-
-- **WHEN** a bundle captured on one OS is applied on another
-- **THEN** the run fails with `NOT_SUPPORTED` naming both operating systems
-- **AND** nothing is installed or restored
-
-#### Scenario: Same-OS bundle proceeds
-
-- **WHEN** the bundle's capture OS matches the host
-- **THEN** the rebuild proceeds
-
-#### Scenario: A bundle without a recorded OS is accepted
-
-- **WHEN** a bundle predating the OS field is applied
-- **THEN** the rebuild proceeds
 
 ### Requirement: Share bundles have identity redacted and report the boundary
 
