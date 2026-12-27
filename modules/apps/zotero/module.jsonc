@@ -10,7 +10,8 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Zotero.Zotero"],
+    // The second ID is the one that the example setup for students had; Winget has no such package
+    "winget": ["DigitalScholar.Zotero", "Zotero.Zotero"],
     "exe": ["zotero.exe"],
     "uninstallDisplayName": ["^Zotero"],
     "pathExists": [
@@ -21,6 +22,18 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Zotero\\Zotero" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "DigitalScholar.Zotero", "driver": "winget" }
+    },
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.zotero.Zotero", "driver": "flatpak" },
+      "equivalents": { "pacman": ["zotero"] }
+    }
+  },
 
   "restore": [
     {

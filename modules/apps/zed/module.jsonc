@@ -45,11 +45,11 @@
   "capture": {
     "files": [
       // Keybindings - %APPDATA%\Zed\keymap.json
-      { "source": "%APPDATA%\\Zed\\keymap.json", "dest": "apps/zed/keymap.json", "optional": true },
+      { "source": "%APPDATA%\\Zed\\keymap.json", "dest": "apps/zed/keymap.json", "optional": true, "across": { "linux": "~/.var/app/dev.zed.Zed/config/zed/keymap.json" } },
       // User-installed custom themes (*.json)
-      { "source": "%APPDATA%\\Zed\\themes", "dest": "apps/zed/themes", "optional": true },
+      { "source": "%APPDATA%\\Zed\\themes", "dest": "apps/zed/themes", "optional": true, "across": { "linux": "~/.var/app/dev.zed.Zed/config/zed/themes" } },
       // User snippets
-      { "source": "%APPDATA%\\Zed\\snippets", "dest": "apps/zed/snippets", "optional": true }
+      { "source": "%APPDATA%\\Zed\\snippets", "dest": "apps/zed/snippets", "optional": true, "across": { "linux": "~/.var/app/dev.zed.Zed/config/zed/snippets" } }
     ],
     "excludeGlobs": [
       // User data / runtime state lives under %LOCALAPPDATA%\Zed (db, extensions, logs)
@@ -182,29 +182,8 @@
         },
         {
           "type": "copy",
-          "source": "./payload/apps/zed/keymap.json",
-          "target": "~/.var/app/dev.zed.Zed/config/zed/keymap.json",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
           "source": "./payload/apps/zed/tasks.json",
           "target": "~/.var/app/dev.zed.Zed/config/zed/tasks.json",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/zed/themes",
-          "target": "~/.var/app/dev.zed.Zed/config/zed/themes",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/zed/snippets",
-          "target": "~/.var/app/dev.zed.Zed/config/zed/snippets",
           "backup": true,
           "optional": true
         }
@@ -212,5 +191,5 @@
     }
   },
 
-  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. Named editor preferences still move between systems on their own. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured."
+  "notes": "Captures the key bindings (keymap.json), the custom themes and the snippets of Zed from %APPDATA%\\Zed. settings.json and tasks.json can hold API keys and tokens, so they are not captured: set the options, the MCP servers and the tasks again on a new PC. A login that you type into a key binding, for example a text for the terminal, is saved as it is. Named editor preferences still move between systems on their own. User data under %LOCALAPPDATA%\\Zed (databases, extensions, logs) is not captured. A save from Windows brings all three to Linux, to ~/.var/app/dev.zed.Zed/config/zed (https://github.com/zed-industries/zed/blob/51241d4560/crates/paths/src/paths.rs#L122-L134, https://github.com/zed-industries/zed/blob/51241d4560/docs/src/snippets.md#L10). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places."
 }

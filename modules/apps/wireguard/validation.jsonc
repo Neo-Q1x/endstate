@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.wireguard",
-  "moduleRevision": "14184e0cef2f9e53857f2926f252724f85557a39baa566b9ba4d1ec11c9385ff",
+  "moduleRevision": "b1e52edc03c795a1389c860f275e7eeb576f885f6bcd5cb273cbd9bbc76f7be1",
   "synthetic": {
     "scenarios": [
       {

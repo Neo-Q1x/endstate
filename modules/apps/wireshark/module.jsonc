@@ -18,6 +18,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\Wireshark" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Flatpak opens capture files and cannot capture network data.",
+      "install": { "ref": "org.wireshark.Wireshark", "driver": "flatpak" },
+      "equivalents": { "apt": ["wireshark"], "dnf": ["wireshark"], "pacman": ["wireshark-qt"], "zypper": ["wireshark", "wireshark-ui-qt"] }
+    }
+  },
+
   "restore": [
     // Common (all-profile) configuration files in the personal config folder root
     {
@@ -104,18 +113,18 @@
   "capture": {
     "files": [
       // Common (all-profile) configuration files
-      { "source": "%APPDATA%\\Wireshark\\cfilters", "dest": "apps/wireshark/cfilters", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\dfilters", "dest": "apps/wireshark/dfilters", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\dmacros", "dest": "apps/wireshark/dmacros", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\colorfilters", "dest": "apps/wireshark/colorfilters", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\dfilter_buttons", "dest": "apps/wireshark/dfilter_buttons", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\disabled_protos", "dest": "apps/wireshark/disabled_protos", "optional": true },
+      { "source": "%APPDATA%\\Wireshark\\cfilters", "dest": "apps/wireshark/cfilters", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/cfilters" } },
+      { "source": "%APPDATA%\\Wireshark\\dfilters", "dest": "apps/wireshark/dfilters", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/dfilters" } },
+      { "source": "%APPDATA%\\Wireshark\\dmacros", "dest": "apps/wireshark/dmacros", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/dmacros" } },
+      { "source": "%APPDATA%\\Wireshark\\colorfilters", "dest": "apps/wireshark/colorfilters", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/colorfilters" } },
+      { "source": "%APPDATA%\\Wireshark\\dfilter_buttons", "dest": "apps/wireshark/dfilter_buttons", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/dfilter_buttons" } },
+      { "source": "%APPDATA%\\Wireshark\\disabled_protos", "dest": "apps/wireshark/disabled_protos", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/disabled_protos" } },
       // Name-resolution / user-accessible tables
-      { "source": "%APPDATA%\\Wireshark\\hosts", "dest": "apps/wireshark/hosts", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\ethers", "dest": "apps/wireshark/ethers", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\services", "dest": "apps/wireshark/services", "optional": true },
+      { "source": "%APPDATA%\\Wireshark\\hosts", "dest": "apps/wireshark/hosts", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/hosts" } },
+      { "source": "%APPDATA%\\Wireshark\\ethers", "dest": "apps/wireshark/ethers", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/ethers" } },
+      { "source": "%APPDATA%\\Wireshark\\services", "dest": "apps/wireshark/services", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/services" } },
       { "source": "%APPDATA%\\Wireshark\\vlans", "dest": "apps/wireshark/vlans", "optional": true },
-      { "source": "%APPDATA%\\Wireshark\\manuf", "dest": "apps/wireshark/manuf", "optional": true }
+      { "source": "%APPDATA%\\Wireshark\\manuf", "dest": "apps/wireshark/manuf", "optional": true, "across": { "linux": "~/.var/app/org.wireshark.Wireshark/config/wireshark/manuf" } }
     ]
   },
 
@@ -149,5 +158,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures these files of Wireshark from %APPDATA%\\Wireshark: the capture and display filters (cfilters, dfilters, dmacros, dfilter_buttons), the colouring rules (colorfilters), the disabled protocols and the name tables (hosts, ethers, services, vlans, manuf). The preferences, the key tables and the profiles can hold decryption keys, so they are not captured: set the options and the profiles again on a new PC. Window state, plugins and packet captures are not captured."
+  "notes": "Captures these files of Wireshark from %APPDATA%\\Wireshark: the capture and display filters (cfilters, dfilters, dmacros, dfilter_buttons), the colouring rules (colorfilters), the disabled protocols and the name tables (hosts, ethers, services, vlans, manuf). The preferences, the key tables and the profiles can hold decryption keys, so they are not captured: set the options and the profiles again on a new PC. Window state, plugins and packet captures are not captured. A save from Windows brings the filters, the colouring rules, the disabled protocols and the name tables to Linux, to ~/.var/app/org.wireshark.Wireshark/config/wireshark (https://www.wireshark.org/docs/wsug_html_chunked/ChAppFilesConfigurationSection.html, https://github.com/wireshark/wireshark/blob/6aae7897f1/wsutil/filesystem.c#L1534-L1545). Wireshark reads vlans only with an option of the preferences, so it stays. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places."
 }

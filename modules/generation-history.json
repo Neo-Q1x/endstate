@@ -2,6 +2,126 @@
   "schemaVersion": 2,
   "generations": [
     {
+      "moduleId": "apps.after-effects",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c90982cfec292098a7282e69ffc1286ec7e5ddb7ac05bc8b239cab45e38ed7eb"
+      ]
+    },
+    {
+      "moduleId": "apps.android-studio",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "r21",
+      "fingerprints": [
+        "0f5294729cb24e3bdb1e61668afc18474d945a3f8e1de1738eb619772692e75c"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "r23",
+      "fingerprints": [
+        "eb45d5d68c5be1cf7ad444f9ed322fa659b08232b3d4812b85fe663912344cc4"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "r25",
+      "fingerprints": [
+        "3b54bdcb92b341c5581263f4ce6a2167e571b901be60906532466acc72b3a98a"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "r26",
+      "fingerprints": [
+        "d5d20a6e10eb2948ab2142b970356e016365e13e861f5d3b2b836d92ce68ce02"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "y2023",
+      "fingerprints": [
+        "6f0557f438240171870eace047a92b2272640baf15b5cdfdfa91da63fcd2e6f7"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "y2024",
+      "fingerprints": [
+        "b376bcb811616a71ffe3020ee2fc1436cb311f868aaab7547c15ed974795b196"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "y2025",
+      "fingerprints": [
+        "7c6830e815db4f1dc3accc7fdc609bf4cd47492adecd91b424a96d4cedfc2203"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "layouts",
+      "generationId": "y2026",
+      "fingerprints": [
+        "7dd7dccf909b9431da78e4700c6fe158f09db1fca7396e74bb86bf1b9ebb1910"
+      ]
+    },
+    {
+      "moduleId": "apps.cinema-4d",
+      "configSetId": "scripts",
+      "generationId": "g1",
+      "fingerprints": [
+        "8d5cff53243e319e369c9fbe900cb82e6f15ad8bd0e583b50a44be430677aa17"
+      ]
+    },
+    {
+      "moduleId": "apps.clion",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.datagrip",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.goland",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.intellij-idea",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
       "moduleId": "apps.owncloud",
       "configSetId": "ignored-files",
       "generationId": "g1",
@@ -34,6 +154,14 @@
       ]
     },
     {
+      "moduleId": "apps.phpstorm",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
       "moduleId": "apps.poetry",
       "platform": "linux",
       "configSetId": "default",
@@ -50,6 +178,30 @@
       "generationId": "g1",
       "fingerprints": [
         "0b453b9b6aa00bda7936d87d2fe259950a2e6bea8c8c565f2c16e2cfd8e98626"
+      ]
+    },
+    {
+      "moduleId": "apps.pycharm",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.pycharm-professional",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "93175f74993b0e2e44a366460211590b725f3f11197f412c858ab425a1e4d1e8"
+      ]
+    },
+    {
+      "moduleId": "apps.rider",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
       ]
     },
     {
@@ -80,6 +232,22 @@
       ]
     },
     {
+      "moduleId": "apps.rubymine",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
+      "moduleId": "apps.rustrover",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+      ]
+    },
+    {
       "moduleId": "apps.studio-one",
       "configSetId": "preferences",
       "generationId": "g1",
@@ -87,6 +255,14 @@
         "61e9f6f3c25454a210cf6ad4e5d304ab61667f82b20bf92208c0bc47cbd0c84f",
         "a272e7cb5957dbb401cdc0f6cfab114452dbb61c9d27b7d13ff0fd27abfbabd0",
         "abc0141add2928b64ab8fd6b82319c2f57fb086c1ed4b16b776b991d22882444"
+      ]
+    },
+    {
+      "moduleId": "apps.webstorm",
+      "configSetId": "preferences",
+      "generationId": "g1",
+      "fingerprints": [
+        "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
       ]
     },
     {

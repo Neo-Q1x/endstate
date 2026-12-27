@@ -23,7 +23,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "yt-dlp" },
-      "equivalents": { "dnf": ["yt-dlp"] }
+      "equivalents": { "dnf": ["yt-dlp"], "zypper": ["yt-dlp"] }
     }
   },
 

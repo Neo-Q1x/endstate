@@ -50,9 +50,9 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Zellij\\config\\config.kdl", "dest": "apps/zellij/config.kdl", "optional": true },
-      { "source": "%APPDATA%\\Zellij\\config\\layouts", "dest": "apps/zellij/layouts", "optional": true },
-      { "source": "%APPDATA%\\Zellij\\config\\themes", "dest": "apps/zellij/themes", "optional": true }
+      { "source": "%APPDATA%\\Zellij\\config\\config.kdl", "dest": "apps/zellij/config.kdl", "optional": true, "across": { "linux": "~/.config/zellij/config.kdl" } },
+      { "source": "%APPDATA%\\Zellij\\config\\layouts", "dest": "apps/zellij/layouts", "optional": true, "across": { "linux": "~/.config/zellij/layouts" } },
+      { "source": "%APPDATA%\\Zellij\\config\\themes", "dest": "apps/zellij/themes", "optional": true, "across": { "linux": "~/.config/zellij/themes" } }
     ],
     "excludeGlobs": [
       // Compiled plugins and session/plugin caches are rebuildable, not config
@@ -70,5 +70,5 @@
     }
   },
 
-  "notes": "Captures Zellij user config from %APPDATA%\\Zellij\\config: config.kdl (keybindings/options), custom layouts (layouts\\*.kdl), and themes (themes\\*.kdl). On Windows the Rust dirs crate resolves the config dir to %APPDATA%\\Zellij\\config; verify with `zellij setup --check`. Compiled WASM plugins and session/plugin caches (separate ZELLIJ_CACHE_DIR) are excluded. Confidence: medium - Windows path %APPDATA%\\Zellij\\config confirmed by two Zellij GitHub issues (#4819, #4938); layouts/themes subfolder layout confirmed by official docs."
+  "notes": "Captures Zellij user config from %APPDATA%\\Zellij\\config: config.kdl (keybindings/options), custom layouts (layouts\\*.kdl), and themes (themes\\*.kdl). On Windows the Rust dirs crate resolves the config dir to %APPDATA%\\Zellij\\config; verify with `zellij setup --check`. Compiled WASM plugins and session/plugin caches (separate ZELLIJ_CACHE_DIR) are excluded. A save from Windows brings all three to Linux, to ~/.config/zellij (https://github.com/zellij-org/zellij/blob/f9f665b2fd/zellij-utils/src/home_windows.rs#L3-L6, https://github.com/zellij-org/zellij/blob/f9f665b2fd/zellij-utils/src/home_unix.rs#L5-L14). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes a config.kdl, and it keeps one that is there. Confidence: medium - Windows path %APPDATA%\\Zellij\\config confirmed by two Zellij GitHub issues (#4819, #4938); layouts/themes subfolder layout confirmed by official docs."
 }
