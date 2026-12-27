@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "python314" },
-      "equivalents": { "dnf": ["python3.14"] }
+      "equivalents": { "dnf": ["python3.14"], "zypper": ["python314"] }
     }
   }
 }

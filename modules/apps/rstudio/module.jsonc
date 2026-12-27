@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\RStudio\\rstudio-prefs.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "rstudio" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -66,11 +73,11 @@
   "capture": {
     "files": [
       // Syncable user preferences (Posit docs: AppData/Roaming/RStudio)
-      { "source": "%APPDATA%\\RStudio\\rstudio-prefs.json", "dest": "apps/rstudio/rstudio-prefs.json", "optional": true },
-      { "source": "%APPDATA%\\RStudio\\keybindings", "dest": "apps/rstudio/keybindings", "optional": true },
-      { "source": "%APPDATA%\\RStudio\\snippets", "dest": "apps/rstudio/snippets", "optional": true },
-      { "source": "%APPDATA%\\RStudio\\templates", "dest": "apps/rstudio/templates", "optional": true },
-      { "source": "%APPDATA%\\RStudio\\themes", "dest": "apps/rstudio/themes", "optional": true },
+      { "source": "%APPDATA%\\RStudio\\rstudio-prefs.json", "dest": "apps/rstudio/rstudio-prefs.json", "optional": true, "across": { "linux": "${xdg.config}/rstudio/rstudio-prefs.json" } },
+      { "source": "%APPDATA%\\RStudio\\keybindings", "dest": "apps/rstudio/keybindings", "optional": true, "across": { "linux": "${xdg.config}/rstudio/keybindings" } },
+      { "source": "%APPDATA%\\RStudio\\snippets", "dest": "apps/rstudio/snippets", "optional": true, "across": { "linux": "${xdg.config}/rstudio/snippets" } },
+      { "source": "%APPDATA%\\RStudio\\templates", "dest": "apps/rstudio/templates", "optional": true, "across": { "linux": "${xdg.config}/rstudio/templates" } },
+      { "source": "%APPDATA%\\RStudio\\themes", "dest": "apps/rstudio/themes", "optional": true, "across": { "linux": "${xdg.config}/rstudio/themes" } },
       // Custom (user-added) spelling dictionaries only; system dictionaries are large redistributable blobs
       { "source": "%APPDATA%\\RStudio\\dictionaries\\custom", "dest": "apps/rstudio/dictionaries-custom", "optional": true }
     ],
@@ -90,5 +97,5 @@
     ]
   },
 
-  "notes": "Captures RStudio syncable user preferences from %APPDATA%\\RStudio: rstudio-prefs.json, keybindings (editor/rstudio commands), snippets, document templates, custom color themes, and user (custom) spelling dictionaries. Excludes machine-specific internal state under %LOCALAPPDATA%\\RStudio-Desktop (session history, monitored state, crash logs) and bundled system dictionaries, which are not portable and may bloat the bundle. No credentials are stored here. Confidence: high - all paths confirmed by official Posit RStudio User Guide (custom-settings) and the documented Roaming-vs-Local prefs/state split."
+  "notes": "Captures RStudio syncable user preferences from %APPDATA%\\RStudio: rstudio-prefs.json, keybindings (editor/rstudio commands), snippets, document templates, custom color themes, and user (custom) spelling dictionaries. Excludes machine-specific internal state under %LOCALAPPDATA%\\RStudio-Desktop (session history, monitored state, crash logs) and bundled system dictionaries, which are not portable and may bloat the bundle. No credentials are stored here. A save from Windows brings the options, the key bindings, the snippets, the document templates and the themes to Linux, to rstudio in the configuration folder (https://docs.posit.co/ide/user/ide/guide/productivity/custom-settings.html, https://github.com/rstudio/rstudio/blob/9d25bc9d75/src/cpp/core/system/Xdg.cpp#L340-L372). The spelling dictionaries stay, because no run has shown yet that RStudio reads them there. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. It read the template only after the first start, because before it a window with news lay over the editor. At its first start in an empty home the app makes no file at these places. Confidence: high - all paths confirmed by official Posit RStudio User Guide (custom-settings) and the documented Roaming-vs-Local prefs/state split."
 }

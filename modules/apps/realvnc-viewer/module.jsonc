@@ -18,6 +18,13 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\RealVNC\\vncviewer" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "unsupported",
+      "note": "Not installed. No Linux package is known to be this same program. RealVNC offers its viewer at https://www.realvnc.com."
+    }
+  },
+
   "restore": [],
 
   "capture": {

@@ -47,7 +47,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "ripgrep" },
-      "equivalents": { "apt": ["ripgrep"], "dnf": ["ripgrep"], "pacman": ["ripgrep"] },
+      "equivalents": { "apt": ["ripgrep"], "dnf": ["ripgrep"], "pacman": ["ripgrep"], "zypper": ["ripgrep"] },
       "realization": "endstate-restore",
       "matches": {
         "pathExists": [

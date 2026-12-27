@@ -28,9 +28,9 @@
     "files": [
       // dev_hdd0 holds savedata, trophies, and RAP license keys for PSN
       // games/DLC. RAP files are per-machine activation blobs and MUST NOT be
-      // captured or restored. They live under the portable install, not an
-      // env-var-rooted path, so they cannot be reliably excluded by glob here.
-      "<RPCS3 install root>\\dev_hdd0\\home\\*\\exdata"
+      // captured or restored. They live under the portable install, which has no
+      // fixed place, so the pattern names the folders below it.
+      "**\\dev_hdd0\\home\\*\\exdata"
     ],
     "warning": "RPCS3 stores RAP license keys, trophies, and savedata under its portable dev_hdd0 directory. RAP licenses are activation blobs and MUST NOT be auto-restored.",
     "restorer": "warn-only"

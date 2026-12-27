@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rider",
-  "moduleRevision": "fffe8a33e4e4759c6897f6055934ff5490f066a152232889956a8a1bca258921",
+  "moduleRevision": "a83287c18887ae011aefe15e9ab109c1a424de9e32926bc3d30cdd8f0aff0b73",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/rider/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "b8e6eef90e95d73dcce72a69ab4442ba6557573c58a2a05a58e5caadea2ee7b0"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

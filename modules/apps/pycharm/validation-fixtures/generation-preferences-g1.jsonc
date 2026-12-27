@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "sourceVersion": "2025.2",
+  "instanceLocator": "PyCharmCE2025.2",
+  "entries": [
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[0]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[0]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[1]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[1]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[2]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[2]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[3]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[3]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[4]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[4]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[5]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[5]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[6]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[6]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[7]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[7]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[8]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[8]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[9]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[9]",
+      "kind": "file",
+      "format": "file"
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[10]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[10]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        {
+          "path": "example.xml",
+          "format": "file"
+        }
+      ]
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[11]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[11]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        {
+          "path": "example.xml",
+          "format": "file"
+        }
+      ]
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[12]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[12]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        {
+          "path": "example.xml",
+          "format": "file"
+        }
+      ]
+    },
+    {
+      "captureCoordinate": "config.sets[0].generations[0].capture.files[13]",
+      "restoreCoordinate": "config.sets[0].generations[0].restore[13]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        {
+          "path": "example.icls",
+          "format": "file"
+        }
+      ]
+    }
+  ]
+}

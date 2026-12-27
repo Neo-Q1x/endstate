@@ -93,5 +93,14 @@
     ]
   },
 
+  "secrets": {
+    // The .config file of any other plug-in can hold a login
+    "unnamedFilesIn": [
+      "%APPDATA%\\pooi.moe\\QuickLook"
+    ],
+    "warning": "The .config file of a plug-in that does not come with QuickLook can hold a login. Such a file is not captured. Set the plug-in again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
   "notes": "Captures the options of QuickLook (QuickLook.config) and of the plug-ins that come with it (FontViewer, ImageViewer, MarkdownViewer, OfficeViewer, TextViewer, VideoViewer) from %APPDATA%\\pooi.moe\\QuickLook. Every plug-in writes a .config file of its own there, and it can keep a login in it. So the files are named, and the file of any other plug-in does not travel. Set those plug-ins again on a new PC. The portable version and the Microsoft Store version keep their files in other places and are not covered. Confidence: high - QuickLook documentation (OPTIONS.md) and source (SettingHelper.cs)."
 }
