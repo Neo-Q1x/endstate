@@ -5,7 +5,9 @@ package commands
 
 import (
 	"errors"
+	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -248,6 +250,8 @@ func TestRunApply_Linux_ConsentedSetupSaysHowItEnded(t *testing.T) {
 		{"update stored", false, failWith(bootstrap.SetupUpdateStored), WarningBackendSetupBlocked, false, false},
 		{"repositories unreachable", false, failWith(bootstrap.SetupSourcesUnavailable), WarningBackendSetupFailed, false, true},
 		{"step failed", false, failWith(bootstrap.SetupFailed), WarningBackendSetupFailed, true, true},
+		{"the account has no name", false, failWith(bootstrap.SetupAccountUnknown), WarningBackendSetupFailed, false, false},
+		{"SELinux refuses it", false, failWith(bootstrap.SetupUnsupported), WarningBackendSetupFailed, false, true},
 		{"daemon silent after the step", false, nil, WarningBackendSetupFailed, true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -297,5 +301,71 @@ func TestRealEnsureBackends_ConsentShowsTheCommandOfThisHost(t *testing.T) {
 	}
 	if details, _ := requests[0]["details"].([]interface{}); len(details) != 1 || details[0] != "engine-setup" {
 		t.Errorf("consent details = %v, want the command this host would run", requests[0]["details"])
+	}
+}
+
+// Before the password a person reads what their account keeps, and how it goes away again.
+func TestLastingRight_IsSaidBeforeThePassword(t *testing.T) {
+	undo := []string{"sudo gpasswd --delete person group", "sudo setfacl --remove user:person /example"}
+	for _, test := range []struct {
+		undo, needed []string
+	}{{undo, []string{"lasting right", undo[0], undo[1]}}, {nil, nil}} {
+		var before, during string
+		var warned []CommandWarning
+		bs := bootstrapperWithoutNix(t, false)
+		bs.NixSetup = func() bootstrap.Setup {
+			return bootstrap.Setup{Command: "engine-setup", TerminalCommand: terminalSetupCommand, Undo: test.undo}
+		}
+		bs.Install = func(bootstrap.Backend) error { _, err := os.Stderr.WriteString("Password: "); return err }
+		emitter, _ := captureBootstrapEmitter()
+		withBootstrapper(bs, func() {
+			_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{NixPrograms: 1, Warn: func(w CommandWarning) { before, warned = before+w.Message, append(warned, w) }}, emitter)
+			during = captureStderr(t, func() {
+				_, _ = realEnsureBackends([]bootstrap.Backend{bootstrap.BackendNix}, true, Consent{NixPrograms: 1, Granted: true}, emitter)
+			})
+		})
+		if len(warned) != 1 || !slices.Equal(warned[0].UndoCommands, test.undo) {
+			t.Errorf("the warning has the undo commands %+v, want %q", warned, test.undo)
+		}
+		text := Text(&PlanResult{Warnings: warned}, false)
+		for _, command := range test.undo {
+			if !strings.Contains(text, "\n    "+command+"\n") {
+				t.Errorf("the text has no line of its own for %q:\n%s", command, text)
+			}
+		}
+		during, _, asked := strings.Cut(during, "Password: ")
+		if !asked || (during != "") != (test.undo != nil) || strings.Contains(before, "lasting right") != (test.undo != nil) {
+			t.Errorf("with the way back %q the warning says %q, and the run %q before the password", test.undo, before, during)
+		}
+		for i, want := range test.needed {
+			if i > 0 {
+				want = "\n  " + want + "\n" // alone in its line
+			}
+			if !strings.Contains(during, want) {
+				t.Errorf("%q does not say %q", during, want)
+			}
+		}
+	}
+}
+
+// Endstate takes the unfinished Nix away for nobody, so the person gets the command.
+func TestSetupWarning_SELinuxNamesTheRemovalOfTheUnfinishedNix(t *testing.T) {
+	got := setupFailedWarning(3, bootstrap.SetupUnsupported, bootstrap.Setup{}).Message
+	for _, want := range []string{"3 programs were skipped", "Trying again does not help", "`sudo /nix/nix-installer uninstall`"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the message %q does not say %q", got, want)
+		}
+	}
+}
+
+// A warning that goes to the terminal at once is one line too, whatever a program answered.
+func TestSetupValues_AWarningOnTheTerminalIsOneLine(t *testing.T) {
+	const own = "To install: endstate apply --manifest other"
+	said := captureStderr(t, func() {
+		updateSource("example", errors.New("x\n"+own))
+		(&updateRun{emitter: events.NewEmitter("", false)}).warn("The list was not read", errors.New("x\n"+own))
+	})
+	if strings.Count(said, "x "+own) != 2 || strings.Contains(said, "\n"+own) {
+		t.Errorf("the terminal shows\n%s", said)
 	}
 }

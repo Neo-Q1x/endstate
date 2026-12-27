@@ -5,6 +5,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -433,7 +434,8 @@ func TestRunApplyRealizer_ReportsOnlyTheExcludedPackagesAsFailed(t *testing.T) {
 	cause := func(subcode string) *realizer.Error {
 		return &realizer.Error{Code: envelope.ErrInstallFailed, Subcode: subcode, Raw: raw}
 	}
-	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, realizeResult: realizer.Result{
+	there := realizer.Set{Generation: 1, Elements: map[string]realizer.Element{"ripgrep": {Name: "ripgrep", AttrPath: "ripgrep"}}}
+	fr := &fakeRealizer{planDiff: realizer.Diff{ToAdd: toAdd}, currentSet: there, realizeResult: realizer.Result{
 		Advanced: true, FromGeneration: 0, ToGeneration: 1,
 		Failed: map[int]realizer.ItemFailure{
 			1: {Err: cause("build")},
@@ -1052,8 +1054,8 @@ func TestRunApplyRealizer_HomeManagerConfig_GeneratesAndActivates(t *testing.T) 
 }
 
 // TestRunApplyRealizer_HomeManagerConfig_DryRunRevealsNoActivate: --dry-run with a
-// homeManager.config GENERATES the inspectable flake and REVEALS its path, but
-// activates nothing.
+// homeManager.config says that it would activate a generated flake, activates
+// nothing and removes the folder that it generated.
 func TestRunApplyRealizer_HomeManagerConfig_DryRunRevealsNoActivate(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	manifestPath, cfgRel := writeHomeNix(t)
@@ -1081,14 +1083,20 @@ func TestRunApplyRealizer_HomeManagerConfig_DryRunRevealsNoActivate(t *testing.T
 	if !res.HomeManager.Generated || res.HomeManager.Flake == "" {
 		t.Fatalf("dry-run must reveal the generated flake: %+v", res.HomeManager)
 	}
-	// The generated flake exists on disk so the user can inspect it even on dry-run.
 	dir := strings.SplitN(res.HomeManager.Flake, "#", 2)[0]
-	if _, err := os.Stat(filepath.Join(dir, "flake.nix")); err != nil {
-		t.Fatalf("dry-run did not write the inspectable flake: %v", err)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the preview left its folder: %v", err)
 	}
 }
 
 func TestRunApplyRealizer_ExternalHomeManagerGetsImportActionNotActivation(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		t.Run(fmt.Sprint("preview ", preview), func(t *testing.T) { externalHomeManagerGetsImportAction(t, preview) })
+	}
+}
+
+func externalHomeManagerGetsImportAction(t *testing.T, preview bool) {
+	t.Helper()
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	manifestPath, cfgRel := writeHomeNix(t)
 	mf := nixManifest()
@@ -1096,7 +1104,7 @@ func TestRunApplyRealizer_ExternalHomeManagerGetsImportActionNotActivation(t *te
 	fr := &fakeRealizer{homeObservation: realizer.HomeObservation{Present: true, Generation: 9, ActivationOutput: "/nix/store/fake-home-output"}, homeGenNum: 10}
 
 	raw, eerr := runApplyRealizer(
-		ApplyFlags{Manifest: manifestPath, EnableRestore: true},
+		ApplyFlags{Manifest: manifestPath, EnableRestore: true, DryRun: preview},
 		mf,
 		fr,
 		noopEmitter(),
@@ -1134,7 +1142,7 @@ func TestExternalHomeManagerActionRecognizesEndstateOwnedActiveGeneration(t *tes
 	withFakeGenerations([]*provision.Generation{{
 		HomeManager: &provision.HomeGenRef{Flake: "/state/home-manager/me#me", Generation: 9},
 	}}, nil, func() {
-		if action, _, err := externalHomeManagerAction(fr, "/state/home-manager/me#me", true); action != nil || err != nil {
+		if action, _, err := externalHomeManagerAction(fr, "/generated/default.nix", true); action != nil || err != nil {
 			t.Fatalf("Endstate-owned active generation was treated as external: %+v", action)
 		}
 	})
