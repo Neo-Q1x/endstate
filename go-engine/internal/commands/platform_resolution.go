@@ -52,6 +52,7 @@ const (
 	WarningAppFactsUnreadable         = "app_facts_unreadable"
 	WarningRestoreFilterUnknownModule = "restore_filter_unknown_module"
 	WarningRestoreEntriesNotSelected  = "restore_entries_not_selected"
+	WarningRestoreEntryBesideModule   = "restore_entry_beside_module"
 	WarningHomeSecretsNotPlaced       = "home_manager_secrets_not_placed"
 )
 
@@ -68,6 +69,7 @@ type hostPlacement struct {
 	mapped   map[string]modules.AppResolution
 	skipped  []modules.AppResolution
 	excluded []manifest.App // that the choices skip
+	replaced []manifest.App // that the choices replace by another app
 	warnings []CommandWarning
 	// leftOut holds the modules of the apps that the choices excluded.
 	leftOut map[string]bool
@@ -244,6 +246,15 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 			excluded[s.AppID] = true
 		}
 	}
+	substituted := map[string]bool{}
+	for _, r := range resolved.Mapped {
+		substituted[r.AppID] = r.Alternative != ""
+	}
+	for _, app := range mf.Apps {
+		if substituted[app.ID] {
+			placement.replaced = append(placement.replaced, app)
+		}
+	}
 	if len(excluded) > 0 {
 		for _, app := range mf.Apps {
 			if excluded[app.ID] {
@@ -273,14 +284,15 @@ func placeOn(goos string, ask bool, mf *manifest.Manifest, catalog map[string]*m
 		// Advisory only: nothing is missing, so this never makes an apply partial.
 		placement.warnings = append(placement.warnings, CommandWarning{
 			Code: WarningSourceInventoryDependency,
-			Message: fmt.Sprintf("%d source inventory package(s) are libraries, fonts or debug files that other programs pull in, so Endstate does not install them by name (install the programs that need them, and add a font yourself if you miss one): %s",
-				n, strings.Join(resolved.Dependencies, ", ")),
+			Message: fmt.Sprintf("Endstate does not install %d %s of the source computer by name: libraries, fonts or debug files that other programs bring. Add a font yourself if you miss one: %s",
+				n, plural(n, "package", "packages"), strings.Join(resolved.Dependencies, ", ")),
 		})
 	}
 	if n := len(resolved.UnmappedInventory); n > 0 {
 		placement.warnings = append(placement.warnings, CommandWarning{
-			Code:    WarningSourceInventoryUnmapped,
-			Message: fmt.Sprintf("%d source inventory package(s) have no install on %s: %s", n, goos, strings.Join(resolved.UnmappedInventory, ", ")),
+			Code: WarningSourceInventoryUnmapped,
+			Message: fmt.Sprintf("%d %s behind, because Endstate knows none for %s on %s: %s", n,
+				plural(n, "package of the source computer stays", "packages of the source computer stay"), plural(n, "it", "them"), systemNames[goos], strings.Join(resolved.UnmappedInventory, ", ")),
 		})
 	}
 	return placement, nil
@@ -443,10 +455,12 @@ func projectHostConfig(mf *manifest.Manifest, catalog map[string]*modules.Module
 	return projectConfig(mf, catalog, placementGOOS())
 }
 
-// notCarriedOn returns the warnings of projectConfig for a file that says no system,
-// and leaves mf as it is.
+// notCarriedOn returns the warnings of projectConfig for a file that says no system, or that
+// has something of Windows beside its own, and leaves mf as it is.
 func notCarriedOn(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) []CommandWarning {
-	if mf.CaptureOS != "" || !needsConfigProjection(mf, goos) {
+	ofWindows := slices.ContainsFunc(mf.Restore, func(entry manifest.RestoreEntry) bool { return originOf(entry, "") == modules.PlatformWindows }) ||
+		slices.ContainsFunc(mf.Verify, func(check manifest.VerifyEntry) bool { return modules.WindowsOnlyVerify(check.Type, check.Path) })
+	if mf.DroppedConfig || mf.CaptureOS != "" && !ofWindows || !needsConfigProjection(mf, goos) {
 		return nil
 	}
 	host := *mf
@@ -455,31 +469,63 @@ func notCarriedOn(mf *manifest.Manifest, catalog map[string]*modules.Module, goo
 
 func projectConfig(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) []CommandWarning {
 	if mf.DroppedConfig {
-		return []CommandWarning{{Code: WarningConfigNotCarried, Message: "Local configuration and checks not carried to this system."}}
+		return droppedConfigWarnings(mf, catalog, goos)
 	}
 	report := bundle.ProjectConfigForHost(mf, catalog, goos)
 	acts := restoreEntryCounts(mf.Restore, catalog)
 	for _, entry := range report.Unnamed {
-		if id := resolveRestoreEntryModule(entry, catalog); id != "" && acts[id] == 0 && !slices.Contains(report.NotCarried, id) {
-			report.NotCarried = append(report.NotCarried, id)
+		id := resolveRestoreEntryModule(entry, catalog)
+		if id != "" && acts[id] == 0 {
+			report.DroppedEntries-- // the module says it
+			if !slices.Contains(report.NotCarried, id) {
+				report.NotCarried = append(report.NotCarried, id)
+			}
 		}
+		reason := manifest.StaysNoPlace
+		if id == "" {
+			reason = manifest.StaysForAnother
+		}
+		mf.Staying = append(mf.Staying, manifest.Staying{ModuleID: id, Path: entryInSave(entry), Reason: reason})
 	}
-	mf.DroppedModules = report.NotCarried
+	leaveOutWhatComes(mf)
+	sayWhatStays(mf.Staying, catalog, goos)
+	mf.DroppedModules, mf.UnknownRestores = report.NotCarried, report.Unknown
 	var warnings []CommandWarning
 	if len(report.NotCarried) > 0 {
-		warnings = append(warnings, CommandWarning{
-			Code: WarningConfigNotCarried,
-			Message: fmt.Sprintf("Settings of %s have no restore entries for %s and are not restored",
-				strings.Join(report.NotCarried, ", "), goos),
-		})
+		warnings = append(warnings, notCarriedWarning(report.NotCarried, catalog, goos))
 	}
 	if report.DroppedEntries > 0 {
 		warnings = append(warnings, CommandWarning{
 			Code:    WarningConfigNotCarried,
-			Message: fmt.Sprintf("%d config entries name a Windows path and are skipped on %s", report.DroppedEntries, goos),
+			Message: fmt.Sprintf("Entries of the setup that are only for Windows and do not come to %s: %d.", systemName(goos), report.DroppedEntries),
 		})
 	}
 	return warnings
+}
+
+// droppedConfigWarnings names what does not come of mf, a save from another system: the modules
+// without a file and without a preference here, and the checks without a module.
+func droppedConfigWarnings(mf *manifest.Manifest, catalog map[string]*modules.Module, goos string) (warnings []CommandWarning) {
+	var gone []string
+	for _, id := range mf.DroppedModules {
+		if !slices.ContainsFunc(mf.Settings, func(s manifest.PortableSetting) bool { return s.ModuleID == id }) {
+			gone = append(gone, id)
+		}
+	}
+	if len(gone) > 0 {
+		warnings = append(warnings, notCarriedWarning(gone, catalog, goos))
+	}
+	if mf.DroppedChecks {
+		warnings = append(warnings, CommandWarning{Code: WarningConfigNotCarried, Message: "The setup's own checks and Home Manager configuration are for the old computer and do not come to this system."})
+	}
+	return warnings
+}
+
+func notCarriedWarning(ids []string, catalog map[string]*modules.Module, goos string) CommandWarning {
+	return CommandWarning{
+		Code:    WarningConfigNotCarried,
+		Message: fmt.Sprintf("Endstate cannot bring the settings files of %s to %s, so they stay in the save.", appNames(ids, catalog), systemName(goos)),
+	}
 }
 
 // Placement needs source identities on every platform. Only the projected
@@ -505,6 +551,9 @@ func projectTransfer(m *manifest.Manifest, host string) {
 	out := manifest.Manifest{Version: m.Version, Name: m.Name, CaptureOS: m.CaptureOS, Captured: m.Captured, Settings: m.Settings, SourceInventory: m.SourceInventory, SourceInventorySections: m.SourceInventorySections, AdditiveOnly: true}
 	out.DroppedConfig = m.HomeManager != nil || len(m.Restore)+len(m.Verify)+len(m.ConfigModules)+len(m.ConfigCaptures)+len(m.LegacyConfigLanes) > 0
 	out.DroppedModules, out.Hash = modulesWithFiles(m), m.Hash
+	out.Elsewhere = &manifest.SavedElsewhere{Restore: m.Restore, ConfigCaptures: m.ConfigCaptures, LegacyConfigLanes: m.LegacyConfigLanes, Verify: m.Verify, HomeManager: m.HomeManager != nil, Version: m.Version}
+	// No run acts on an app that waits. It names it, also here.
+	out.WaitingApps = m.WaitingApps
 	for _, a := range m.Apps {
 		out.Apps = append(out.Apps, manifest.App{ID: a.ID, DisplayName: a.DisplayName, Driver: a.Driver, Refs: map[string]string{m.CaptureOS: a.Refs[m.CaptureOS]}})
 	}

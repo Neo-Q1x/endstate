@@ -186,10 +186,18 @@ func capturePortable(flags CaptureFlags, apps []capturedApp, out *captureManifes
 	values, unread := catalog.Capture(home, platform, rows, prior)
 	out.Settings = values
 	for _, note := range unread {
-		if !flags.exclusion.modules[note.ModuleID] {
-			warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		if flags.exclusion.modules[note.ModuleID] {
+			continue
+		}
+		warnings = append(warnings, unreadWarning(flags, catalog, platform, copies, note))
+		switch note.Reason {
+		case portable.ReasonUnreadable, portable.ReasonMigrationPending, portable.ReasonVersion, portable.ReasonCopyUnknown:
+			if !flags.Share && !flags.Portable && !flags.Sanitize && !slices.Contains(out.UnreadSettings, note.ModuleID) {
+				out.UnreadSettings = append(out.UnreadSettings, note.ModuleID)
+			}
 		}
 	}
+	slices.Sort(out.UnreadSettings)
 	return warnings
 }
 
@@ -403,6 +411,18 @@ func (packages settingPackages) inspect(mf *manifest.Manifest, catalog portable.
 	}
 	home, _ := os.UserHomeDir()
 	return catalog.InspectAll(home, platform, owners, selected)
+}
+
+// settingName tells one preference of a setup from the others.
+func settingName(s portable.Result) string { return s.AppID + "\x00" + s.ModuleID + "\x00" + s.ID }
+
+// owned gives, by settingName, the preferences that belong to one of packages.
+func (packages settingPackages) owned(mf *manifest.Manifest, catalog portable.Catalog, filter string) map[string]bool {
+	names := map[string]bool{}
+	for _, obs := range packages.inspect(mf, catalog, filter) {
+		names[settingName(obs.Result)] = obs.Result.Reason != "setting_owner_unavailable"
+	}
+	return names
 }
 
 // settingRestoreDisabled is the reason for a setting the run left alone because
@@ -868,7 +888,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 	}
 	held = append(held, interrupted.warnings(catalog, "not undone", changes, waiting)...)
 	held = append(held, unread...)
-	notes.add(held...)
+	notes.addChanged(held...)
 	if removePackages {
 		// The packages are checked before anything changes. A live run lists only what it did.
 		preview := flags
@@ -921,7 +941,7 @@ func undoSettings(notes *commandNotes, flags RollbackFlags, selected []*provisio
 		recordErr = writeUndone(path, undone)
 	}
 	said := failed.warnings(catalog)
-	notes.add(said...)
+	notes.addChanged(said...)
 	if recordErr != nil {
 		return fail(envelope.NewError(envelope.ErrRollbackFailed, fmt.Sprintf("Cannot record in %s which preferences were undone: %v. No package was removed. Check that Endstate can write that file, then undo again.", undonePath(path), recordErr)))
 	}

@@ -25,7 +25,8 @@ import (
 const (
 	planFilesRestored = "restored" // its restore entries run there
 	planFilesByHand   = "by_hand"  // nothing restores them
-	planFilesStay     = "stays"    // whole files do not go to another system
+	planFilesPartly   = "partly"   // some come from the other system, and Staying has the rest
+	planFilesStay     = "stays"    // none comes from the other system
 	planFilesUnknown  = "unknown"  // the other computer decides, or the file does not say
 )
 
@@ -51,6 +52,8 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	if len(catalog) == 0 {
 		return nil, catalogUnavailableError(goos, resolveRepoRootFn())
 	}
+	setup := newRestoreEntryOwners(catalog, flags.Manifest, "")
+	takeSaved(mf, catalog, goos, setup)
 	addModuleRows(mf, catalog, nil, "", goos)
 	whole := *mf // for the owners, which --only and the placement do not change
 	runs := restoreOn(mf, catalog, goos)
@@ -73,7 +76,8 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 	placement.decorate(result)
 	describePackages(result, mf.Apps, goos)
 	result.Target, result.fileApps = goos, fileApps
-	appendCommandWarnings(result, outsideIncludes(&whole))
+	appendCommandWarnings(result, aboutTheSave(&whole))
+	appendCommandWarnings(result, outsideHomeFiles(mf, goos))
 
 	// Each app that placement left installs, or no module names its package.
 	for _, seen := range portable.Catalog(catalog).InspectNew(goos, mf.Apps, mf.Settings) {
@@ -86,12 +90,29 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 			packages[a.Mapping.SourceID] = a.ID
 		}
 	}
-	owned := modulesOfRows(&whole, catalog, packages)
+	var only *onlySettings
+	if flags.Only != "" {
+		only = &chosen
+	}
+	result.Staying = chosenStaying(stayingOn(&whole, catalog, goos), "", only)
+	owned, rows := modulesOfRows(&whole, catalog, packages), planRowsOf(result.Actions, mf, runs)
 	for _, id := range savedModules {
 		if flags.Only != "" && !chosen.modules[id] {
 			continue // of an app that this run leaves out, or of none
 		}
-		m := planModule(id, mf, catalog, goos, runs, owned[id], result.Actions)
+		m := planModule(id, mf, catalog, goos, owned[id], rows)
+		for _, item := range result.Staying {
+			if item.ModuleID == id {
+				m.Staying = append(m.Staying, item)
+			}
+		}
+		switch {
+		case len(m.Staying) == 0:
+		case m.Files == planFilesRestored:
+			m.Files = planFilesPartly
+		case m.Files == planFilesByHand: // the save has files of it, from another system
+			m.Files = planFilesStay
+		}
 		result.Modules = append(result.Modules, m)
 	}
 	if flags.Only != "" {
@@ -99,11 +120,16 @@ func planForNewComputer(flags PlanFlags, emitter *events.Emitter) (interface{}, 
 		runs = chosen.entries(runs)
 		appendCommandWarnings(result, chosen.warnings)
 	}
+	coming := make([]ApplyAction, len(result.Actions))
+	for i, a := range result.Actions {
+		coming[i] = ApplyAction{ID: a.ID, Status: map[bool]string{true: "to_install"}[a.PlannedAction == "install"]}
+	}
+	appendCommandWarnings(result, setup.foreignPlaces(crossingLanes(runs, "", only), programsThere(goos, false, coming, mf.Apps, catalog)))
 	appendCommandWarnings(result, notCarriedOn(mf, catalog, goos))
 	appendCommandWarnings(result, restoreWithoutModule(runs))
 	appendCommandWarnings(result, homeSecretsWarning(mf, catalog, goos, nil))
 	if mf.DroppedConfig {
-		appendCommandWarnings(result, projectHostConfig(mf, nil))
+		appendCommandWarnings(result, droppedConfigWarnings(mf, catalog, goos))
 	}
 	return result, nil
 }
@@ -240,35 +266,62 @@ func modulesWithFiles(mf *manifest.Manifest) (ids []string) {
 	return ids
 }
 
-// planModule says what happens to the saved files of one module on goos. runs has
-// the restore entries that apply runs there, and rows the rows that own its settings.
-func planModule(id string, mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, runs []manifest.RestoreEntry, rows []string, actions []planner.PlanAction) PlanModule {
+// planRows is what planModule asks of the rows of a plan. A file can hold thousands of them and of
+// modules, so no module goes through all rows.
+type planRows struct {
+	actions       []planner.PlanAction
+	byApp         map[string][]int // of actions
+	sets, entries map[string]bool  // the modules of the config sets, and of the restore entries
+	unnamed       bool             // a restore entry names no module
+}
+
+// planRowsOf takes runs, the restore entries that apply runs on that computer.
+func planRowsOf(actions []planner.PlanAction, mf *manifest.Manifest, runs []manifest.RestoreEntry) planRows {
+	rows := planRows{actions: actions, byApp: map[string][]int{}, sets: map[string]bool{}, entries: map[string]bool{}, unnamed: slices.ContainsFunc(runs, withoutModule)}
+	for i, action := range actions {
+		rows.byApp[action.ID] = append(rows.byApp[action.ID], i)
+	}
+	for _, set := range mf.ConfigCaptures {
+		rows.sets[set.ModuleID] = true
+	}
+	for _, entry := range runs {
+		rows.entries[entry.FromModule] = true
+	}
+	return rows
+}
+
+// planModule says what happens to the saved files of one module on goos. owners are the rows that own
+// its settings, each one once.
+func planModule(id string, mf *manifest.Manifest, catalog map[string]*modules.Module, goos string, owners []string, rows planRows) PlanModule {
 	_, name, _ := strings.Cut(id, ".")
 	m := catalog[id]
 	if m != nil {
 		name = resolveModuleDisplayName(m)
 	}
 	row := PlanModule{ModuleID: id, DisplayName: name, AppIDs: []string{}}
-	for _, a := range actions {
-		if slices.Contains(rows, a.ID) {
-			row.AppIDs = append(row.AppIDs, a.ID)
-		}
+	var places []int
+	for _, app := range owners {
+		places = append(places, rows.byApp[app]...)
+	}
+	slices.Sort(places)
+	for _, i := range places {
+		row.AppIDs = append(row.AppIDs, rows.actions[i].ID)
 	}
 
 	switch {
 	case mf.CaptureOS == "":
 		row.Files = planFilesUnknown
-	case mf.CaptureOS != goos:
+	case mf.CaptureOS != goos && !rows.entries[id]:
 		row.Files = planFilesStay
-	case slices.ContainsFunc(mf.ConfigCaptures, func(set manifest.ConfigCapture) bool { return set.ModuleID == id }):
+	case rows.sets[id]:
 		// The versions on that computer decide whether a config set fits.
 		row.Files = planFilesUnknown
-	case !slices.ContainsFunc(runs, func(entry manifest.RestoreEntry) bool { return entry.FromModule == id }):
+	case !rows.entries[id]:
 		row.Files = planFilesByHand
-		if slices.ContainsFunc(runs, withoutModule) {
+		if rows.unnamed {
 			row.Files = planFilesUnknown // an older file did not say whose entries these are
 		}
-	case goos == modules.PlatformLinux && flatpakModule(catalog, id) != nil && !slices.ContainsFunc(actions, func(a planner.PlanAction) bool {
+	case goos == modules.PlatformLinux && (mf.CaptureOS != goos || flatpakModule(catalog, id) != nil) && !slices.ContainsFunc(rows.actions, func(a planner.PlanAction) bool {
 		return a.PlannedAction == "install" && slices.Contains(m.SourceIdentities(), modules.PackageIdentity(goos, a.Driver, a.Ref))
 	}):
 		row.Files = planFilesUnknown // placeFiles wants a copy of the app
