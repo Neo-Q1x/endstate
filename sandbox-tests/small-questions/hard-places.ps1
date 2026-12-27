@@ -23,7 +23,8 @@ function Test-Case([string]$name, [string]$type, [string]$target, [byte[]]$old, 
   [IO.File]::WriteAllBytes("$setup/configs/example/file", $new)
   if ($old) { New-Item -ItemType Directory -Force (Split-Path $real) | Out-Null; [IO.File]::WriteAllBytes($real, $old) }
   $entry = @{ type = $type; source = './configs/example/file'; target = $target; backup = $true }
-  @{ version = 1; name = 'example'; apps = @(); verify = @(); restore = @($entry) } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$setup/manifest.jsonc"
+  $json = @{ version = 1; name = 'example'; apps = @(); verify = @(); restore = @($entry) } | ConvertTo-Json -Depth 6
+  [IO.File]::WriteAllText("$setup/manifest.jsonc", $json)
   $held = if ($before) { & $before $real }
   $done = Engine @('restore', '--manifest', "`"$setup/manifest.jsonc`"", '--enable-restore', '--json')
   if ($held -is [IDisposable]) { $held.Dispose() }
