@@ -2,7 +2,7 @@
 
 **Status:** Draft
 **Version:** 1.0
-**Last Updated:** 2026-10-19
+**Last Updated:** 2026-12-24
 
 ## Purpose
 
@@ -14,11 +14,11 @@ This contract exists because config restore is the one area where Endstate can c
 
 ## Core Safety Rule
 
-**Existing files are never overwritten without explicit user awareness.**
+**A run changes no existing setting unless the person turned restore on, and it backs up every target that it changes.**
 
-If a restore target already exists on the machine, the default behavior is to skip it. Overwriting requires either:
-- Advanced mode review with per-path selection, or
-- Explicit "overwrite all" confirmation in the default flow
+`apply` and `restore` run no restore entry without `--enable-restore`. `rebuild` asks for `--confirm` and restores unless `--no-restore` is given. No command writes to a target that is no place on this computer: one in which a variable stays, such as `%NAME%`, one with a variable that has no value, such as `$NAME`, one with the separators of Windows on Linux or macOS, or one that is no full path after every variable has its value. It judges the target as the setup has it, never the value of a variable or the name of the home folder. Text between two `%` is a variable when it is a whole part of the path, or when a variable can have this name. So a percent-encoded name, such as `caf%C3%A9`, holds none. Its item has the status `failed`. A target that differs from the saved setup is backed up and then changed, and `revert` brings the earlier state back. A target that has the saved state already stays as it is.
+
+**Variables in a path.** A target or source of a restore entry can have `$NAME` and `${NAME}`, on Windows `%NAME%` too, and `~` at its start for the home folder. A capture, `export` and `manual.verifyPath` read the variables of a path in the same way. The engine reads the path once and puts the value of each variable in as it is: a `$` or a `%` in a value, such as in the name of a home folder, is a part of the name. A `$NAME` without a value gives nothing, and a `%NAME%` without a value stays. There is no sign that keeps the `$` of a `$NAME` as text. A path that a restore recorded is a path already, so `revert` replaces nothing in it.
 
 ---
 
@@ -40,15 +40,25 @@ Application versions are evidence used to select config generations; they are no
 
 Same-generation transfer is direct. Different generations require one explicit, uniquely resolvable forward migration path in the same config set. Generation `order` proves direction but never creates an edge; a lower-order target is an unsupported downgrade. No path, ambiguous path, changed/unaccepted source fingerprint, or missing current-catalog knowledge remains incompatible/unknown rather than guessed.
 
-The engine never chooses a newest side-by-side instance. It auto-selects only one viable target or one unique exact-version target. Otherwise it reports `ambiguous_target_instance` until the caller supplies `--restore-target <captureId>=<targetInstanceId>`. Module-level `--restore-filter` applies first. The word `_manifest` in the filter selects what belongs to no module: the manifest's own `homeManager` configuration, and restore entries that the engine's catalogue does not confirm for the module that they name, or that name none. A filter without the word leaves them out (see *Which restore entries a filter selects* in the CLI JSON contract). Invalid mapping syntax, duplicate capture mappings, and unknown/non-targetable capture IDs return `INVALID_RESTORE_TARGET` with engine-authored message and remediation before installation or config mutation; a mapped target absent/incompatible after final post-install detection skips only that set.
+A restore never chooses the newest of several side-by-side targets. It auto-selects only one viable target, one unique exact-version target, or the one that belongs to the only installed version of the app. When a save holds several versions, only the newest of them goes into a target of another version, after a backup, and the answer names the others. Without a mapping, settings go only into the folder of the same version, or into that of the installed version. When the installed version is not known, settings of another version go into the newest folder only if no other free folder could take them. If several could, the reason is `ambiguous_target_instance`. When the installed version has no folder yet, they wait for its first start with the reason `first_start_needed`. The whole files of LibreOffice wait in the same way until its settings file has the sign of a first start, because that start would replace some of them. They also wait when the engine cannot read that file. What the setup itself writes there without a module does not wait, and gets the warning `restored_before_first_start`. A target of the installed or a newer version that gets nothing is named, with the option that fills it, because it can hold settings that are newer than the save (see *Explicit Target Mapping* in the CLI JSON contract). Otherwise it reports `ambiguous_target_instance` until the caller supplies `--restore-target <captureId>=<targetInstanceId>`. Module-level `--restore-filter` applies first. The word `_manifest` in the filter selects what belongs to no module: the manifest's own `homeManager` configuration, and restore entries that the engine's catalogue does not confirm for the module that they name, or that name none. A filter without the word leaves them out (see *Which restore entries a filter selects* in the CLI JSON contract). Invalid mapping syntax, duplicate capture mappings, and unknown/non-targetable capture IDs return `INVALID_RESTORE_TARGET` with engine-authored message and remediation before installation or config mutation; a mapped target absent/incompatible after final post-install detection skips only that set.
 
 Source provenance comes from the bundle and remains immutable. Target discovery, current generation definitions, and migration edges come only from the trusted catalog snapshot pinned for the run. Bundle-supplied module snapshots are inspectable but never executable or authoritative.
 
 Every result preserves a portable, non-secret `sourceInstance` and a non-null `targetCandidates[]` containing portable target identity and version evidence. Host-local target roots and locators remain internal engine data. The engine authors `label`, `message`, nullable `remediation`, and all technical detail; GUI consumers render those values verbatim and never reconstruct them from application versions, candidates, module rules, or bundle data. The one exception is the summary line for rows that need no decision, defined in `gui-integration-contract.md`, "Locked Default Labels".
 
-Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
+Stable per-set reasons include compatibility causes plus `restore_filtered`, `restore_not_enabled`, `target_detection_failed`, `staging_validation_failed`, `backup_failed`, `journal_intent_failed`, `commit_failed`, `target_validation_failed`, `journal_completion_failed`, `settings_strategy_unavailable`, `home_manager_import_required`, `home_files_would_be_removed`, `desktop_change_refused`, `setting_conflict`, `app_running`, `process_observation_failed`, and `already_up_to_date`. A missing reason or remediation is serialized as `null`.
 
 Preflight rejects selected config sets whose concrete target paths are equal or overlap by parent/child containment, and rejects multiple captured sets competing for one target instance/config set. Neither colliding set mutates its target.
+
+The same check covers flat modules and restore entries that name no module. Such an entry never stops a
+module. When it meets a place of a module that the run restores, only the entry is held back: at the
+same place, in it or around it, also when the entry or the module only deletes files. The run restores
+the module, writes nothing of the entry, and gives the warning `restore_entry_beside_module`. The item of the entry
+is `failed` with the reason `target_collision`, and the warning has the same `target`. The entry
+stays in the setup. `--restore-filter _manifest` restores it, with every other entry that names no module;
+that can write over the settings of a module. What the run refuses to restore of a module, such as a file
+that is too large or missing, holds back no entry. Two modules that meet stop each other as before, and so do
+two entries that name no module.
 
 The engine joins flat Home Manager placements and direct targets in that same
 collision check. It compares lexical paths and resolved ancestor aliases before
@@ -65,29 +75,56 @@ Host-path validation canonicalizes fixed operating-system root aliases before wa
 
 On Linux and macOS, a link that is a proper ancestor of the user's home directory, such as `/home` linking to `/var/home` on image-based desktops, is the user's own layout. The home directory is the lexical `$HOME` that `os.UserHomeDir` returns, never a resolved path. Portable settings, capture, restore, verify, undo and the state directory accept the ancestor link. The home directory itself and every link below it remain rejected. Windows rejects every reparse point.
 
-### onConflict Field
+### Existing Targets
 
-Each restore entry supports an `onConflict` field:
+With restore turned on, a selected entry brings its target to the saved state, also when the target exists already:
 
-| Value | Behavior | Default |
-|-------|----------|---------|
-| `skip` | Only restore if target does not exist | **Yes (default)** |
-| `backup-and-overwrite` | Create backup, then overwrite | No |
-| `overwrite` | Overwrite without backup (destructive) | No |
+| Target | What the engine does | `status` |
+|--------|----------------------|----------|
+| Does not exist | Writes it | `restored` |
+| Exists with the saved content | Writes nothing and makes no backup | `skipped_up_to_date` |
+| Exists with other content | Copies it to `state/backups/<runID>/`, then writes it | `restored`, with `targetExistedBefore`, `backupCreated` and `backupPath` |
 
-When `onConflict` is not specified, the engine treats it as `skip`.
+`copy` replaces the content of a file. In a folder it writes the files that the setup has and leaves the others there. A merge or an append changes the existing file and keeps the rest of it. No entry can ask for another rule, and no mode overwrites without a backup. A person who wants to keep the file of this computer leaves the settings out with `--restore-filter` or `--only`, or takes the run back with `revert`.
 
-### Value-level `registry-set`: backup-and-overwrite (exception to default-skip)
+**Ordinary files only.** An entry of the type `copy`, `append`, `merge-json` or `merge-ini` whose target is a folder where a file has to be, a pipe, a device or a socket is `failed`, also in a preview, and nothing is read from it or written to it. An entry of the type `copy` for a folder is `failed` when its target is in that folder. A manifest that `includes` names, and each file of an unpacked save, has to be an ordinary file too.
 
-The file-based restore strategies default to **skip**: when a target already
-exists it is left untouched unless the action opts into overwrite. The
-value-level `registry-set` strategy (Windows OS-settings tier) is an explicit,
-documented **exception**: its default is **backup-and-overwrite**.
+**The rights of a file (Linux and macOS).** These are the rights that `chmod` sets; an access list of a file does not come back with them. A file that is there never allows other people more after a restore than before. After `append`, `merge-json` and `merge-ini` it has the rights that it had. After `copy` other people have only the rights that both the file and the saved one give them, and the owner also keeps the rights that they had. A new file has the rights of the saved one after `copy`, and `0644` after the other three. Config sets keep the rights of an existing file.
 
-A `registry-set` action targets exactly one named value under an HKCU key.
-Because a single OS-preference value has no merge or partial-update semantics,
-"skip an existing value" would make the declared desired state unreachable.
-Instead, `registry-set`:
+**`merge-ini`** changes only the keys that the setup has:
+
+- A line of this computer goes only as a line of the old value of such a key. Each other line keeps its bytes, its place in the order and its section; only the line end of the last line can change. The encoding stays. A key whose value is already the one of the setup keeps its lines.
+- The value of a key is what stands beside it, and the lines below that are further in than the key when nothing stands beside it or when at least one of them has no name before `=`. An address and an option such as `--name=1` count as lines without a name here. A value is replaced whole, with the comments and the empty lines between its lines.
+- A key that repeats in its section is one list: the lines of the setup replace all lines of that key, in the order of the setup. Names that differ only in case are two keys, because some apps tell them apart.
+- A line that is no key is added to its section, unless the file of this computer has it there already. New lines stand at the end of their section, and new sections at the end of the file.
+- One line `name: value` without `=`, or with an address as its value, in either file, says that `:` separates the keys of both files, as `=` does. A line `name:value` without the space and without `=` is a line that is no key.
+- When this computer has no such file, the file of the setup comes as it is. A file of the setup that has only comments and section names changes nothing in a file that exists.
+
+A merge is never refused when the two files are identical, when this computer has no such file or an empty one, or when the file of the setup can be read as text and has only comments and section names, without a lone carriage return as named below. Otherwise the entry is `failed` and writes nothing when one of the files:
+
+- cannot be read as text, for example because it has zero bytes;
+- has a lone carriage return inside a line, or in a comment before a name or a section;
+- has a value that starts with `"`, has an odd number of these marks, and does not end with one or has nothing else, such as `text="` or `size="5`, also when no line below belongs to it;
+- has a value that starts with `<<<`, so a file with a text between `<<<TAG` and `TAG` is refused for every change;
+- has a line that ends with `\`, and right below it a line of text that is no key, is no section and does not belong to the same value. An option and an address count as no key here;
+- has a section name, or another line that starts with `[` and has no `=`, that is further in than a line above it in its section, such as the command `[ -f file ]`. A comment is no such line above.
+
+It is also `failed` when:
+
+- only one of the files is in UTF-16, or one is UTF-8 throughout, with letters outside ASCII, and the other is not UTF-8 throughout;
+- a value of this computer would be replaced or go, a line below its first one can have a name before `=`, or before a `:` that stands before it, with or without a space, and the setup does not set the same setting. It does only when it has a line, in its value for the key or as a key of the section, with the same names separated in the same way: the text before `=`, before the first `:`, before the first `:` with a space behind it, and before the last `:` when none has a space. So `x=1`, `x: 1` and `x:1` are three settings here, and `editor: vim` and `editor:size: 10` are two. At the start of a line, a drive letter as in `C:\folder`, and the scheme and the port of an address as in `https://host:80/folder`, are no names before `:`. A comment, an option, a time such as `12:30`, a host with a port, a folder in quotation marks, and an address with `=` or after other text count too;
+- `:` separates the keys, and a line `name: other=value` would go, or would be replaced by a line with other text before `=` or without `=`, or the other way round; an address after `:` is no such line;
+- the result, read again, would not have the values of the setup and all other values of this computer.
+
+Every refusal of a `merge-ini` step has the same text. It says that this step left the file as it is and wrote nothing, and it names the next step: without its file on this computer, the app gets the file of the setup as it is. It names no cause, because the lines that cannot be told apart can have more than one. The preview gives the same status and the same text as the run, for the same two files. A refusal that was not necessary costs the settings in this file: the file stays as it was, none of them is carried, and the person sets them in the app or takes that step. A merge that should have been refused can cost a setting of the person that nobody notices, so a doubtful file is refused.
+
+The merge knows no other way to continue a value, such as a quotation with `'` or one that starts later in the value. It reads the lines below as if there were no quotation, and the rules above hold for them. A line `name:value` of this computer stays beside a line `name: value` of the setup, and an app that allows a name only once can refuse such a file. An address with `=` that is no part of a value, such as `https://one.example/feed?id=1`, is a setting with the name `https://one.example/feed?id`: several of them are one list, and the lines of the setup replace it.
+
+A config set has the same text, with the name of the file before it. None of its files is written then.
+
+### Value-level `registry-set`
+
+A `registry-set` action (Windows OS-settings tier) targets exactly one named value under an HKCU key and follows the same rule. It:
 
 1. Records the prior value — its `REG_*` type and data, or the fact that it was
    absent — to `state/backups/<runID>/` **before** any write. This backup is
@@ -181,10 +218,10 @@ Each restore entry emits a result with:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `source` | string | Source path in bundle |
+| `source` | string | Source of the entry. For an archive it is the path as the setup has it, for a manifest file the path on this computer. A file of a saved set has the path below the `payloadRoot` of the set, or that root when a migration made the file |
 | `target` | string | Target path on system |
 | `status` | string | `restored`, `skipped_up_to_date`, `skipped_missing_source`, or `failed`. `cli-json-contract.md` defines each meaning under "Restore item status meanings". |
-| `reason` | string | Optional, in a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
+| `reason` | string | Optional. `target_collision` for a `failed` entry that names no module and met a place that another part of the setup writes. In a dry run only: `network_path_not_checked` when the source leads to a network share or the target names one, where a dry run does not look |
 | `targetExistedBefore` | boolean | Whether target existed before restore |
 | `backupCreated` | boolean | Whether a backup was created |
 | `backupPath` | string or null | Backup location if created |
@@ -192,9 +229,8 @@ Each restore entry emits a result with:
 ### CLI Flags
 
 - `--enable-restore` — required to activate restore (existing, unchanged)
-- `--restore-overwrite` — override `onConflict` to `backup-and-overwrite` for all entries
 - `--restore-target <captureId>=<targetInstanceId>` — repeatable explicit target selection for side-by-side generation-aware captures
-- No flag exists for `overwrite` without backup. Backup is always created when overwriting, also for an entry without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. This includes a folder that contains the folder where Endstate keeps its state.
+- No flag exists to overwrite without a backup. Backup is always created when overwriting, also for an entry without `backup: true`. When the target cannot be copied, the entry is `failed` and its target is unchanged. This includes a folder that contains the folder where Endstate keeps its state.
 
 ### Generation-Aware Staging and Config-Set Transactions
 
@@ -261,15 +297,16 @@ The default flow presents one toggle per app:
 
 1. Toggle is OFF by default for all apps (unchanged)
 2. Each app shows: number of config paths, how many targets already exist
-3. When toggled ON with existing targets: brief inline note — "Existing files will be skipped. Use Advanced to choose which to overwrite."
-4. Default behavior: `onConflict: skip` — only restores files that don't exist yet
+3. When toggled ON with existing targets: brief inline note that these are backed up and replaced, and that Advanced has the choice
+4. The engine backs up and changes every selected target that differs (see *Existing Targets*). It has no mode that leaves an existing target alone
 5. No jargon, no file paths, no technical detail
 
 For generation-aware payloads, the engine may expose multiple config sets or side-by-side target choices beneath one app. The GUI renders those engine-provided rows, labels, messages, remediation, technical details, and mappings verbatim; it does not inspect module rules, compare app versions, select generations, infer compatibility, or author replacement copy. The one exception is the summary line for rows that need no decision, defined in `gui-integration-contract.md`, "Locked Default Labels".
 
 Engine-authored default compatibility labels are locked:
 
-- `direct` → **Compatible**
+- `direct` → **Compatible**, or **Other version** when the target is of another version than the settings
+- the reason `other_version_chosen`, `only_another_folder_fits` or `first_start_needed` → **Not restored**
 - `migrate` → **Will be upgraded**
 - `unknown` or `legacy_unverified` → **Compatibility unknown**
 - `incompatible` → **Not supported**
@@ -279,10 +316,11 @@ Engine-authored default compatibility labels are locked:
 When user enables restore for an app without entering advanced mode:
 
 - Files that don't exist on the machine → restored
-- Files that already exist → skipped silently
-- Result screen shows what was restored and what was skipped
+- Files that already have the saved content → unchanged
+- Files that exist with other content → backed up, then changed
+- Result screen shows what was restored, what was already up to date, and where the backups are
 
-This is always safe. Worst case: nothing happens.
+`revert` brings the earlier state back.
 
 ---
 
@@ -360,7 +398,7 @@ When global Advanced Mode is disabled:
 │                                                 │
 │ Lightroom Classic                               │
 │   ✔ 12 settings restored                       │
-│   — 2 skipped (already exist)                   │
+│   — 2 already up to date                        │
 │   — 12 not in bundle                            │
 │                                                 │
 │ VSCodium                                        │
@@ -397,25 +435,21 @@ Revert button available from:
 
 ### INV-RESTORE-SAFETY-1: No Silent Overwrites
 
-Existing files are never overwritten unless:
-- User explicitly selected them in advanced mode, OR
-- User explicitly confirmed "overwrite all" in a confirmation dialog
+Existing files are never overwritten unless the person turned restore on: with `--enable-restore` on `apply` and `restore`, with `--confirm` on `rebuild`, or with the choice in the app that sets one of them. The result names each target that was changed and its backup.
 
 Violation of this invariant is a critical bug.
 
 ### INV-RESTORE-SAFETY-2: Backup Before Overwrite
 
-When an existing file is overwritten, a backup is always created. There is no code path that overwrites without backup. The `overwrite` (no backup) mode is engine-internal only and never exposed via GUI.
+When an existing file is overwritten, a backup is always created. There is no mode that overwrites without backup.
 
 ### INV-RESTORE-SAFETY-3: Revert Always Available
 
 After any non-dry-run restore, the revert action is immediately available. If journal creation fails, the restore itself must fail.
 
-### INV-RESTORE-SAFETY-4: Default is Skip
+### INV-RESTORE-SAFETY-4: Default is Backup and Replace
 
-If no `onConflict` is specified and no user override is active, existing files are skipped. This is the engine default, not just a GUI behavior.
-
-**Exception:** the value-level `registry-set` strategy defaults to backup-and-overwrite (see "Value-level `registry-set`" above). It is reversible by construction — a mandatory pre-write backup of the single prior value, with restore-or-delete on revert — and never alters file-restore behavior.
+With restore turned on, a selected target that exists and differs from the saved setup is backed up and then changed, without a further question. This is the engine default for every strategy, `registry-set` included. A target that has the saved state already is not written and gets no backup.
 
 ### INV-RESTORE-SAFETY-5: Advanced Never Required
 
@@ -464,17 +498,18 @@ Config paths shown to users derive from:
 | Term | Meaning |
 |------|---------|
 | Restore | Copy config from bundle to system |
-| Skip | Target exists, not overwritten |
+| Skip | Target has the saved state already, or the person left it out |
 | Overwrite | Target exists, backup created, then replaced |
 | Revert | Undo last restore using journal backups |
 | New | Target doesn't exist, safe to restore |
-| Exists | Target already on system, requires explicit selection to overwrite |
+| Exists | Target already on system, backed up before it is changed |
 
 ---
 
 ## What This Contract Does NOT Cover
 
 - Capture flow (separate concern)
+- The copies that Endstate keeps of the saves of a computer. They hold what a person can set up again, and no backup of a target. `saves undo` changes which of them counts, and nothing on the computer (see [cli-json-contract.md](cli-json-contract.md#command-saves))
 - Export/bundle creation (see config-portability-contract.md)
 - Module curation and discovery (engine concern)
 - Selective capture (future: capture only specific paths)
@@ -484,7 +519,7 @@ Config paths shown to users derive from:
 ## Stability Rule
 
 Any change that alters:
-- Default `onConflict` behavior
+- What a restore does with an existing target
 - Overwrite confirmation requirements
 - Backup guarantees
 - Revert availability

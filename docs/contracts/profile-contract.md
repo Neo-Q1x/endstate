@@ -25,8 +25,23 @@ A zip container — written as `<name>.endstate`, and still accepted as `<name>.
 │   ├── <module-id>/
 │   │   └── <files...>
 │   └── ...
+├── app-looks/              # Makers and icons of the apps (optional)
+│   ├── index.json
+│   ├── 1.png
+│   └── ...
 └── metadata.json           # Capture metadata
 ```
+
+**`app-looks/`** holds what a screen shows of the apps. Both layouts can have it. It is no part of the manifest, so it changes no hash, and a save without it is complete. `index.json` names the maker and the icon file of each app by its `id` in the manifest:
+
+```json
+{ "apps": { "example-notes": { "maker": "Example Software", "icon": "1.png" } } }
+```
+
+- An icon is a PNG of at most 128 pixels on each side and 64 KiB. All icons of a save have at most 8 MiB. The engine draws and numbers these files itself, so they hold the picture and nothing else.
+- With `--share`, the folder has nothing of an app that no package manager knows. With `--portable`, there is no folder.
+- A reader MUST take the folder for the data of a stranger. The engine follows no link, reads only its own file names, and decodes and writes each icon anew. An entry that is damaged, too large or there twice counts as absent, without an error or a warning. To show icons, use `plan` or `profile inspect`, and do not read the folder.
+- `apply` and `rebuild` do not unpack the folder. An engine that does not know it ignores it.
 
 Generation-aware payloads use stable capture IDs and include inspectable provenance:
 
@@ -72,6 +87,8 @@ A directory containing at minimum `manifest.jsonc`:
 
 An unzipped zip bundle is a valid loose folder profile.
 
+A bundle is read as its archive. The engine takes these files from the archive: the source of each `restore` entry, each file in `homeManager.settings.files`, the file of `homeManager.config`, and the payload and the module copy of each captured set. A bundle that names one of them elsewhere is refused, or that part is left out (`config_not_carried` in the CLI contract). With `--export DIR` in `restore` or `apply`, the source of a `restore` entry comes from DIR when DIR has it. A bundle with `includes` is refused. This is about where files come from, not about what a setup does. A setup also names the places where it writes and deletes, and a path in it can be on another computer. The engine does not refuse a setup for these things, and the list is not complete: a package reference and `homeManager.flake`, which it hands on and which can name a folder or an address; what `homeManager.config`, `homeManager.flake` and `homeManager.settings` make Home Manager run as the person; where the link of a secret leads and which text its variable gets; and whether a settings file holds commands for its program. For a folder or a plain setup file of version 1, `apply`, `rebuild` and `restore` do not require that the source of a `restore` entry or a file for Home Manager is inside its folder.
+
 ### Format 3: Bare Manifest (Legacy)
 
 A single `.jsonc`/`.json`/`.json5` file. Install-only — no config payloads.
@@ -87,9 +104,14 @@ Profile versioning follows these rules:
 - The `version` field is a **number** (not a string)
 - Version `1` remains supported for legacy/schema-v1 flat restore payloads
 - Version `2` is required when any generation-aware `configCaptures[]` record is present
+- Version `3` is written for a save that has an app in `leftOut` or in [`waitingApps`](#apps-that-wait), and for no other file. Its member `form` is `1` or `2`, and the rest of the file is read as that version. When the last such app is in the save again, the next save has version `1` or `2`
 - Future versions will be backward-compatible where possible
+- A new field needs a new version when its absence changes what is installed, saved, left out or removed: an engine that does not know the field must refuse the file, and never read it as if the field were not there. A field that only says more about what the file already holds needs none
+- `unreadApps` alone keeps version `1` or `2`: it names apps that the save does not hold, and its absence changes nothing that is saved. An engine that does not know it does not know `readSources` either, and a save without `readSources` counts as one that read no source completely
+- A save of version `1` or `2` that has `leftOut` comes from a build between two releases. Endstate reads it as it is, and writes version `3` at its next save
+- `manifestVersion` in `metadata.json` and in the answers of the commands is the form, `1` or `2`, also for a save of version `3`
 
-New engines explicitly dispatch and validate versions 1 and 2. Version-2 data that is malformed never falls back to version-1 restore behavior. Released version-1 engines may still process application declarations and explicit legacy lanes, so generation-aware payload safety comes from structural isolation: v2 payloads have no flat restore entry.
+New engines explicitly dispatch and validate versions 1 and 2, and a file of version 3 by its `form`. Version-2 data that is malformed never falls back to version-1 restore behavior. Released version-1 engines may still process application declarations and explicit legacy lanes, so generation-aware payload safety comes from structural isolation: v2 payloads have no flat restore entry.
 
 ---
 
@@ -101,7 +123,7 @@ A file is considered a **valid profile manifest** if and only if:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `version` | number | Must be supported integer `1` or `2` |
+| `version` | number | Must be supported integer `1` or `2`, or `3` with `form` |
 | `apps` | array | Array of app entries (may be empty) |
 
 ### Optional Fields
@@ -117,6 +139,120 @@ A file is considered a **valid profile manifest** if and only if:
 | `exclude` | `string[]` | Package refs to remove from merged app list (composition); an app that carries one for any platform is removed |
 | `excludeConfigs` | `string[]` | Config module IDs to suppress from restore (composition) |
 | `configCaptures` | array | Version-2 per-instance/per-config-set provenance and payload records; required for version 2 |
+
+### What a Capture Saw
+
+`capture` writes two fields for each entry of `apps`. They record what the computer had. They ask for nothing, so `apply` and `verify` ignore them, and a file for others has neither (see *Version capture and pinning* in [cli-json-contract.md](cli-json-contract.md)).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `seenVersion` | string | The installed version, as its source writes it. Absent when the source gave no exact version |
+| `seenSource` | string | Where the app came from on that computer. It can differ from the install that `refs` and `driver` name |
+
+`seenSource` is `winget`, `msstore`, `chocolatey`, `flatpak`, `snap`, `brew`, `dnf`, `apt`, `zypper` or `pacman` for a package manager. `uninstall_list` is an app that only the Windows list of installed software has. `nix` is the profile of Endstate, and `nix_user` the person's own Nix profile. `other` is a program that no package manager reported. A reader treats a word that it does not know as a source of its own. A file without the fields is valid. The field `version` is the version that a person asked for, and only `capture --pin` on Windows writes it.
+
+### What a Capture Read and Left Out
+
+`capture` also writes five fields for the save as a whole. A later comparison of the computer with the save uses them to tell a new app from one that was left out. They ask for nothing, so `apply` and `verify` ignore them. A file without them is valid. A file made with `--share`, `--portable` or `--sanitize` has none of them.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `leftOut` | array | The apps that the capture found and that `--only`, `--exclude` or `--exclude-store-apps` kept out of the save, by `source` and `ref`, with `name`, `key`, `publisher` and `version` when they are known. `also` has earlier values of the same app, or its other entries of the uninstall list, in the same form. `by` on the entry and on each name of `also` says who gave that name. A save that has this field has `version` 3. Absent when there are none |
+| `waitingApps` | array | Only in a kept save: the apps that [wait](#apps-that-wait). Absent when there are none |
+| `readSources` | `string[]` | The sources of which the capture knows all apps: each one that answered, and each one that is not installed and has no app in the save. Absent when there are none |
+| `unreadApps` | array | The apps that are on the computer and that the save does not hold, by `source` and `ref`, because their source could not read them. Or nobody could say which app it is: a package without a name in an update, or an entry of the uninstall list that can belong to a package whose manager failed or gave no details. A later comparison does not call it new. Absent when there are none |
+| `unreadSettings` | `string[]` | The modules whose settings the capture could not read, or only in part. `*` stands for all of them: the capture had no catalogue of settings. Absent when there are none |
+| `computerId` | string | 128 random bits as 32 lowercase hexadecimal digits, the same in each save of one user on one computer. It says nothing about the computer. Absent when the engine could not read or write it |
+
+```jsonc
+{
+  "leftOut": [
+    { "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "key": "ExampleMixer_is1", "publisher": "Example", "by": "person" },
+    { "source": "uninstall_list", "ref": "ExampleStudio_is1", "name": "Example Studio", "key": "ExampleStudio_is1", "publisher": "Example", "by": "person" }
+  ],
+  "readSources": ["chocolatey", "uninstall_list", "winget"],
+  "computerId": "0123456789abcdef0123456789abcdef"
+}
+```
+
+`source` and `readSources` use the words of `seenSource`, in small letters. `ref` is the name that the app has in that source, which can differ from the install in `refs`. From `source` alone a reader knows what kind of name `ref` is, and no entry has an empty `ref`:
+
+- `uninstall_list`: the key of the entry.
+- `nix`, `nix_user` and `other`: an ID of Endstate and no package, because the reference of a Nix package changes with each package set. It is the ID that the capture gave the app: the name of the package or the program, and when another app of that capture has this ID already, the name of its source after it, and then a number. So it is the ID of the row of the app, unless a person gave the row another one. A computer that has another app with the same name can give the app another ID, and the entry does not find the app there.
+- `by_hand`: the ID of the row in this save, for an app whose row has no other name by the rule below. The entry counts for a save that has this row.
+- Every other source: the name of the package there, with `cask:` in front of a Homebrew cask. This is also the package of an app that only another system installs: a save from Windows that is kept on Linux leaves such an app out as `winget` with its package there.
+
+One rule gives a row of a save its name in `leftOut`. It reads the row alone, so `capture --update`, `saves keep` and `saves refresh` write the same name for one row, on every system:
+
+1. `uninstall_list` with the key, when `seenSource` is `uninstall_list`, or when the row has no `seenSource`, no package in `refs`, and `fingerprint`.
+2. `nix`, `nix_user` or `other` with the ID, when `seenSource` is that source.
+3. Any other `seenSource` with the package that the row has for that source: the one in `refs`, read in the order `windows`, `linux`, `darwin`, else the first name of that source in `equivalents`.
+4. Without `seenSource`, each package in `refs`, in that order. The first one is the name of the entry, and each other one is in `also` with `by` `source`. A Nix package stands there as `nix` with the ID of the row.
+5. `by_hand` with the ID of the row, when the row has none of these. That is also a row that has no package for its `seenSource`, and a row of the uninstall list without a key.
+
+A package in `refs` belongs to the manager that `driver` names. Without `driver` it is a package of Winget or of the Store on Windows, and of Nix on Linux and macOS. An app that a capture finds installed has the name that its source reports there, which is the reference that the capture writes into its row.
+
+`key` is the key of the app in the uninstall list of Windows, and `publisher` is its publisher there. That list shows the app also while its package manager does not answer. With `name` they show that an installed app can be the left-out one after an update that gave it another key. That is a likeness and no proof, so it moves no choice: the entry stays as it is, the installed app is in neither list, and `capture --update` asks with `uncertain_match_left_out` at each such change, until the person names the app with `--only` or `--exclude`. `version` is the installed version, from the uninstall list if that has one. It is there only when `name` alone does not tell which number in it is the version, as in `Example Notes 2`.
+
+An app of `leftOut` has one entry. When an update finds it under another name, key or source, the entry gets these values, and `also` keeps the earlier ones:
+
+```jsonc
+{
+  "source": "winget", "ref": "Example.Mixer", "name": "Example Mixer", "key": "ExampleMixer3_is1", "publisher": "Example", "by": "person",
+  "also": [{ "source": "uninstall_list", "ref": "ExampleMixer_is1", "name": "Example Mixer", "key": "ExampleMixer_is1", "publisher": "Example", "by": "source" }]
+}
+```
+
+A name is in `leftOut` or in `also` for one of two reasons, and `by` on the name says which one:
+
+| `by` | The name is there because |
+|------|---------------------------|
+| `person` | The person kept the app that had this name out of the save: a capture found it, and `--only`, `--exclude` or `--exclude-store-apps` kept it out, or its row left the save with `--exclude`. So is each further name of an entry that `--exclude` itself has. That is also an app that left because it is the same app as the one that the person named. The warning `excluded_same_app_left_out` names it in that run |
+| `source` | A package manager, the uninstall list or a row of the save gave the name for the installation that the person left out: another uninstall entry of the package, the package that has the entry, or the name that the save had for the app. Or the package catalogue names it as the same app in another source |
+
+- A name counts by `source` and `ref`: one name has one word in an entry, whatever its `key` is.
+- `person` stays whatever a later capture reads.
+- A name without `by` comes from a file that did not say it. Then the save does not say who gave the name, and no update makes up a word for it: the name gets one only when the person names that app, which makes it `person`. This engine writes these two words and no other. A reader takes a word that it does not know for a missing one.
+- Only the names of `leftOut` have `by`. The entry `mayBe` of an [app that waits](#apps-that-wait) has none, and `unreadApps` has none.
+- `by` says more about a name that the file already has, so it needs no new `version`.
+
+No command writes a name because an installed app only looks like a left-out one: there is no word for that. Such a likeness makes an app [wait](#apps-that-wait) or keeps it out of both lists, and the answer names it. An app that waits never gets into `leftOut` in that way: `saves keep` reads an entry that joins it with the entry that it can be without the names of the app, except a name that has `by` `person`.
+
+An app is not in `leftOut` when it is a runtime that `capture` passes over without `--include-runtimes`, or a distribution package that no catalogue entry knows. Settings that were left out are not there either.
+
+A source is absent from `readSources` when it failed, or when this capture did not ask it, for example because of `--driver`. `uninstall_list` is absent when the capture skipped that list, with the warning `inventory_union_skipped`. It skips the list when it did not ask Winget or got no answer from it. When only the details of a package are missing, the list was read: `readSources` names it, and `unreadApps` has the entries that nobody could assign. `other` is there only on Linux, where the capture looks for programs that no package manager reports.
+
+With `--update`, an app of `leftOut` stays out of the save, also when it is installed and no option names it. It comes back only when `--only` names it by its ID or as `<source>:<ref>`, or when the save holds it already. An app that could be a left-out one stays out as well, with a warning. The entry stays also while the app is not installed, and no update takes a field from it. A new capture, a scheduled save and a save by hand start a new list. `--update --only` adds the named apps and writes no new entry, because nobody left the other apps out. `--update --exclude` writes one for each app that it takes out, also for one that is not installed. How an update tells which app is which is in [cli-json-contract.md](cli-json-contract.md) under *Updating a Save*. `readSources` is about this capture alone.
+
+When `--update` reads a save of another computer, `leftOut` stays, because it is the choice of the person. An app that this capture did not find, or that `--only` did not name, loses `seenVersion` and `seenSource`, because they were about the other computer.
+
+### Apps that wait
+
+A kept save can hold an app that is in neither `apps` nor `leftOut`: a save by hand could not say whether the person left it out. See [An app that waits](cli-json-contract.md#an-app-that-waits).
+
+```jsonc
+{
+  "version": 3,
+  "form": 1,
+  "apps": [],
+  "waitingApps": [
+    {
+      "app": { "id": "example-tool", "refs": { "windows": "Example.Tool" }, "seenSource": "winget", "seenVersion": "1.4.0" },
+      "mayBe": { "source": "uninstall_list", "ref": "ExampleTool2_is1", "name": "Example Tool 2", "key": "ExampleTool2_is1", "publisher": "Example" }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `app` | The row that the app had in `apps`, whole: its ID, its hold and what the capture saw |
+| `mayBe` | The entry of `leftOut` that the app can be, in the form of `leftOut` |
+
+- Endstate writes `waitingApps` and `leftOut` only together with `version` 3. A save in which no app waits or is left out has version 1 or 2, so an engine that knows only those reads it.
+- An engine that knows only versions 1 and 2 refuses a save of version 3, with the message that the version is not supported. It never reads the save as if the app were not there, and never takes a left-out app into it.
+- `plan`, `apply`, `rebuild`, `restore` and `verify` read such a save. They leave the waiting apps alone, and one warning `apps_wait` names them in its message.
+- `saves keep` puts an app there. `capture --update` of a save that has one carries it on in its file, with version 3, until the save holds the app again or the person leaves it out. A new capture has no waiting app.
 
 ### Version-2 Config Capture Schema
 
@@ -237,7 +373,7 @@ First match wins. The default profiles directory is `Documents\Endstate\Profiles
    - **Bundles:** `*.endstate` and `*.zip` files (validate by checking for a `manifest.jsonc` entry)
    - **Loose folders:** directories containing `manifest.jsonc`
    - **Bare manifests:** `.json`, `.jsonc`, `.json5` files (excluding `*.meta.json`)
-3. Deduplicate: if a name appears in multiple formats, prefer bundle → folder → bare
+3. Keep every one of them, also when a name appears in several formats
 4. For each candidate:
    - Parse the manifest content
    - Ask the engine to validate against the versioned profile signature
@@ -311,30 +447,31 @@ When deleting a profile:
 ### Validate Command
 
 ```powershell
-endstate validate <path>
+endstate profile validate <path>
 ```
 
 - Validates the file against the profile contract
-- Prints clear errors and exits non-zero on invalid
+- Takes a bundle as its archive. `valid` is true when `plan` can load its setup. Otherwise `errors` has one row with the code and the message that `plan` gives: `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR` or `MANIFEST_VALIDATION_ERROR`
+- Exits with 0 when it could answer, also for a file that is not valid: `valid` holds the result, and `errors` says why
 - Prints the validated profile version on success
 
-### Apply/Preview Commands
+### Apply and Plan Commands
 
-Both `apply` and `preview` commands validate the manifest before execution:
+Both `apply` and `plan` validate the manifest before execution:
 - Invalid manifests are rejected with clear error messages
-- Validation uses the same `Test-ProfileManifest` function
+- Validation is the same as for `profile validate`
 
 ### Inspect Command
 
 ```powershell
-endstate profile inspect <manifest-path> --json
+endstate profile inspect <path> --json
 ```
 
-`inspect` accepts only an extracted manifest path. It can read extracted artifact files, allowed inspect-only includes, sibling capture/config metadata, verified `provenance/modules/` snapshots, and the trusted current module catalog through its pure loader. The catalog is enrichment-only: it cannot add ownership and inspection never invokes its matchers. Inspection does not accept or extract a bundle, resolve a profile name, or inspect a directory.
+`inspect` accepts the path of a bundle or of a manifest. For a bundle that it can read, it gives the same as for the manifest among its unpacked files, except for `profile.manifestPath`; it unpacks the bundle below the state folder of Endstate and removes the unpacked files before it answers. For a bundle, it does not say whether a settings file is missing or was changed. It can read the files of the artifact, allowed inspect-only includes, sibling capture/config metadata, verified `provenance/modules/` snapshots, and the trusted current module catalog through its pure loader. The catalog is enrichment-only: it cannot add ownership and inspection never invokes its matchers. Inspection does not resolve a profile name or inspect a directory.
 
 Inspect-only includes are relative `.json`, `.jsonc`, or `.json5` paths that resolve inside the root manifest directory. Absolute, extensionless/profile-name, directory, bundle, and root-escaping includes fail with `MANIFEST_VALIDATION_ERROR`; inspection never extracts them. It observes composition, applies root-only exact `exclude` package refs, of any platform, to Apps and root-only `excludeConfigs` to settings ownership, and ignores exclusions declared by included manifests.
 
-Inspection is an artifact-only boundary: it MUST NOT invoke drivers or matchers, detect current-machine state, plan, preview, apply, restore, or mutate any input. Missing input is a structured usage failure; missing, unparsable, and invalid manifests use the standard `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` JSON errors.
+Inspection is an artifact-only boundary: it MUST NOT invoke drivers or matchers, detect current-machine state, plan, preview, apply, restore, or mutate any input. Missing input is a structured usage failure; missing, unparsable, and invalid bundles and manifests use the standard `MANIFEST_NOT_FOUND`, `MANIFEST_PARSE_ERROR`, and `MANIFEST_VALIDATION_ERROR` JSON errors.
 
 ## Profile Inspection Semantics
 
@@ -386,7 +523,7 @@ All existing manifests that match the current structure continue to work:
 When introducing new versions:
 - Engine will support multiple versions simultaneously
 - GUI will use engine validation (single source of truth)
-- New optional fields do not require version bump
+- A new optional field needs no new version, unless its absence changes what is installed, saved, left out or removed (see [Manifest Schema Version](#manifest-schema-version))
 
 ### Generation-Aware Compatibility
 
@@ -506,7 +643,7 @@ Error: `INVALID_APPS_TYPE`
 
 The engine owns version dispatch and validation:
 - Single source of truth for validation
-- Used by `validate`, `apply`, `preview` commands
+- Used by the `profile validate`, `apply` and `plan` commands
 - Returns structured result with `Valid`, `Errors`, `Summary`
 - Pins the trusted current catalog for generation resolution and never treats bundle snapshots as executable authority
 

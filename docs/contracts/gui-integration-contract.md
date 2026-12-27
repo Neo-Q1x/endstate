@@ -195,6 +195,7 @@ endstate capabilities --json
       "parallelInstall": true,
       "configModules": true,
       "profileInspection": true,
+      "profileArchives": true,
       "jsonOutput": true,
       "manualApps": true,
       "hostedBackup": {
@@ -236,16 +237,19 @@ For generation-aware restore, `commands.apply.flags`, `commands.restore.flags`, 
 
 `features.desktopSettings` is the canonical gate for text about GNOME and KDE Plasma settings. `supported` is true on Linux and `backends` lists `gsettings` and `kconfig`. The GUI MUST treat an absent object as unsupported, MUST NOT look at the session itself, and renders the cause that the engine puts in a diagnostic or resolution message. Desktop modules use the id prefix `desktop.`.
 
+`features.captureNames` is the canonical gate for a screen that saves this computer and compares the answers of two captures. When it is not `true`, the GUI MUST ask for an update of the engine before the first capture.
+
 `features.restoreFilter` is the canonical gate for a choice of what a restore writes. When it is present, `--restore-filter` limits everything that a restore writes, and `manifestEntries` is the word that selects what belongs to no module. When it is absent, the GUI MUST ask for an update of the engine before it offers that choice.
 
 - What a restore writes is in two lists, `restoreEntries` and `settings[]`. The GUI shows both. In a preview, `restoreEntries` keeps what the filter leaves out, with `selected: false`; `settings[]` does not hold it.
 - `_manifest` is one switch for all entries that belong to no module, together with the `homeManager` configuration, so the GUI offers one choice for all of them.
+- A row of `restoreEntries[]` with a `module` has the name for a person in `displayName`. A row with `claimedModule` has none: the GUI says that Endstate does not know these settings, and does not take a name from the setup or make one from the ID. A row with `module` and no `displayName` comes from an older engine.
 - A row of `restoreEntries[]` with `sourceLeadsTo` reads its files from outside the setup, through a link in it. The GUI shows that place and treats the row as one whose `source` is written with it. The field is absent on an older engine, also for such a link.
 - The filter does not limit packages; `--only` leaves packages out, with the settings of their apps. A run with both writes only what both select. `_manifest` counts for both options: with it, a run with `--only` brings the setup's own part, whole: each entry that belongs to no module, and all of `homeManager`. Without it, a run with one of the two options never brings any of it. An engine has this rule when `commands.plan.flags` lists `--show-left-out`; with an older one the GUI leaves `--only` out to bring the own part. Apps can share an `id`, and `--only` then takes all of them, so the GUI offers one choice for all rows with one `id`.
-- `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run.
+- `networkPaths` of `plan` lists the paths to a network share that a later `verify` or `rebuild` looks at, unless it runs with `--no-restore`, or with a filter or `--only` and no `_manifest` in the filter. They are the same with and without `--only` and a filter in `plan`. The GUI shows them before that run. `apply --dry-run` and `rebuild --dry-run` name them in the warning `network_path_not_checked`, as `plan` does.
 - The entries of the setup's own `verify` follow the same switch. When it is off, `verify` and `rebuild` do not list them, and they count nowhere in the `summary`.
 - A filter brings back the settings of an older save too, also when their module has other targets now. An engine before this rule leaves them out, so with one a restore of the person's own save runs without a filter.
-- The warnings `restore_entries_not_selected` and `only_settings_left_out` name settings that the run does not bring. The GUI MUST show one whose `moduleId` the person chose, and MUST NOT then call the run complete without it. A row that such a warning is about has `claimedModule` and no `module`, so it is in the setup's own part, and `_manifest` brings it. A warning about a part of an entry or about a config set has no such row: the row has `module`, and `_manifest` does not bring what stays behind.
+- The warnings `restore_entries_not_selected` and `only_settings_left_out` name settings that the run does not bring. The GUI MUST show one whose `moduleId` the person chose, and MUST NOT then call the run complete without it. It shows `message` word for word and MUST NOT show `terminalHint`, which names options of the command line. A row that such a warning is about has `claimedModule` and no `module`, so it is in the setup's own part, and `_manifest` brings it. A warning about a part of an entry or about a config set has no such row: the row has `module`, and `_manifest` does not bring what stays behind. On Linux and macOS, a warning can also name entries that have no row at all, because this engine does not know them for the app; it comes without a filter too, and no option brings them.
 - A GUI that shows a setup from someone else MUST call `plan` without `--target` first, because an answer for another system has no `restoreEntries` and no `networkPaths`. It may start a preview (`apply --dry-run` or `rebuild --dry-run`) only with the filter that the person chose. A preview evaluates no Home Manager configuration that the setup brings (`homeManager.flake`, `homeManager.config`): when `homeManager.reason` is `home_manager_not_evaluated`, the GUI MUST show that this part was not checked.
 
 When `commands.plan.flags` and `commands.apply.flags` list `--show-left-out`, the GUI takes what a setup has, and what a run would do, from one answer: `apply --dry-run --show-left-out` with the `--only`, `--restore-filter`, `--choices` and `--enable-restore` of the run.
@@ -256,7 +260,7 @@ When `commands.plan.flags` and `commands.apply.flags` list `--show-left-out`, th
 
 When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `manifest.hash` of the answer that the person saw to the run that follows. On `MANIFEST_CHANGED` nothing happened: it shows the setup again. The hash does not cover the saved settings files; the CLI contract lists what it covers.
 
-`features.profileInspection` is the canonical gate for `profile inspect <manifest-path> --json`. When it is true, the GUI can inspect only an extracted manifest path. When it is absent or false, the GUI MUST show an update-required state and MUST NOT parse manifests, catalog metadata, snapshots, or current-machine state to infer settings ownership. The engine alone resolves restricted includes, root-only exclusions, saved-profile ownership, catalog enrichment, association, grouping, labels, counts, and ordering.
+`features.profileInspection` is the canonical gate for `profile inspect <path> --json`. When `features.profileArchives` is true, the GUI gives the archive of a save to `plan`, `apply`, `verify`, `scan`, `profile validate` and `profile inspect`. The GUI MUST NOT unpack an archive or read an entry of it, with any engine. When that flag is absent or false, the GUI MUST refuse an archive and say that the engine is too old. When `features.profileInspection` is absent or false, the GUI MUST show an update-required state and MUST NOT parse manifests, catalog metadata, snapshots, or current-machine state to infer settings ownership. The engine alone resolves restricted includes, root-only exclusions, saved-profile ownership, catalog enrichment, association, grouping, labels, counts, and ordering.
 
 ### GUI Responsibilities
 
@@ -271,7 +275,12 @@ When `commands.apply.flags` lists `--expect-manifest-hash`, the GUI passes the `
 
 - Package items use the CLI-resolved `driver`; the GUI never retries through a different package manager. Known unsupported-host drivers remain visible as skipped.
 - Capture may pass repeatable `--driver <name>` filters. With no filter, it captures all available drivers.
-- Prefer `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
+- In a capture result, take the settings of an app from `appsIncluded[].moduleIds`, and the settings that belong to no app from `modulesWithoutApp[]`. Match nothing yourself. The rule is in `cli-json-contract.md`, *Which settings belong to which app*.
+- A save that leaves an app out, or in which an app waits, has `version` 3 with `form` 1 or 2 (`profile-contract.md`). A client that checks `version` itself takes 3 with `form` as it takes 1 and 2.
+- To leave an app out of a save, pass its `appsIncluded[].excludeId` to `--exclude` unchanged. `leftOutModules[]` then names the settings that left. Find the same app in a later answer by `appsIncluded[].names`, not by its ID or its name (`cli-json-contract.md`, *The same app in two answers*). To leave out only preferences of one module, pass its key in `settingIdsByModule`.
+- Tell the person what is missing from a save by `warnings[]` alone (`cli-json-contract.md`, *What failed*). `null` or `[]` means that nothing failed.
+- On Linux, name an entry of `discovery.unresolved[]` as seen and not placed only when it has no `package`. With `package`, `inSave` says whether the save holds it (`cli-json-contract.md`, *What an unresolved entry belongs to*).
+- For an older engine without `moduleIds`, use `packageModuleMap` (`driver:ref` keys, arrays of matching module IDs) for settings correlation; fall back to legacy Winget-only `configModuleMap`. Capture module metadata may add `chocolateyRefs` beside `wingetRefs`.
 - Parse additive warnings from capture, plan, apply, verify, restore, revert and rollback as `{code,message,driver?,source?,ref?,moduleId?}`. Show the message of `restore_stopped_early`: an earlier restore stopped before it finished, and the engine gives this warning only once in a live command. `config_secret_scope_conflict` names the affected config module in `moduleId`. `optional_driver_unavailable` keeps available lanes usable. Render `possible_duplicate` as an advisory ownership risk while keeping every affected item visible and actionable; never deduplicate, reroute, block, or rewrite item status or summary data in the GUI. Runtime warnings use exact trimmed case-insensitive equality of explicit manifest display names across different resolved per-package drivers, so the GUI must not add fuzzy matching or infer duplicates from refs, IDs, versions, fallback labels, or detected names.
 - `rebootRequired: true` on a successful apply item/item event is a restart-needed state, not a warning or failure.
 
@@ -281,13 +290,82 @@ Capture streams additive schema-v1 `progress` events for the applicable monotoni
 
 WinGet capture includes `winget` and `msstore` by default. The GUI should expose explicit Store exclusion, treat the legacy include flag as a compatibility no-op, display `store_source_unavailable`/`winget_source_unavailable` as partial-coverage warnings, and explain `store_version_unpinned` without treating Store apps as failed.
 
+After a capture, show each app with `icon`, `maker` and `version` from `data.appsIncluded[]`, by the rules for these fields below. The icons can make the answer several megabytes long, so leave them out of a log. For a save that the person opens, the rows of `plan` and `profile inspect` have `maker` and `icon` from the save.
+
+### Apps and Changes Presentation
+
+`commands.scan` is the gate for the list of apps. The fields are in `cli-json-contract.md`, *Command: `scan`*.
+
+- Give `--manifest` the last save of this computer. Without a save, run `scan` alone and show the apps without a change.
+- Show the number of each `change` from `changes.counts`. Do not count rows of another list, and do not compare versions.
+- Say that a save is from another computer only when `changes.sameComputer` is `false`. Without the field, the save does not say it.
+- The number of apps on this computer is the number of rows with `installed` `true`. A `not_checked` row without the field belongs to neither side.
+- Say "newer version" only when `direction` is `newer`. Without a `direction`, say that the version is another one.
+- Show `not_checked` as "not checked", never as a change and never as "no change". For a source with the status `failed`, say that its apps were not checked.
+- `group` `manual` is a group of its own: Endstate finds no updates for these apps, and the person updates them by hand.
+- Offer neither "Remove" nor "Install again" for a row with `neededByEndstate`.
+- Without `icon`, draw a placeholder. That is normal and no warning.
+- `name`, `maker` and `version` are text from the computer. Show them as plain text.
+- `systemPackages` is a number of packages that Endstate does not check. Without it, show no number. On Linux, say then that other packages of the system are not checked. Never show 0 for it.
+- For a source with the reason `needs_answer`, say that Winget waits for an answer: the person runs `winget list --source <source>` in a terminal once and accepts the agreements there.
+- A source that does not answer costs two minutes. Show that the command is running.
+- With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
+
+### Updates Presentation
+
+`commands.updates` is the gate for the list of updates. The fields are in `cli-json-contract.md`, *Command: `updates`*.
+
+- Start `updates` only when the person opens the screen that shows updates, or asks again. Never start it from a timer or at the start of the app.
+- `count` is the number to show. It leaves out the held apps. Show those as held.
+- Offer no update for a row with `neededByEndstate`. `count` leaves these rows out too.
+- Never say that everything is up to date while a source has the status `failed` or while `notChecked` has rows. Name them.
+- Say that Endstate does not look at the apps of a source with the status `not_checked`. That is no failure. Only an installed app of that source stands in the way of "everything is up to date". App Installer is an app of `winget`, which is asked.
+- Take the name of an app from its row in `scan`, with the same `source` and `ref`. Without such a row, show `name`, and `ref` when that is absent too.
+- `version` and `available` are text from a package manager. Show them as they are, and do not compare them. Without `available`, say that there is an update and name no version.
+- Do not start the update of a row with a `reason`, and leave it out of "Update all". `count` leaves it out too. Name the app there with the reason: with `new_version_unknown`, Endstate could not read the new version.
+- The command can take two minutes. Show that it is running.
+- With `--events jsonl`, a [`waiting` event](event-contract.md#waiting-event) says that another command uses the package managers.
+- The reason `stopped` says that another command, such as a save, needed the package managers. Start `updates` again when that command has ended and the screen is still open.
+
+### Installing updates
+
+- Give `install-updates` the rows of `updates` as they are, in a file. Run it with `--dry-run` first and show what it says: the apps, the ones that stay and why, and that Windows usually asks once for each app. Name no upper limit for the windows.
+- Show the `message` of each `to_update` row before the start. On Windows it says for some apps that the person should save their work.
+- Start the run with `--events jsonl` and `--stop-file`. "Stop" creates that file, and the app at work goes on to its end. Do not end the process: an installer would go on without it.
+- After `waiting` with `installer`, and for the error `INSTALLER_RUNNING`, name the app and since when, and say that a large app can take long and that Windows can ask for permission or an installer can show a window. Never offer to end the installer.
+- Never write that the person said no. `cancelled_by_user` says that a permission was asked for and not given. `installer_closed` says that the installer was closed or stopped, and no permission was missing. With `closed_or_not_allowed`, Endstate cannot tell the two apart: say that the installer was closed or that permission was not given, and never only one of them.
+- With `version_not_read`, say that Endstate could not read the installed version and started nothing. Do not say that the update failed.
+- With `newVersionPresent`, never write that the app has its old version. Say that a new version is there, and with the status `failed` that an error came with it. It can be on a row with any reason.
+- Offer "Try again" only for a row with `canRetry`.
+- Say "Your save has the new version" only for an `updated` row with `inSave` `true` and without `rebootRequired`. Show the apps of `alsoChanged` too: their versions in the save are new, and no row names them.
+- With `save.status` `failed`, say that the apps are updated and the save is not. With the reason `computer_unknown` or `saves_damaged`, a new save by hand helps.
+- After the run, start `updates` again. The old rows are used up.
+- When Manage opens, show `restartDue` and `interrupted` of `scan`, each in a line of its own. With `start_time_unknown`, say that a restart may still be needed. The person can close the line of `interrupted`: `source`, `ref` and `since` name it.
+
+### Saves
+
+`commands.saves` is the gate, and `--by-hand` in its flags is the gate for `saves refresh`. The fields are in `cli-json-contract.md`, *Command: `saves`*.
+
+- When Manage opens, run `scan --manifest` with the file of `compareWith`, and then `saves refresh`. The first one is for the screen, the second one saves. Start `updates` after both.
+- "Save them" is `saves refresh --by-hand`. After it, no answered change is in `scan` any more. What `notSaved` names still waits.
+- In a comparison, take `apps[].inNewestSave` for "already in the newest save", and compare no version texts. When a `new`, `moved` or `gone` row does not have the field, it is not certain, or there is no kept save: say neither that the newest save has the change nor that it does not, and do not read it as `false`.
+- With the warning `left_out_joined`, show its message: Endstate found that an app of the save and one that the person left out are the same installation. The app stays in the save. The warning comes once.
+- With `excluded_same_app_left_out` and `uncertain_match` after a capture with `--exclude`, show the message before the person saves. The first one names an app that left with the named one, and the second one an app that stays although it is like the named one. To leave that one out too, add the `excludeId` of its own row.
+- `capture` can wait for Winget for several minutes. Say that Endstate is still reading.
+- For `needs_full_look`, show the number and no names. For `may_be_left_out`, say that only a new save by hand decides.
+- With `computer_unknown`, ask for a new save by hand.
+- `--save-changes` in `commands.schedule.flags` is the gate for the switch "Save what changed". Show it as on after the first save by hand, and call `schedule set --save-changes on` only when the person ends that screen with it on. `saveChanges` in `schedule status` is absent until then.
+- Read whether the daily run is there from `daily.registered`, not from `enabled`, which is the drift check alone. With `false`, show `daily.remedy`, and say that Endstate saves when it opens. Without `daily.registered` (`NOT_KNOWN`), say neither that there is a daily run nor that there is none, and ask again later. With `daily.interval` `weekly`, do not say "every day".
+- `schedule disable` ends only the drift check and its upload.
+- Say that settings are saved only by hand (`settings`), and that "Undo" changes the save and not the app.
+
 ### Backend Bootstrap Consent
 
 The GUI renders the existing combined consent event and, after affirmative consent, reruns apply or rebuild with `--bootstrap-backends`. Explicit opt-out uses `--no-bootstrap`; rebuild propagates either flag to apply. The GUI never installs Chocolatey or another package backend directly.
 
 On Linux, `plan`, `apply --dry-run` and `verify` say before a run that programs need a one-time setup. `apply` without a bootstrap flag says the same beside its consent event:
 
-- `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`.
+- `backend_setup_required`: the GUI can offer the setup. Consent is `--bootstrap-backends`, a decline is `--no-bootstrap`. When the setup gives the account a lasting right, `undoCommands` has the commands that take it back, for the GUI to show.
 - `backend_setup_manual`: the engine cannot run the setup from the GUI. Show the command from the message and offer to check again.
 
 The GUI starts the engine without a terminal as standard input, so that the system's authorization window asks for the password. The GUI never asks for, reads or forwards a password. While the setup runs, show that it is running: it can take minutes, and it has no progress events.
@@ -332,8 +410,10 @@ The engine selects one verified owner-ref tier per owned module—v2 evidence re
 | `restore` | `--json` | Restore configuration |
 | `rebuild` | `--json` | Install, restore, and verify from a capture artifact; propagates backend-bootstrap flags |
 | `verify` | `--json` | Verify machine state |
+| `scan` | `--json` | List the installed apps, and with `--manifest` what changed since that save; changes nothing |
+| `updates` | `--json` | List the updates that the package managers offer now; changes nothing |
 | `report` | `--json` | Retrieve run history |
-| `profile inspect <manifest-path>` | `--json` | Read an extracted saved-profile inventory without machine evaluation |
+| `profile inspect <path>` | `--json` | Read the inventory of a save or a manifest without machine evaluation |
 
 ---
 
@@ -341,7 +421,29 @@ The engine selects one verified owner-ref tier per owned module—v2 evidence re
 
 The CLI is the sole authority for application/config instance discovery, raw and normalized version evidence, config-generation selection, compatibility resolution, migration paths, target collisions, and transaction outcome. The GUI must not load module or bundle snapshots as rules and must not compare versions or reconstruct a migration graph.
 
-Restore-capable envelopes expose `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; streams expose `config-resolution` and `config-migration`. Each resolution preserves a portable, non-secret `sourceInstance` and a non-null `targetCandidates[]` of portable target identity and version evidence. Host-local target roots and locators remain internal to the engine. The GUI correlates rows by `captureId`, renders the engine-provided candidates, and sends a user choice back as `--restore-target <captureId>=<targetInstanceId>`. It never silently selects a highest/newest side-by-side instance.
+Restore-capable envelopes expose `configResolutions[]`, `configResolutionSummary`, and `restoreItems[]`; streams expose `config-resolution` and `config-migration`. Each resolution preserves a portable, non-secret `sourceInstance` and a non-null `targetCandidates[]` of portable target identity and version evidence. Host-local target roots and locators remain internal to the engine. The GUI correlates rows by `captureId`, renders the engine-provided candidates, and sends a user choice back as `--restore-target <captureId>=<targetInstanceId>`. It never silently selects a highest/newest side-by-side instance. For `first_start_needed` the person starts the app once, and then only this module is restored.
+
+**Versions and folders.** What happened to the settings of an app with a folder for each version is in fields of the row, and *Versions and Folders of a Row* in the CLI JSON contract has them with an example for each case. They are on `configResolutions[]` and on the `config-resolution` event.
+
+- The GUI MUST take these facts from the fields. It MUST NOT look for a word, a version or an option in `message`, `remediation` or `terminalHint`. When a field is absent, the engine does not say it, and the GUI says nothing about it.
+- `folderVersion` says that the settings are of another version than their folder. The GUI compares no versions for this.
+- `installedWithoutFolder` with `installedVersion`: the app has to be started once, also when the row is `restored`.
+- `unfilledFolders[]` names the folders that got nothing. The GUI shows them also when the run is `complete`.
+- `folderChoices[]` holds what a person can choose. The GUI sends the `restoreTarget` of the choice as it is. It sends at most one choice for each `captureId` and for each folder.
+- `savedVersions[]` says that the save holds several versions. Without it, the GUI does not say that another saved version was chosen.
+- The GUI MUST NOT show `terminalHint`.
+- An engine without these fields says none of it. The reasons and `targetCandidates[]` are there as before.
+
+For example, the row of settings that came back, while the installed version has an empty folder:
+
+```json
+{ "captureId": "editor-2025.2", "sourceInstance": { "rawVersion": "2025.2" }, "targetInstanceId": "folder-2025.2",
+  "status": "restored", "reason": null, "installedVersion": "2026.1.3",
+  "unfilledFolders": [ { "targetInstanceId": "folder-2026.1", "version": "2026.1", "restoreTarget": "editor-2025.2=folder-2026.1" } ],
+  "folderChoices": [ { "targetInstanceId": "folder-2026.1", "version": "2026.1", "restoreTarget": "editor-2025.2=folder-2026.1" } ] }
+```
+
+The GUI can say: "The settings of version 2025.2 are back in the folder of 2025.2. Version 2026.1.3 is installed, and its folder got nothing." It offers to write 2025.2 into the folder of 2026.1.
 
 When input has no config payloads, envelopes omit all config fields. When config payloads are present, `configResolutions[]`, every row's `targetCandidates[]`, `migrationPath[]`, and `resolvedTargets[]`, and `restoreItems[]` are present and serialize as `[]`, never `null`, when empty. `reason` and `remediation` serialize as `null` when absent. Rebuild's canonical config fields are at the top level of command data; its nested apply result may mirror them.
 
@@ -354,6 +456,8 @@ The engine authors each row's distilled `label`, `message`, nullable `remediatio
 | Engine resolution | Default engine label |
 |-------------------|-------------------|
 | `direct` | **Compatible** |
+| `direct`, when the target is of another version than the settings | **Other version** |
+| any, with the reason `other_version_chosen`, `only_another_folder_fits` or `first_start_needed` | **Not restored** |
 | `migrate` | **Will be upgraded** |
 | `unknown` or `legacy_unverified` | **Compatibility unknown** |
 | `incompatible` | **Not supported** |
@@ -362,7 +466,7 @@ One exception: the GUI may fold rows that need no decision into one GUI-written 
 
 Advanced details display the engine-provided source/target instance versions, config-set and generation IDs, migration path, capture/restore module revisions, and stable reason verbatim. They are progressive disclosure of engine output, not inputs to GUI-side logic, except that `resolution`, `reason` and `status` decide which rows fold into the summary line described above.
 
-Explicit legacy v1 module lanes remain usable through existing consent, use `configSetId: "legacy"` plus the deterministic capture ID returned by `bundle.LegacyCaptureID(moduleId)`, and receive the engine label **Compatibility unknown** (`legacy_unverified`), never falsely incompatible. Anonymous inline actions without a module-lane association appear only as ordinary restore items; the GUI must not invent config-resolution rows for them. Invalid v2 provenance is shown as the engine's `unknown`/failure reason and never offered through a legacy fallback.
+Explicit legacy v1 module lanes remain usable through existing consent, use `configSetId: "legacy"` plus the deterministic capture ID returned by `bundle.LegacyCaptureID(moduleId)`, and receive the engine label **Compatibility unknown** (`legacy_unverified`), never falsely incompatible. Such a lane has the label **Not restored** while it waits for the first start of its app (`first_start_needed`). Anonymous inline actions without a module-lane association appear only as ordinary restore items; the GUI must not invent config-resolution rows for them. Invalid v2 provenance is shown as the engine's `unknown`/failure reason and never offered through a legacy fallback.
 
 ### Terminal Execution Status
 

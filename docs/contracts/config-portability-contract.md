@@ -97,11 +97,12 @@ Apps like PowerToys may have locked log files or runtime caches that prevent res
 **Semantics**
 
 * `exclude` is an array of glob-like patterns
-* Patterns are matched against the relative path inside the source directory
+* Patterns are matched against the relative path inside the source directory, with the matcher that `capture.excludeGlobs` uses
+* A pattern of several names can begin with the last names of the target folder, without a wildcard: with the target `%APPDATA%\\App\\library`, `**\\App\\library\\files\\**` skips `files` directly in it
 * `**` matches any path segment(s)
 * Matching files/folders are skipped silently (no errors)
-* If a skipped file is locked, restore still succeeds
-* Non-excluded files that fail to copy cause restore to fail (existing behavior)
+* An excluded file that is open in another program does not matter
+* A file that is not excluded and cannot be written makes the entry `failed`. A file that is open in another program does not stop the other files of the folder (`cli-json-contract.md`, *Restore item status meanings*)
 * Excluded paths do not appear in the journal as failures
 
 **Common excludes**
@@ -122,6 +123,9 @@ Export and restore are strict inverses for schema-v1 `copy` entries.
 * Reads restore entries
 * Copies from system target → portable source
 * Writes results into an export snapshot
+* Copies ordinary files only. A target that is a pipe, a device or a socket is left out with a warning, and so is a folder that holds the place of its copy in the export, and everything that is in the folder of the export already. In a folder that is copied, such files and links to folders are left out, and one warning names the first of them. A preview gives the warnings about the target itself
+* Tries to leave 100 MiB free on the disk of the export, or a tenth of a disk that is smaller than 1,000 MiB. An entry that would need more is left out with a warning. This is no guarantee: other programs write too, and a file system can say late or not at all what is free
+* Gives a copy the rights of the original on Linux and macOS, and its owner can always read and write it
 
 **Restore (restore)**
 
@@ -194,7 +198,7 @@ Each entry records:
 * backupRequested
 * backupCreated
 * backupPath (nullable)
-* action (restored / untouched / skipped_up_to_date / skipped_missing_source / failed); `untouched` is an entry that failed or skipped a locked file and left its target as it was
+* action (restored / untouched / skipped_up_to_date / skipped_missing_source / failed); `untouched` is an entry that failed and left its target as it was
 * error (nullable)
 
 ### Generation-aware journal intents
@@ -227,7 +231,7 @@ A backup that the journal names but that is missing leads to step 3, never to st
 
 **Explicit non-goals**
 
-* Do not revert skipped_up_to_date entries, or file and folder entries that failed or skipped a locked file and left their target as it was
+* Do not revert skipped_up_to_date entries, or file and folder entries that failed and left their target as it was
 * Do not invent backups
 * Do not guess prior state
 
@@ -244,13 +248,15 @@ The GUI and automation may rely on the following behaviors.
 **Export**
 `export-config --manifest <path> [--export <snapshotRoot>] [--dry-run]`
 
+`export-config` reads `source` and `target` as a restore does, also with variables and `~`, and writes only in the export folder. It leaves out an entry whose `source` is somewhere else: an absolute path, a path with `..`, or a link that leads out of the export folder. It counts the entry in `skipCount`, names its source in `warnings`, gives an item event with the status `skipped` and the reason `outside_export`, and goes on with the other entries. A dry run says the same for the `source` itself. Only the run finds such a link further inside a folder that it copies: it then stops that entry, and the files that it copied before stay in the export folder. It also does not write `manifest.snapshot.jsonc` through such a link.
+
 **Validate**
 `validate-export --manifest <path> [--export <snapshotRoot>]`
 
 Every source of an export is a file or folder of the export folder. `validate-export` reads a source as a restore reads it. A source that is somewhere else is an error, also for an `optional` entry and also when the file exists: an absolute path, a path with `..`, or a link that leads out of the export folder. Its item event has the status `fail` and the reason `outside_export`, or `network_path_not_checked` when it leads to a network share. A missing source of an `optional` entry stays a warning.
 
 **Restore**
-`restore --manifest <path> [--export <snapshotRoot>] --enable-restore [--dry-run] [--restore-target <captureId>=<targetInstanceId>]`
+`restore --manifest <manifest or save> [--export <snapshotRoot>] --enable-restore [--dry-run] [--restore-target <captureId>=<targetInstanceId>]`
 
 **Revert**
 `revert [...]`
