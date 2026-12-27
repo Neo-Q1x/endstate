@@ -270,7 +270,7 @@ func bindTargets(entry Entry, generation modules.GenerationDef, secrets *modules
 		}
 		for _, value := range []string{file.Source, file.Dest} {
 			for _, pattern := range capture.ExcludeGlobs {
-				matches, err := bundle.ConfigPathMatchesExcludeGlob(value, pattern)
+				matches, err := bundle.ConfigPathMatchesExcludeGlob("", value, pattern)
 				if err != nil || matches {
 					return "settings_target_excluded"
 				}
@@ -278,7 +278,7 @@ func bindTargets(entry Entry, generation modules.GenerationDef, secrets *modules
 		}
 		for _, value := range []string{restore.Source, restore.Target} {
 			for _, pattern := range restore.Exclude {
-				matches, err := bundle.ConfigPathMatchesExcludeGlob(value, pattern)
+				matches, err := bundle.ConfigPathMatchesExcludeGlob("", value, pattern)
 				if err != nil || matches {
 					return "settings_target_excluded"
 				}

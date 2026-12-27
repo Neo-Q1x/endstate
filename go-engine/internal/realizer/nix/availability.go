@@ -136,13 +136,13 @@ func (b *Backend) checkSource(out map[string]realizer.Unavailability, source *pa
 	if len(alone) == 0 {
 		return nil
 	}
-	cause, err := b.whyUnreadable(source.ref)
+	cause, offline, err := b.whyUnreadable(source.ref)
 	if err != nil {
 		return err
 	}
 	for _, req := range alone {
 		if cause != "" {
-			out[req.Ref] = realizer.Unavailability{Reason: realizer.ReasonSourceUnreadable, Source: source.name, Cause: cause}
+			out[req.Ref] = realizer.Unavailability{Reason: realizer.ReasonSourceUnreadable, Source: source.name, Cause: cause, Offline: offline}
 			continue
 		}
 		one := []availabilityRequest{req}
@@ -180,26 +180,26 @@ func (s *packageSource) sharedCheck(reqs []availabilityRequest) []string {
 // whyUnreadable returns what Nix says when it cannot read the source, and nothing
 // when it can. `nix flake metadata` fetches the source, reads its flake.nix and
 // completes its locks, but evaluates no output. So its success proves that the
-// source answers, whatever its packages do. Its failure does not tell a source
-// that is out of reach from one that holds no usable flake.
+// source answers, whatever its packages do. Its failure does not always tell a source
+// that is out of reach from one that holds no usable flake; offline says that it does.
 //
 // A store that Nix cannot open fails every command, so it is an error instead.
-func (b *Backend) whyUnreadable(source string) (string, error) {
-	cause, err := b.failureOf("flake", "metadata", "--json", "--no-write-lock-file", "--", source)
-	if err != nil || cause == "" {
-		return "", err
+func (b *Backend) whyUnreadable(source string) (cause string, offline bool, err error) {
+	_, stderr, exit, err := b.run("flake", "metadata", "--json", "--no-write-lock-file", "--", source)
+	if err != nil || exit == 0 {
+		return "", false, err
 	}
 	if failure, err := b.failureOf("store", "info"); err != nil {
-		return "", err
+		return "", false, err
 	} else if failure != "" {
-		return "", errors.New(failure)
+		return "", false, errors.New(failure)
 	}
-	return cause, nil
+	return nixFailure("flake metadata", exit, stderr), NoServerAnswered(string(stderr)), nil
 }
 
 // failureOf runs Nix for its exit code alone.
 func (b *Backend) failureOf(args ...string) (string, error) {
-	_, stderr, exit, err := b.Run(args...)
+	_, stderr, exit, err := b.run(args...)
 	return nixFailure(args[0]+" "+args[1], exit, stderr), err
 }
 
@@ -220,7 +220,7 @@ func formatAvailabilityExpr(reqs []availabilityRequest, approved bool, packageOf
 // is an error, like a Nix that does not run.
 func (b *Backend) evaluate(out map[string]realizer.Unavailability, reqs []availabilityRequest, check []string) (string, error) {
 	args := append([]string{"eval", "--json"}, pureEvaluationOptions...)
-	stdout, stderr, exit, err := b.Run(append(args, check...)...)
+	stdout, stderr, exit, err := b.run(append(args, check...)...)
 	if err != nil {
 		return "", err
 	}

@@ -54,6 +54,7 @@ var captureReasonOrder = []string{
 	bundle.CaptureReasonNotReadable,
 	bundle.CaptureReasonRequiredFileMissing,
 	bundle.CaptureReasonUnsafeLocation,
+	bundle.CaptureReasonTooLarge,
 	bundle.CaptureReasonVersionNotSupported,
 	bundle.CaptureReasonNotSupported,
 	bundle.CaptureReasonWithheld,
