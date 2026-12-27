@@ -80,7 +80,7 @@ func (b *Backend) projectHomeTargets(r *realizer.InputResolution, name string) (
 		return homeProjection{}, unresolved(err)
 	}
 	value, err := b.native("eval", "--json", "--no-write-lock-file", "--reference-lock-file", lock,
-		"--apply", homeTargetsProjection, r.Source.URL+"#homeConfigurations."+name)
+		"--apply", homeTargetsProjection, r.Source.URL+"#homeConfigurations."+homeAttribute(name))
 	if err != nil {
 		return homeProjection{}, unresolved(err)
 	}

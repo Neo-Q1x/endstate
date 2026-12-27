@@ -179,7 +179,7 @@ func TestWriteHomeFlake_NoEmbed_EnvSentinelAbsentFromEntireGeneratedTree(t *test
 	if err != nil {
 		t.Fatalf("GenerateHomeFlakeFromSettings: %v", err)
 	}
-	dir := strings.SplitN(ref, "#", 2)[0]
+	dir := strings.SplitN(ref.Ref(), "#", 2)[0]
 
 	for name, content := range readGeneratedDir(t, dir) {
 		if strings.Contains(string(content), sentinel) {
@@ -213,7 +213,7 @@ func TestWriteHomeFlake_SecretsStagedModuleReferencedNotEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateHomeFlakeFromSettings: %v", err)
 	}
-	dir := strings.SplitN(ref, "#", 2)[0]
+	dir := strings.SplitN(ref.Ref(), "#", 2)[0]
 	files := readGeneratedDir(t, dir)
 	flake, ok := files["flake.nix"]
 	if !ok {
@@ -261,7 +261,7 @@ func TestWriteHomeFlake_NoEmbed_SentinelAbsentFromEntireGeneratedTree(t *testing
 	if err != nil {
 		t.Fatalf("GenerateHomeFlakeFromSettings: %v", err)
 	}
-	dir := strings.SplitN(ref, "#", 2)[0]
+	dir := strings.SplitN(ref.Ref(), "#", 2)[0]
 
 	for name, content := range readGeneratedDir(t, dir) {
 		if strings.Contains(string(content), sentinel) {
@@ -298,7 +298,7 @@ func TestGenerateHomeFlake_ConfigMode_ComposesSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateHomeFlake: %v", err)
 	}
-	dir := strings.SplitN(ref, "#", 2)[0]
+	dir := strings.SplitN(ref.Ref(), "#", 2)[0]
 	files := readGeneratedDir(t, dir)
 	if _, ok := files["secrets.nix"]; !ok {
 		t.Error("secrets.nix not staged in config mode")

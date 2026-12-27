@@ -163,6 +163,14 @@ func parsePlainLog(stderr []byte) parsedLog {
 	return p
 }
 
+// homeAttribute quotes a name with a dot, which Nix would read as two names.
+func homeAttribute(name string) string {
+	if strings.Contains(name, ".") && !strings.Contains(name, `"`) {
+		return `"` + name + `"`
+	}
+	return name
+}
+
 // PrepareHome uses native installable selection, then builds only the frozen
 // activation derivation. The out-link retains the output through finalization.
 func (b *Backend) PrepareHome(flake string, build bool) (*realizer.HomePreparation, error) {
@@ -171,7 +179,7 @@ func (b *Backend) PrepareHome(flake string, build bool) (*realizer.HomePreparati
 	if !ok || name == "" {
 		return nil, unresolved(fmt.Errorf("home configuration name is required"))
 	}
-	target := root + "#homeConfigurations." + name + ".activationPackage"
+	target := root + "#homeConfigurations." + homeAttribute(name) + ".activationPackage"
 	r, err := b.resolve(target, nil)
 	if err != nil {
 		return nil, err

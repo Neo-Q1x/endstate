@@ -35,7 +35,7 @@ func TestGenerateHomeFlakeWithPlacementsWritesTypedSettingsAsASeparateModule(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	directory, _, _ := strings.Cut(ref, "#")
+	directory, _, _ := strings.Cut(ref.Ref(), "#")
 	read := func(name string) string {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join(directory, name))
@@ -79,7 +79,7 @@ func TestGenerateHomeFlakeWithPlacementsLeavesThePackageAloneWhenItCannotBeNull(
 	if err != nil {
 		t.Fatal(err)
 	}
-	directory, _, _ := strings.Cut(ref, "#")
+	directory, _, _ := strings.Cut(ref.Ref(), "#")
 	module, err := os.ReadFile(filepath.Join(directory, "typed.nix"))
 	if err != nil || strings.Contains(string(module), "package") {
 		t.Fatalf("package option was set although it cannot be null: %s %v", module, err)

@@ -4,10 +4,14 @@
 package nix
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -185,4 +189,64 @@ func nativeResolutionFixture(args []string) ([]byte, bool) {
 		return []byte("/nix/store/metadata"), true
 	}
 	return nil, false
+}
+
+func TestCurrentWithin_EndsNixWhenItDoesNotAnswer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no Nix on Windows")
+	}
+	hanging := filepath.Join(t.TempDir(), "nix")
+	if err := os.WriteFile(hanging, []byte("#!/bin/sh\nsleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENDSTATE_NIX_BIN", hanging)
+	b := New()
+	b.Profile = filepath.Join(t.TempDir(), "profile")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if _, err := realizer.Current(ctx, b); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	// A test that replaces the process must never reach the real one.
+	b.Run = func(...string) ([]byte, []byte, int, error) { return []byte(`{"elements":{}}`), nil, 0, nil }
+	ctx, cancel = context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if set, err := realizer.Current(ctx, b); err != nil || len(set.Elements) != 0 {
+		t.Errorf("Current = %+v, %v; want the answer of Run", set, err)
+	}
+}
+
+// Nix runs with its own folder first on the PATH, and so does the activation of Home Manager,
+// which takes the Nix programs from there.
+func TestNixRunsWithItsOwnFolderFirst(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no Nix on Windows")
+	}
+	bin, other := t.TempDir(), t.TempDir()
+	for _, folder := range []string{bin, other} {
+		if err := os.WriteFile(filepath.Join(folder, "nix"), []byte("#!/bin/sh\ncommand -v nix\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := filepath.Join(bin, "nix")
+	t.Setenv("ENDSTATE_NIX_BIN", want)
+	for _, path := range []string{other + ":/usr/bin:/bin", bin + ":/usr/bin:/bin", "/usr/bin:/bin"} {
+		t.Setenv("PATH", path)
+		out, _, _, err := New().run("store", "info")
+		if got := strings.TrimSpace(string(out)); err != nil || got != want {
+			t.Errorf("with the PATH %s nix finds %q (%v), want %q", path, got, err, want)
+		}
+		script, _, _, err := defaultScriptRunner(want)
+		if got := strings.TrimSpace(string(script)); err != nil || got != want {
+			t.Errorf("with the PATH %s the activation finds %q (%v), want %q", path, got, err, want)
+		}
+	}
+	t.Setenv("PATH", "")
+	if env := clientFirst(nil, want); len(env) != 1 || env[0] != "PATH="+bin {
+		t.Errorf("without a PATH the environment is %q", env)
+	}
 }

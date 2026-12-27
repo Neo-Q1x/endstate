@@ -89,5 +89,5 @@ func (a unfreeApproval) writeFlake(dir string) (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, "flake.nix"), []byte(flake), 0600); err != nil {
 		return "", err
 	}
-	return "path:" + filepath.ToSlash(dir) + "#approved", nil
+	return "path:" + escapeFlakePath(filepath.ToSlash(dir)) + "#approved", nil
 }
