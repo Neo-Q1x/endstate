@@ -41,7 +41,7 @@ var pairReasons = []string{"duplicate_package", "conflicting_handlers", "target_
 var saysLeftOut = []string{"restore_filtered", "restore_not_enabled", "restore_disabled", "setting_owner_unavailable", "target_not_detected"}
 
 // stageName is the part of a path that differs from run to run.
-var stageName = regexp.MustCompile(`\.endstate-stage-\d+|generated-\d+`)
+var stageName = regexp.MustCompile(`\.endstate-stage-[\d-]+|generated-\d+|endstate-apply-[\w.-]+`)
 
 // listAnswer is one answer of plan or of a dry run, taken apart.
 type listAnswer struct {
@@ -331,7 +331,7 @@ func TestShowLeftOutRefusesAFileThatChanges(t *testing.T) {
 			return emptyDriver("winget"), nil
 		}
 		data, err := command.run(path, "one", "", true)
-		if err == nil || err.Code != envelope.ErrManifestChanged || data != nil {
+		if err == nil || err.Code != envelope.ErrManifestChanged || err.Message != "The setup file changed while Endstate read it." || data != nil {
 			t.Errorf("%s answers %v, %+v", command.name, data, err)
 		}
 	}
