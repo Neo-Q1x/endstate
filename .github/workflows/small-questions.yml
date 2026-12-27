@@ -5,15 +5,19 @@ on:
 permissions:
   contents: read
 jobs:
-  bin:
+  places:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with: { persist-credentials: false }
+      - uses: actions/setup-go@
+        with: { go-version-file: go-engine/go.mod, cache: false }
       - shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File sandbox-tests/small-questions/bin.ps1
+        run: |
+          go build -C go-engine -o ../endstate-example.exe ./cmd/endstate
+          powershell -NoProfile -ExecutionPolicy Bypass -File sandbox-tests/small-questions/hard-places.ps1 -Engine ./endstate-example.exe -Repo "$PWD"

@@ -1,0 +1,14 @@
+{
+  // An invented app for the tests of this branch
+  "id": "apps.example-notes",
+  "displayName": "Example Notes",
+  "sensitivity": "low",
+  "matches": { "winget": ["Example.Notes"], "pathExists": ["%APPDATA%\\Example Notes\\here.txt"] },
+  "verify": [],
+  "restore": [
+    { "type": "copy", "source": "./payload/apps/example-notes/notes", "target": "%APPDATA%\\Example Notes", "backup": true, "optional": true }
+  ],
+  "capture": {
+    "files": [ { "source": "%APPDATA%\\Example Notes", "dest": "apps/example-notes/notes", "optional": true } ]
+  }
+}
