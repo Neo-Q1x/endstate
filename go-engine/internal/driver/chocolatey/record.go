@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/arp"
@@ -79,7 +80,10 @@ func (c *ChocolateyDriver) uninstallEntries(ref, version string) (entries []stri
 			continue
 		}
 		user, wow64 := strings.EqualFold(found[1], "HKEY_CURRENT_USER"), found[2] != ""
-		entries = append(entries, arp.LocalIdentifier(user, wow64 || strings.TrimSpace(key.View) == "Registry32", found[3]))
+		id := arp.LocalIdentifier(user, wow64 || strings.EqualFold(strings.TrimSpace(key.View), "Registry32"), found[3])
+		if !slices.ContainsFunc(entries, func(existing string) bool { return strings.EqualFold(existing, id) }) {
+			entries = append(entries, id)
+		}
 	}
 	return entries, true
 }
@@ -89,18 +93,26 @@ var uninstallKey = regexp.MustCompile(`(?i)^(HKEY_CURRENT_USER|HKEY_LOCAL_MACHIN
 // record is the folder with the record of a package, or "" without one. Its name is the
 // ID and the version, and Chocolatey wrote that version in more than one way.
 func (c *ChocolateyDriver) record(ref, version string) string {
-	if c.Folder == "" {
+	if c.Folder == "" || strings.TrimSpace(version) == "" {
 		return ""
 	}
 	store := filepath.Join(c.Folder, ".chocolatey")
-	folders, _ := os.ReadDir(store)
+	folders, err := os.ReadDir(store)
+	if err != nil {
+		return ""
+	}
+	wantVersion := plainVersion(version)
+	match := ""
 	for _, folder := range folders {
 		name := folder.Name()
-		if len(name) > len(ref) && strings.EqualFold(name[:len(ref)+1], ref+".") && plainVersion(name[len(ref)+1:]) == plainVersion(version) {
-			return filepath.Join(store, name)
+		if len(name) > len(ref)+1 && strings.EqualFold(name[:len(ref)+1], ref+".") && plainVersion(name[len(ref)+1:]) == wantVersion {
+			if match != "" {
+				return ""
+			}
+			match = filepath.Join(store, name)
 		}
 	}
-	return ""
+	return match
 }
 
 // plainVersion is version without what two writings of it differ in: zeros before a
