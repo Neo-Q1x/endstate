@@ -10,7 +10,7 @@
 
 - [ ] 2.1 Implement copy strategy: file copy with backup, up-to-date skip
 - [ ] 2.2 Implement copy strategy: directory recursive copy with exclude glob matching
-- [ ] 2.3 Implement copy strategy: locked file handling (catch sharing violations, warn, continue)
+- [ ] 2.3 Implement copy strategy: a file that another program holds open (copy the others, fail the entry, name the file)
 - [ ] 2.4 Implement merge-json strategy: deep merge with sorted keys, 2-space indent
 - [ ] 2.5 Implement merge-ini strategy: section-aware parse, merge, format
 - [ ] 2.6 Implement append strategy: append source to target, create if not exists

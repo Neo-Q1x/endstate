@@ -1,0 +1,316 @@
+## ADDED Requirements
+
+### Requirement: A module declares which settings files cross
+
+A module of version 1 SHALL name the place of a saved file or folder on Linux in the field `across` of its `capture.files` entry. A file without a place for the system of the host SHALL NOT be written there. The engine SHALL NOT derive a place that a module does not name. A module SHALL name a place only when it is proven that the app reads the file there and that its first start keeps it.
+
+#### Scenario: A declared file crosses
+
+- **WHEN** a save from Windows holds a file with a place for Linux, and its app is on the Linux computer
+- **THEN** `apply` with restore enabled writes the file to that place with the bytes of the save
+- **AND** the preview and the result have the restore row that a file from the same system has
+
+#### Scenario: A filter names the module of a crossing file
+
+- **WHEN** a run with a restore filter or `--only` names the module of a crossing file
+- **THEN** the file is written, and its row names the module
+- **AND** no warning calls its entry unknown or without a module
+
+#### Scenario: A file has no declaration
+
+- **WHEN** a save from another system holds a file that its module does not declare for the host
+- **THEN** the file is not written
+- **AND** `staying[]` names it with the reason `no_place_on_this_system`
+
+#### Scenario: A declaration is not allowed
+
+- **WHEN** a module declares `across` on a file that its `secrets` name, on a registry value, beside another restore entry of that system for the same file, without an install for Linux, or on a file whose single preferences have another place
+- **THEN** the validation of the catalogue fails
+
+#### Scenario: A declared app has to be closed and has no process name
+
+- **WHEN** a module has `across` and needs its app closed, and names no process for Windows or for Linux
+- **THEN** the validation of the catalogue fails
+
+### Requirement: The host's catalogue decides which saved file belongs to a declaration
+
+The engine SHALL match a saved entry by its module, its type, and a target that is exactly the declared place on the source system. The engine SHALL NOT write to a target that the save names. The engine SHALL read the source of a saved entry only when it lies in the folder of that module inside the save, as it is written and through every link on the way.
+
+#### Scenario: An older save holds a whole folder
+
+- **WHEN** a save holds the whole folder of an app, and the folder has a file at a place that the module of today declares
+- **THEN** nothing of the folder is written
+- **AND** `staying[]` names it with the reason `save_again`
+- **AND** the `message` of that item says to make a new save on the old computer
+- **AND** the outcome is `partial`
+
+#### Scenario: An older save holds a folder without a declared file
+
+- **WHEN** a save holds the whole folder of an app, and at each declared place the folder has nothing or a folder without a file
+- **THEN** `staying[]` names it with the reason `no_place_on_this_system`
+- **AND** it does not lower the outcome
+
+#### Scenario: The save names an unknown target
+
+- **WHEN** the target of a saved entry is not the declared place of its module
+- **THEN** its file is not written
+
+#### Scenario: The save names a source outside of itself
+
+- **WHEN** the source of a saved entry is absolute, starts with the home folder or a variable, has `..`, leads out of the save through a link, or lies in the folder of another module
+- **THEN** its file is not written
+- **AND** the engine reads nothing at that source
+
+#### Scenario: Two saved files have one place
+
+- **WHEN** a save holds two files that a module declares for one place
+- **THEN** the file of the first entry in the module is written
+- **AND** the other file stays and is named
+
+#### Scenario: Another app replaces the saved app
+
+- **WHEN** the host gets another app for the app that owns the file
+- **THEN** the file is not written
+
+### Requirement: Only what a save of today would hold crosses
+
+A crossing file SHALL be one that a new save would hold by the rules of its module on the host: `includeGlobs`, `excludeGlobs`, `secrets` and the `exclude` of the `restore` entry. The engine SHALL ask this for each file of a folder. The preview, the run, `verify` and `staying[]` SHALL give one answer.
+
+#### Scenario: A saved folder has a file that the module leaves out today
+
+- **WHEN** an older save holds a declared folder with allowed files, a file with a login and a file that `excludeGlobs` names
+- **THEN** the allowed files are written, and nothing else of the folder
+- **AND** `staying[]` names the others with the reason `not_saved`
+- **AND** the outcome is `complete`
+
+#### Scenario: Linux cannot store a name
+
+- **WHEN** a save from Windows has a file whose name is longer than 255 bytes in UTF-8
+- **THEN** a command on Linux that unpacks the save writes nothing, and its error says to give the file a shorter name and to save again
+- **AND** `plan --target linux` on every system names the file in `staying[]` with the reason `save_again`
+
+### Requirement: Each saved entry says which system it comes from
+
+An entry with a Windows path or a registry key SHALL count as from Windows, whatever system the save names. On Linux, such an entry SHALL follow the rules of a save from Windows. Each saved file SHALL be written or named in `staying[]`, and named there once. An entry of a module from the host SHALL go before another one for the same place. The same entry twice SHALL count once.
+
+#### Scenario: A save without a system is updated on Linux
+
+- **WHEN** a save from Windows names no system, `capture --update` on Linux adds apps to it once or twice, and `apply` with restore enabled opens it on Linux
+- **THEN** the declared files from Windows are written
+- **AND** `staying[]` names every other file from Windows
+
+#### Scenario: One saved file had two places on Windows
+
+- **WHEN** two entries from Windows read one saved file, and the module names a place on Linux for neither
+- **THEN** `staying[]` has one item for the file
+
+#### Scenario: `restore` opens a save with an entry from Windows
+
+- **WHEN** a save names no system, Linux or Windows, and `restore` on Linux meets an entry with a Windows path in it
+- **THEN** no file is written for this entry, also not in the current folder, and no result names it
+- **AND** `config_not_carried` names the app, and says which command brings its files when they have a place on Linux
+
+#### Scenario: An entry without a module names the same place
+
+- **WHEN** a file from Windows and an entry without a module go to the same place, and `apply` restores the save on Linux
+- **THEN** the file is written, and the entry has the reason `target_collision`
+
+#### Scenario: No entry reads a saved file
+
+- **WHEN** the folder of a module in a save from Windows holds a file that no restore entry reads
+- **THEN** `staying[]` names it
+
+### Requirement: No settings file goes to Windows yet
+
+Until a save on Linux holds the declared files, `plan --target windows` and a run on Windows SHALL bring no settings file of a save from Linux, and SHALL name each one.
+
+#### Scenario: A plan for Windows
+
+- **WHEN** a save from Linux holds a file at the place that its module declares
+- **THEN** `plan --target windows` gives `stays` for the module
+- **AND** `staying[]` says that Endstate does not bring files from Linux to Windows yet
+
+#### Scenario: A save from Windows was updated on Linux
+
+- **WHEN** Windows opens a save that was last made on Linux and still has an entry from Windows
+- **THEN** `staying[]` names the entry with the reason `in_earlier_save`, and its `message` says to open the earlier save from Windows
+
+### Requirement: A file goes to the copy of the app that the host has
+
+The engine SHALL choose the place of a whole file with the rule that chooses the place of a single preference. This rule SHALL follow `XDG_CONFIG_HOME` and `XDG_DATA_HOME` for a copy that is no Flatpak.
+
+#### Scenario: The app is a distribution package
+
+- **WHEN** a module declares a place in the folder of a Flatpak, and the host has the app as a distribution package
+- **THEN** the file goes to the configuration or data directory of the person
+- **AND** `revert` changes that place back
+
+#### Scenario: The person has another configuration directory
+
+- **WHEN** `XDG_CONFIG_HOME` names another folder, and the app is no Flatpak
+- **THEN** a file that a module declares below `${xdg.config}` goes to that folder
+
+#### Scenario: Both copies are there
+
+- **WHEN** the host has the Flatpak and another copy of the app
+- **THEN** the file goes to the Flatpak
+- **AND** `two_copies_installed` names the other copy
+
+#### Scenario: The app is not there
+
+- **WHEN** the app of a crossing file is not on the host after the install step
+- **THEN** the file is not written
+- **AND** the reason is `target_not_detected`
+
+#### Scenario: The app has to be closed
+
+- **WHEN** a module needs its app closed, and the app runs
+- **THEN** no crossing file of the module is written
+- **AND** the reason is `app_running`
+
+#### Scenario: The host has a file already
+
+- **WHEN** a crossing file replaces a file of the host
+- **THEN** the engine makes a backup first
+- **AND** `revert` gives the replaced file back
+
+### Requirement: One file has one writer
+
+When a module declares `across` on a file that holds its single preferences, the engine SHALL write the file or the preferences, and never both.
+
+#### Scenario: The save holds the settings file of VS Code
+
+- **WHEN** a save from Windows holds a proven `settings.json` of VS Code
+- **THEN** the whole file crosses
+- **AND** the preferences of that file give no row
+- **AND** one undo record gives the earlier file back
+
+#### Scenario: The save holds preferences only
+
+- **WHEN** a save holds single preferences of VS Code and no `settings.json`
+- **THEN** the preferences are written, as from any other save
+
+#### Scenario: The file cannot be written on the host
+
+- **WHEN** the save holds a proven file, and its app is not on the host
+- **THEN** neither the file nor its preferences are written
+
+### Requirement: A file that names a place of the other system is reported
+
+A crossing file SHALL keep its bytes when it names a place of the system that it comes from, or a program of Windows that is not on this system. One warning `file_names_other_system` for each app SHALL give the number of such files, and the first file with its line. The part of a file for Windows SHALL NOT count. The answer SHALL NOT hold text of the file.
+
+#### Scenario: A configuration has one path of the old computer
+
+- **WHEN** a crossing file from Windows holds a path with a drive letter
+- **THEN** the file is written unchanged
+- **AND** `plan`, `plan --target` and `apply` give `file_names_other_system` for it
+- **AND** the warning does not change the outcome
+
+#### Scenario: A terminal starts a shell of Windows
+
+- **WHEN** the options of a terminal name `powershell` as the shell, and the host has no such program
+- **THEN** the file is written unchanged
+- **AND** the preview and the result name the file and the line, and say that the app may not start, or what the line runs may not work, until the line is changed
+
+#### Scenario: The host has the program
+
+- **WHEN** a crossing file starts `pwsh`, and the host has it or the run installs it
+- **THEN** no warning names that line
+- **AND** the same holds after the run when the folder of `pwsh` is not on the `PATH` of the session
+
+#### Scenario: A setting names a program and does not run it
+
+- **WHEN** a crossing file compares `one.exe` with a window, or shows `cmd` as a label
+- **THEN** no warning names that line
+
+#### Scenario: A comment names Windows
+
+- **WHEN** a line starts `powershell.exe` and a comment at its end says `Windows`
+- **THEN** the warning names that line
+
+#### Scenario: A file has a part for each system
+
+- **WHEN** an editor's options name `powershell.exe` in the terminal profiles for Windows
+- **THEN** no warning names that line
+
+### Requirement: What stays is named
+
+`plan`, the preview, `apply` and `rebuild` SHALL name in `staying[]` each saved file that does not cross, with its module, a reason and a `message` for the person. `config_not_carried` SHALL name only a module of which neither a file nor a preference comes.
+
+#### Scenario: A part of an app stays
+
+- **WHEN** one file of a module crosses and another file has no place on the host
+- **THEN** `staying[]` names the other file
+- **AND** no `config_not_carried` warning names the module
+- **AND** the outcome is `complete` when nothing else is open
+
+#### Scenario: Nothing of an app comes
+
+- **WHEN** no file and no preference of a module comes to the host
+- **THEN** `config_not_carried` names the module, as before
+- **AND** the outcome is `complete` when no file of the module has the reason `save_again` and nothing else is open
+
+### Requirement: The outcome says whether the person can act on what stays
+
+The reasons `save_again`, `in_earlier_save`, `not_compared` and `for_another_system` SHALL give the outcome `partial`, unless the person left that module or the restore out. The reasons `no_place_on_this_system` and `not_saved` and the warning `config_not_carried` SHALL NOT change the outcome.
+
+#### Scenario: A new save would bring more
+
+- **WHEN** a preference of a module comes, and its files stay with the reason `save_again`
+- **THEN** the outcome is `partial`
+- **AND** the `message` in `staying[]` says to make a new save on the old computer
+
+#### Scenario: The catalogue cannot be read
+
+- **WHEN** a save from another system has settings files, and the catalogue cannot be read
+- **THEN** `staying[]` names each file with the reason `not_compared`
+- **AND** the outcome is `partial`
+
+#### Scenario: An own entry can run only on another system
+
+- **WHEN** a setup that names no source system has a restore entry without a module, with a registry type or a path with `%NAME%`, and the host is Linux
+- **THEN** `staying[]` names it with the reason `for_another_system`
+- **AND** the outcome is `partial`
+
+#### Scenario: The person left the restore out
+
+- **WHEN** a save has files with the reason `save_again`, and `apply` runs without restore or without their app
+- **THEN** these files do not lower the outcome
+
+### Requirement: The files come back unchanged
+
+On Linux, the engine SHALL save the declared files of the apps that it finds as packages, under the names that a save from Windows gives them. It SHALL NOT change their bytes.
+
+#### Scenario: Windows, then Linux, then Windows
+
+- **WHEN** a save from Windows is restored on Linux, saved there without a change, and restored on Windows
+- **THEN** each file that the module copies has its first bytes again
+- **AND** each file that the module merges has its first values again
+- **AND** a file that stayed behind is not changed
+
+#### Scenario: A file that holds a login lies in a declared folder
+
+- **WHEN** a declared folder on Linux holds a file that the module lists under `secrets`
+- **THEN** the save does not hold this file
+
+#### Scenario: Windows cannot store a name
+
+- **WHEN** a declared folder on Linux holds a file whose name Windows cannot store, or two names that differ only in case
+- **THEN** the save leaves out that file, or the second of the two, and names it
+- **AND** the save opens on Windows
+
+### Requirement: A view for another system says which files cross
+
+`plan --target` SHALL say for each module whether its files cross in whole, in part or not at all, with the answer that `apply` on that system gives.
+
+#### Scenario: Some files of an app stay
+
+- **WHEN** a save holds one file of a module that crosses to the target and one that does not
+- **THEN** `modules[].files` is `partly`
+- **AND** `modules[].staying[]` names the file that stays
+
+#### Scenario: Everything crosses
+
+- **WHEN** all saved files of all modules cross to the host
+- **THEN** there is no `config_not_carried` warning
+- **AND** `staying[]` is empty

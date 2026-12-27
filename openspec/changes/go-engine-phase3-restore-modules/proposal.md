@@ -4,7 +4,7 @@ The Go engine rewrite (Phases 1–2) covers CLI framework, envelope, events, man
 
 ## What Changes
 
-- Implement four restore strategies: copy (file + directory with exclude globs, locked file handling), merge-json (deep recursive merge), merge-ini (section-aware merge), and append
+- Implement four restore strategies: copy (file + directory with exclude globs, an entry with an open file fails and names it), merge-json (deep recursive merge), merge-ini (section-aware merge), and append
 - Add backup-before-overwrite safety with SHA256 up-to-date detection
 - Add restore journaling (logs/restore-journal-<runId>.json) and journal-based revert
 - Wire `--enable-restore` into the apply command's execution pipeline (after install, before verify)
