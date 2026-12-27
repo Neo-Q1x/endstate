@@ -55,10 +55,11 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 	}
 
 	// Several IDs of one package manager are alternatives for the same app, and
-	// validationInventory installs the first. IDs of two managers are ambiguous.
+	// validationInventory installs the first. IDs of two managers are ambiguous,
+	// unless the module says which of them Windows installs.
 	packageReferences := append(append([]string(nil), mod.Matches.Winget...), mod.Matches.Chocolatey...)
-	if len(mod.Matches.Winget) != 0 && len(mod.Matches.Chocolatey) != 0 {
-		return reject("matches", "install contract requires package references of exactly one package manager")
+	if len(mod.Matches.Winget) != 0 && len(mod.Matches.Chocolatey) != 0 && windowsInstallAmong(mod) == nil {
+		return reject("matches", "package references of two package managers need the one that Windows installs")
 	}
 	references := packageReferences
 	if len(packageReferences) == 0 {
@@ -83,12 +84,12 @@ func compileInstallContract(mod *modules.Module, scenario validationmatrix.Scena
 	if len(mod.Verify) != 1 {
 		return reject("verify", "install contract requires exactly one production verifier")
 	}
-	packageKeys := make([]string, len(packageReferences))
-	for index, reference := range packageReferences {
-		if inventory.Driver == "chocolatey" {
-			reference = strings.ToLower(reference)
-		}
-		packageKeys[index] = inventory.Driver + ":" + reference
+	packageKeys := make([]string, 0, len(packageReferences))
+	for _, reference := range mod.Matches.Winget {
+		packageKeys = append(packageKeys, "winget:"+reference)
+	}
+	for _, reference := range mod.Matches.Chocolatey {
+		packageKeys = append(packageKeys, "chocolatey:"+strings.ToLower(reference))
 	}
 	command, failure := compileInstallVerifier(mod.Verify[0])
 	if failure != nil {

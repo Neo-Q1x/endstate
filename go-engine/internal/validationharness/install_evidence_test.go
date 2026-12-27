@@ -193,7 +193,7 @@ func installEventWire(runID, phase string, total, success, failed int) string {
 // The engine names every package ID of the module as its own, and gives a Chocolatey
 // package no source.
 func TestInstallApplyEvidenceFollowsTheProductionPackages(t *testing.T) {
-	for _, moduleID := range []string{"apps.syncthing", "apps.macrium-reflect"} {
+	for _, moduleID := range []string{"apps.ffmpeg", "apps.macrium-reflect", "apps.rustdesk"} {
 		t.Run(moduleID, func(t *testing.T) {
 			_, mod, scenario := productionInstallAuthority(t, moduleID)
 			plan, failure := compileInstallContract(mod, scenario)

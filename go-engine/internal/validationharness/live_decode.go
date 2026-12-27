@@ -134,7 +134,7 @@ func validateLiveApply(output liveCommandOutput, definition LiveDefinition, conv
 	if failure := decodeLiveEvents(output.Stderr, "apply", envelope.RunID); failure != nil {
 		return failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "staying", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil {
 		return liveDecodeFailure("apply", "data")
 	}
@@ -231,7 +231,7 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if failure := decodeLiveEvents(output.Stderr, "capture", envelope.RunID); failure != nil {
 		return nil, failure
 	}
-	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "manifest"}, []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "configCapture", "manifest"})
+	data, err := liveObjectAllowed(envelope.Data, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "manifest"}, []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "warnings", "outputPath", "outputFormat", "configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "bundleSchemaVersion", "manifestVersion", "captureWarnings", "configCapture", "manifest"})
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "data")
 	}
@@ -244,12 +244,13 @@ func validateLiveCapture(output liveCommandOutput, definition LiveDefinition, ex
 	if err != nil || modulesErr != nil || len(apps) != 1 || len(modules) != 1 {
 		return nil, liveDecodeFailure("capture", "modules")
 	}
-	app, err := liveObjectAllowed(apps[0], []string{"source", "id", "manifestId"}, []string{"source", "name", "id", "manifestId"})
+	app, err := liveObjectAllowed(apps[0], []string{"source", "id", "manifestId", "excludeId", "names", "moduleIds"}, []string{"source", "name", "id", "manifestId", "excludeId", "names", "moduleIds"})
 	if err != nil {
 		return nil, liveDecodeFailure("capture", "apps")
 	}
 	var appRef, appID string
-	if liveString(app["id"], &appRef) != nil || liveString(app["manifestId"], &appID) != nil || appRef != definition.WingetRef || appID != liveManifestAppID(definition.WingetRef) {
+	if liveString(app["id"], &appRef) != nil || liveString(app["manifestId"], &appID) != nil || appRef != definition.WingetRef || appID != liveManifestAppID(definition.WingetRef) ||
+		!liveExactStrings(app["moduleIds"], []string{definition.ModuleID}) || !liveEmptyArray(data["modulesWithoutApp"]) {
 		return nil, liveDecodeFailure("capture", "apps")
 	}
 	module, err := liveObjectAllowed(modules[0], captureContractModuleFields, append(slices.Clone(captureContractModuleFields), "byHand", "warnings", "errors"))
@@ -290,7 +291,7 @@ func validateLiveRebuild(output liveCommandOutput, definition LiveDefinition, ex
 	if json.Unmarshal(envelope.Data, &wire) != nil || json.Unmarshal(wire.Apply, &officialApply) != nil || json.Unmarshal(wire.Verify, &officialVerify) != nil {
 		return liveDecodeFailure("rebuild", "data")
 	}
-	nested, err := liveObjectAllowed(wire.Apply, []string{"dryRun", "manifest", "summary", "actions", "configResolutions", "configResolutionSummary", "restoreItems"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	nested, err := liveObjectAllowed(wire.Apply, []string{"dryRun", "manifest", "summary", "actions", "configResolutions", "configResolutionSummary", "restoreItems"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "staying", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil || officialApply.ConfigResultFields == nil || !reflect.DeepEqual(commands.ConfigResultFields{
 		ConfigResolutions: wire.ConfigResolutions, ConfigResolutionSummary: wire.ConfigResolutionSummary, RestoreItems: wire.RestoreItems,
 	}, *officialApply.ConfigResultFields) {
@@ -380,7 +381,7 @@ func validateLiveConfigFields(data map[string]json.RawMessage, definition LiveDe
 	if err != nil || len(resolutions) != 1 {
 		return false
 	}
-	resolution, err := liveObjectAllowed(resolutions[0], []string{"captureId", "moduleId", "configSetId", "targetCandidates", "resolution", "reason", "migrationPath", "resolvedTargets", "status", "label", "message", "remediation"}, []string{"captureId", "moduleId", "configSetId", "sourceInstance", "sourceInstanceId", "targetInstanceId", "targetCandidates", "sourcePlatform", "targetPlatform", "mappingId", "targetConfigSetId", "sourceGeneration", "sourceGenerationFingerprint", "targetGeneration", "resolution", "reason", "migrationPath", "captureModuleRevision", "restoreModuleRevision", "resolvedTargets", "label", "message", "remediation", "status"})
+	resolution, err := liveObjectAllowed(resolutions[0], []string{"captureId", "moduleId", "configSetId", "targetCandidates", "resolution", "reason", "migrationPath", "resolvedTargets", "status", "label", "message", "remediation"}, append([]string{"captureId", "moduleId", "configSetId", "sourceInstance", "sourceInstanceId", "targetInstanceId", "targetCandidates", "sourcePlatform", "targetPlatform", "mappingId", "targetConfigSetId", "sourceGeneration", "sourceGenerationFingerprint", "targetGeneration", "resolution", "reason", "migrationPath", "captureModuleRevision", "restoreModuleRevision", "resolvedTargets", "label", "message", "remediation", "status"}, liveVersionFactKeys...))
 	if err != nil || !validateLiveResolutionSubobjects(resolution) {
 		return false
 	}
@@ -552,7 +553,7 @@ func decodeLiveEvent(raw []byte) (liveEventRecord, bool) {
 			return liveEventRecord{}, false
 		}
 	case "config-resolution":
-		if !liveEventKeys(fields, append(base, "captureId", "moduleId", "configSetId", "targetCandidates", "resolution", "reason", "migrationPath", "label", "message", "remediation"), append(base, "captureId", "moduleId", "configSetId", "sourceInstance", "sourceInstanceId", "targetInstanceId", "targetCandidates", "sourcePlatform", "targetPlatform", "mappingId", "targetConfigSetId", "sourceGeneration", "sourceGenerationFingerprint", "targetGeneration", "resolution", "reason", "migrationPath", "captureModuleRevision", "restoreModuleRevision", "label", "message", "remediation")) {
+		if !liveEventKeys(fields, append(base, "captureId", "moduleId", "configSetId", "targetCandidates", "resolution", "reason", "migrationPath", "label", "message", "remediation"), append(append(base, "captureId", "moduleId", "configSetId", "sourceInstance", "sourceInstanceId", "targetInstanceId", "targetCandidates", "sourcePlatform", "targetPlatform", "mappingId", "targetConfigSetId", "sourceGeneration", "sourceGenerationFingerprint", "targetGeneration", "resolution", "reason", "migrationPath", "captureModuleRevision", "restoreModuleRevision", "label", "message", "remediation"), liveVersionFactKeys...)) {
 			return liveEventRecord{}, false
 		}
 		if !validateLiveResolutionSubobjects(fields) {
@@ -615,18 +616,44 @@ func liveResolutionReason(value *planner.ResolutionReason) bool {
 		planner.ReasonMappedTargetNotDetected, planner.ReasonMappedTargetIncompatible, planner.ReasonTargetCollision,
 		planner.ReasonPayloadIntegrityFailed, planner.ReasonUnsupportedModuleSchema, planner.ReasonCatalogModuleMissing,
 		planner.ReasonConfigSetMissing, planner.ReasonSourceGenerationUnknown, planner.ReasonSourceGenerationDefinitionChanged,
-		planner.ReasonAppRunning, planner.ReasonRecoveryRequired, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled,
+		planner.ReasonAppRunning, planner.ReasonProcessObservationFailed, planner.ReasonRecoveryRequired, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled,
 		planner.ReasonTargetDetectionFailed, planner.ReasonStagingValidationFailed, planner.ReasonBackupFailed,
 		planner.ReasonJournalIntentFailed, planner.ReasonCommitFailed, planner.ReasonTargetValidationFailed,
 		planner.ReasonJournalCompletionFailed, planner.ReasonSettingsStrategyUnavailable, planner.ReasonHomeManagerImportRequired,
-		planner.ReasonHomeFilesWouldBeRemoved, planner.ReasonDesktopChangeRefused, planner.ReasonSettingConflict, planner.ReasonAlreadyUpToDate:
+		planner.ReasonHomeFilesWouldBeRemoved, planner.ReasonDesktopChangeRefused, planner.ReasonSettingConflict, planner.ReasonAlreadyUpToDate,
+		planner.ReasonOtherVersionChosen, planner.ReasonOnlyAnotherFolderFits, planner.ReasonFirstStartNeeded, planner.ReasonAppNotInSetup:
 		return true
 	default:
 		return false
 	}
 }
 
+// liveVersionFactKeys are the optional fields of planner.VersionFacts.
+var liveVersionFactKeys = []string{"folderVersion", "installedVersion", "installedWithoutFolder", "savedVersions", "unfilledFolders", "folderChoices", "terminalHint"}
+
+func validateLiveVersionFacts(fields map[string]json.RawMessage) bool {
+	facts := map[string]json.RawMessage{}
+	for _, key := range liveVersionFactKeys {
+		if raw, ok := fields[key]; ok {
+			if liveNull(raw) {
+				return false
+			}
+			facts[key] = raw
+		}
+	}
+	data, err := json.Marshal(facts)
+	if err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(new(planner.VersionFacts)) == nil
+}
+
 func validateLiveResolutionSubobjects(fields map[string]json.RawMessage) bool {
+	if !validateLiveVersionFacts(fields) {
+		return false
+	}
 	for _, key := range []string{"captureId", "moduleId", "configSetId"} {
 		if liveString(fields[key], new(string)) != nil {
 			return false
@@ -769,7 +796,7 @@ func liveEventSegment(records []liveEventRecord, phases []string) bool {
 func validateLiveApplyData(raw json.RawMessage, definition LiveDefinition, converged, includePruned bool) *Failure {
 	var data map[string]json.RawMessage
 	var err error
-	data, err = liveObjectAllowed(raw, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
+	data, err = liveObjectAllowed(raw, []string{"dryRun", "manifest", "summary", "actions"}, []string{"dryRun", "manifest", "summary", "actions", "outcome", "stateRunId", "configModuleMap", "packageModuleMap", "warnings", "restoreModulesAvailable", "restoreEntries", "staying", "pruned", "configResolutions", "configResolutionSummary", "restoreItems"})
 	if err != nil {
 		return liveDecodeFailure("rebuild", "apply")
 	}

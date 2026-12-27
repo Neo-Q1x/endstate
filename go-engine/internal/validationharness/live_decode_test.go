@@ -76,6 +76,22 @@ func TestDecodeLiveEventRejectsNestedConfigResolutionForgery(t *testing.T) {
 			}
 		})
 	}
+
+	facts := `"folderVersion":"2","installedVersion":"2","installedWithoutFolder":true,"savedVersions":["2","1"],"unfilledFolders":[{"targetInstanceId":"target","version":"2"}],"folderChoices":[{"targetInstanceId":"target","version":"2","restoreTarget":"capture=target"}],"terminalHint":"hint"`
+	for name, test := range map[string]struct {
+		facts string
+		valid bool
+	}{
+		"all fields":      {facts, true},
+		"a null field":    {`"folderVersion":null`, false},
+		"another type":    {`"savedVersions":"1"`, false},
+		"an unknown part": {strings.Replace(facts, `"version":"2"`, `"future":"2"`, 1), false},
+		"an unknown fact": {`"futureVersion":"2"`, false},
+	} {
+		if _, ok := decodeLiveEvent([]byte(strings.Replace(string(valid), `"label":""`, test.facts+`,"label":""`, 1))); ok != test.valid {
+			t.Errorf("%s: accepted %t, want %t", name, ok, test.valid)
+		}
+	}
 }
 
 func TestLiveDecoderAcceptsProductionCommandEncoders(t *testing.T) {
@@ -106,9 +122,10 @@ func TestLiveDecoderAcceptsProductionCommandEncoders(t *testing.T) {
 	}
 
 	capture, err := envelope.Marshal(envelope.NewSuccess("capture", "capture-production", "1.0", "0.1.0", commands.CaptureResult{
-		AppsIncluded:    []commands.CaptureApp{{Source: "winget", ID: ref, ManifestID: "notepad++-notepad++"}},
-		ConfigModules:   []commands.CaptureModuleResult{{DisplayName: "Notepad++", WingetRefs: []string{ref}, ChocolateyRefs: []string{}, AppID: "notepad-plus-plus", ID: definition.ModuleID, Paths: []string{"apps/notepad-plus-plus/langs.xml", "apps/notepad-plus-plus/shortcuts.xml"}, FilesCaptured: 2, Status: "captured"}},
-		ConfigModuleMap: map[string]string{"notepad-plus-plus": definition.ModuleID}, PackageModuleMap: map[string][]string{ref: {definition.ModuleID}}, OutputPath: "$ENDSTATE_ROOT/manifests/captured.zip", OutputFormat: "zip", ConfigsIncluded: []string{"notepad-plus-plus"}, ConfigsSkipped: []string{}, ConfigsCaptureErrors: []string{}, Sanitized: true, IsExample: false, Counts: commands.CaptureCountsFull{Included: 1, TotalFound: 1}, CaptureWarnings: []string{}, Manifest: commands.CaptureManifest{Name: "captured", Path: "$ENDSTATE_ROOT/manifests/captured.zip"},
+		AppsIncluded:      []commands.CaptureApp{{Source: "winget", ID: ref, ManifestID: "notepad++-notepad++", ExcludeID: "winget:" + ref, ModuleIDs: []string{definition.ModuleID}}},
+		ModulesWithoutApp: []commands.AnswerModule{},
+		ConfigModules:     []commands.CaptureModuleResult{{DisplayName: "Notepad++", WingetRefs: []string{ref}, ChocolateyRefs: []string{}, AppID: "notepad-plus-plus", ID: definition.ModuleID, Paths: []string{"apps/notepad-plus-plus/langs.xml", "apps/notepad-plus-plus/shortcuts.xml"}, FilesCaptured: 2, Status: "captured"}},
+		ConfigModuleMap:   map[string]string{"notepad-plus-plus": definition.ModuleID}, PackageModuleMap: map[string][]string{ref: {definition.ModuleID}}, OutputPath: "$ENDSTATE_ROOT/manifests/captured.zip", OutputFormat: "zip", ConfigsIncluded: []string{"notepad-plus-plus"}, ConfigsSkipped: []string{}, ConfigsCaptureErrors: []string{}, Sanitized: true, IsExample: false, Counts: commands.CaptureCountsFull{Included: 1, TotalFound: 1}, CaptureWarnings: []string{}, Manifest: commands.CaptureManifest{Name: "captured", Path: "$ENDSTATE_ROOT/manifests/captured.zip"},
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -385,7 +402,7 @@ func liveVerifyData() string {
 }
 
 func liveCaptureData() string {
-	return `{"appsIncluded":[{"source":"winget","id":"Notepad++.Notepad++","manifestId":"notepad++-notepad++"}],"configModules":[{"displayName":"Notepad++","wingetRefs":["Notepad++.Notepad++"],"chocolateyRefs":[],"appId":"notepad-plus-plus","id":"apps.notepad-plus-plus","paths":["apps/notepad-plus-plus/langs.xml","apps/notepad-plus-plus/shortcuts.xml"],"filesCaptured":2,"status":"captured","neverShared":false}],"configModuleMap":{"notepad-plus-plus":"apps.notepad-plus-plus"},"packageModuleMap":{"Notepad++.Notepad++":["apps.notepad-plus-plus"]},"outputPath":"$ENDSTATE_ROOT/manifests/captured.zip","outputFormat":"zip","configsIncluded":["notepad-plus-plus"],"configsSkipped":[],"configsCaptureErrors":[],"sanitized":true,"isExample":false,"counts":{"filteredRuntimes":0,"included":1,"totalFound":1,"sensitiveExcludedCount":0,"filteredStoreApps":0,"skipped":0},"captureWarnings":[],"manifest":{"name":"captured","path":"$ENDSTATE_ROOT/manifests/captured.zip"}}`
+	return `{"appsIncluded":[{"source":"winget","id":"Notepad++.Notepad++","manifestId":"notepad++-notepad++","excludeId":"winget:Notepad++.Notepad++","names":["uninstall_list:Notepad++","winget:Notepad++.Notepad++"],"moduleIds":["apps.notepad-plus-plus"]}],"modulesWithoutApp":[],"configModules":[{"displayName":"Notepad++","wingetRefs":["Notepad++.Notepad++"],"chocolateyRefs":[],"appId":"notepad-plus-plus","id":"apps.notepad-plus-plus","paths":["apps/notepad-plus-plus/langs.xml","apps/notepad-plus-plus/shortcuts.xml"],"filesCaptured":2,"status":"captured","neverShared":false}],"configModuleMap":{"notepad-plus-plus":"apps.notepad-plus-plus"},"packageModuleMap":{"Notepad++.Notepad++":["apps.notepad-plus-plus"]},"outputPath":"$ENDSTATE_ROOT/manifests/captured.zip","outputFormat":"zip","configsIncluded":["notepad-plus-plus"],"configsSkipped":[],"configsCaptureErrors":[],"sanitized":true,"isExample":false,"counts":{"filteredRuntimes":0,"included":1,"totalFound":1,"sensitiveExcludedCount":0,"filteredStoreApps":0,"skipped":0},"captureWarnings":[],"manifest":{"name":"captured","path":"$ENDSTATE_ROOT/manifests/captured.zip"}}`
 }
 
 func productionLiveDecoderDefinition(t *testing.T) LiveDefinition {

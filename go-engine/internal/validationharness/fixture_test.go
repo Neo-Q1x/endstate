@@ -262,6 +262,44 @@ func TestFixtureComparisonDetectsContentMismatch(t *testing.T) {
 	}
 }
 
+// The round trip starts no app, so it writes the sign of the first start of LibreOffice
+// itself. It does so after the capture, which has to be the same as without the sign.
+func TestFixtureWritesTheSignOfTheFirstStart(t *testing.T) {
+	for folder, wanted := range map[string]bool{`LibreOffice\\4\\user`: true, "Fixture": false} {
+		text := strings.ReplaceAll(directoryFixtureModuleJSON, `Fixture\\`, folder+`\\`)
+		if wanted && text == directoryFixtureModuleJSON {
+			t.Fatal("the module has no folder to rename")
+		}
+		mod, err := modules.ParseModuleJSON([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scenario, definitions := directoryFixtureDefinitions(t, mod)
+		context := fixtureValidationContext(t, mod.ID, scenario.ID)
+		plan, failure := compileFixturePlan(context, mod, scenario, definitions)
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		if failure := plan.MaterializeCaptured(); failure != nil {
+			t.Fatal(failure)
+		}
+		file := filepath.Join(filepath.Dir(plan.Targets[0].Resolved), "registrymodifications.xcu")
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("the capture sees the sign: %v", err)
+		}
+		if failure := plan.Mutate(); failure != nil {
+			t.Fatal(failure)
+		}
+		data, err := os.ReadFile(file)
+		if started, _ := modules.LibreOfficeStarted(data); started != wanted || !wanted && !os.IsNotExist(err) {
+			t.Fatalf("%s: a sign after the mutation: %v, %v", folder, started, err)
+		}
+		if failure := plan.CompareMutated(); failure != nil {
+			t.Fatal(failure)
+		}
+	}
+}
+
 func TestFixtureComparisonRejectsExtraDirectoryDescendant(t *testing.T) {
 	plan := fixtureScenarioRuntime(t).Plan
 	if failure := plan.MaterializeCaptured(); failure != nil {
@@ -314,7 +352,7 @@ func TestFixturePlanWitnessesWildcardDirectoryExcludeWithProductionMatcher(t *te
 	if got, want := witnesses[0].Relative, "Crashfixture/"+fixturePayloadName; got != want {
 		t.Fatalf("wildcard directory witness = %q, want %q", got, want)
 	}
-	matched, err := bundle.ConfigPathMatchesExcludeGlob(witnesses[0].Relative, "**/Crash*/**")
+	matched, err := bundle.ConfigPathMatchesExcludeGlob("", witnesses[0].Relative, "**/Crash*/**")
 	if err != nil || !matched {
 		t.Fatalf("production matcher witness = %t, %v; want true, nil", matched, err)
 	}
@@ -327,7 +365,7 @@ func TestExcludedFixtureRelativesWitnessesBasenameWildcardsWithProductionMatcher
 		t.Fatalf("basename wildcard witnesses = %v, %t", witnesses, ok)
 	}
 	for index, witness := range witnesses {
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(witness, patterns[index])
+		matched, err := bundle.ConfigPathMatchesExcludeGlob("", witness, patterns[index])
 		if err != nil || !matched {
 			t.Fatalf("production matcher witness %q for %q = %t, %v", witness, patterns[index], matched, err)
 		}
@@ -367,7 +405,7 @@ func TestFixturePlanWitnessesWildcardGlobalDirectoryExcludeWithProductionMatcher
 		if got, want := witnesses[0].Relative, "Crashfixture/"+fixturePayloadName; got != want {
 			t.Fatalf("wildcard global directory witness = %q, want %q", got, want)
 		}
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(witnesses[0].Relative, "**/Crash*/**")
+		matched, err := bundle.ConfigPathMatchesExcludeGlob("", witnesses[0].Relative, "**/Crash*/**")
 		if err != nil || !matched {
 			t.Fatalf("production matcher global witness = %t, %v; want true, nil", matched, err)
 		}
@@ -740,14 +778,15 @@ func TestCompileFixtureDefinitionsRejectsWildcardAuthoredOperationsBeforePlannin
 	if err != nil {
 		t.Fatal(err)
 	}
-	photoLab, blender := catalog["apps.dxo-photolab"], catalog["apps.blender"]
-	if photoLab == nil || blender == nil {
-		t.Fatal("apps.dxo-photolab or apps.blender is absent from catalog")
+	blender := catalog["apps.blender"]
+	if blender == nil {
+		t.Fatal("apps.blender is absent from catalog")
 	}
-	photoLabCaptureWildcard := *photoLab
-	photoLabCaptureWildcard.Restore = append([]modules.RestoreDef(nil), photoLab.Restore...)
-	for index := range photoLabCaptureWildcard.Restore {
-		photoLabCaptureWildcard.Restore[index].Target = strings.Replace(photoLabCaptureWildcard.Restore[index].Target, "PhotoLab*", "PhotoLab", 1)
+	invented := func(source, target string) *modules.Module {
+		module := *blender
+		module.Restore = []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/blender/example.xml", Target: target, Backup: true}}
+		module.Capture = &modules.CaptureDef{Files: []modules.CaptureFile{{Source: source, Dest: "apps/blender/example.xml"}}}
+		return &module
 	}
 	blenderVerifying := func(path string) *modules.Module {
 		module := *blender
@@ -760,8 +799,8 @@ func TestCompileFixtureDefinitionsRejectsWildcardAuthoredOperationsBeforePlannin
 		module     *modules.Module
 		coordinate string
 	}{
-		{name: "PhotoLab restore target", module: photoLab, coordinate: "restore[0].target"},
-		{name: "PhotoLab capture source", module: &photoLabCaptureWildcard, coordinate: "capture.files[0].source"},
+		{name: "restore target", module: invented(`%APPDATA%\Example\Editor\example.xml`, `%APPDATA%\Example\Editor*\example.xml`), coordinate: "restore[0].target"},
+		{name: "capture source", module: invented(`%APPDATA%\Example\Editor*\example.xml`, `%APPDATA%\Example\Editor\example.xml`), coordinate: "capture.files[0].source"},
 		{name: "Blender file verifier", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender*\blender.exe`), coordinate: "verify[0].path"},
 		{name: "Blender file verifier character class", module: blenderVerifying(`%ProgramFiles%\Blender Foundation\Blender[0-9]\blender.exe`), coordinate: "verify[0].path"},
 	} {

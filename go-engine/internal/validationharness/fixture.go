@@ -156,7 +156,7 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 		}
 		basename := path.Base(catalogPath(definition.Source))
 		for patternIndex, pattern := range globalPatterns {
-			matched, err := bundle.ConfigPathMatchesExcludeGlob(basename, pattern)
+			matched, err := bundle.ConfigPathMatchesExcludeGlob("", basename, pattern)
 			if err != nil {
 				return nil, fail(CodeUnsupportedFixture, "fixture", fmt.Sprintf("capture.excludeGlobs[%d]", patternIndex), "global exclude glob is malformed")
 			}
@@ -216,7 +216,7 @@ func compileFixturePlanWithEmptyOption(context *validationmode.Context, mod *mod
 			for _, relative := range restoreWitnesses {
 				key := strings.ToLower(catalogPath(relative))
 				for _, pattern := range globalPatterns {
-					matched, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern)
+					matched, err := bundle.ConfigPathMatchesExcludeGlob(resolved, relative, pattern)
 					if err != nil || !matched {
 						continue
 					}
@@ -286,7 +286,7 @@ func retainedCaptureAncestorDirs(target FixtureTarget) []string {
 	var result []string
 	for _, witness := range witnesses {
 		for parent := path.Dir(catalogPath(witness.Relative)); parent != "." && parent != "/"; parent = path.Dir(parent) {
-			if fixtureRelativeMatchesPatterns(parent, patterns) {
+			if fixtureRelativeMatchesPatterns(target.Resolved, parent, patterns) {
 				continue
 			}
 			key := strings.ToLower(catalogPath(parent))
@@ -600,7 +600,7 @@ func fixtureStates(moduleID, scenarioID, coordinate, strategy string) (captured,
 	case "merge-ini":
 		return fmt.Sprintf("global=%s\n\n[shared]\nsourceOnly=%s\nshared=%s\n\n[source]\nkey=%s", sourceValue, sourceValue, sourceValue, sourceValue),
 			fmt.Sprintf("global=%s\ntargetGlobal=%s\n\n[shared]\nshared=%s\ntargetOnly=%s\n\n[target]\nkey=%s", targetValue, targetValue, targetValue, targetValue, targetValue),
-			fmt.Sprintf("global=%s\ntargetGlobal=%s\n\n[shared]\nshared=%s\nsourceOnly=%s\ntargetOnly=%s\n\n[source]\nkey=%s\n\n[target]\nkey=%s", sourceValue, targetValue, sourceValue, sourceValue, targetValue, sourceValue, targetValue)
+			fmt.Sprintf("global=%s\ntargetGlobal=%s\n\n[shared]\nshared=%s\ntargetOnly=%s\nsourceOnly=%s\n\n[target]\nkey=%s\n[source]\nkey=%s", sourceValue, targetValue, sourceValue, targetValue, sourceValue, targetValue, sourceValue)
 	default:
 		captured = fixtureSentinel(moduleID, scenarioID, coordinate, "captured")
 		return captured, fixtureSentinel(moduleID, scenarioID, coordinate, "mutated"), captured
@@ -650,7 +650,7 @@ func (plan *FixturePlan) bindNestedFileVerifierPayloads(mod *modules.Module, def
 			if !ok {
 				return fail(CodeUnsupportedFixture, "fixture", target.Coordinate, "nested file verifier left the directory fixture")
 			}
-			if fixtureRelativeMatchesPatterns(relative, append(append([]string(nil), definition.GlobalExclude...), definition.TargetExclude...)) {
+			if fixtureRelativeMatchesPatterns(target.Resolved, relative, append(append([]string(nil), definition.GlobalExclude...), definition.TargetExclude...)) {
 				return fail(CodeUnsupportedFixture, "fixture", target.Coordinate, "nested file verifier is excluded from capture or restore")
 			}
 			if !bundle.ConfigPathIncluded(relative, definition.Include) {
@@ -687,9 +687,9 @@ func includedFixtureName(includeGlobs []string) (string, bool) {
 	return "", false
 }
 
-func fixtureRelativeMatchesPatterns(relative string, patterns []string) bool {
+func fixtureRelativeMatchesPatterns(folder, relative string, patterns []string) bool {
 	for _, pattern := range patterns {
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(relative, pattern)
+		matched, err := bundle.ConfigPathMatchesExcludeGlob(folder, relative, pattern)
 		if err == nil && matched {
 			return true
 		}
@@ -762,7 +762,7 @@ func excludedFixtureRelatives(patterns []string) ([]string, bool) {
 		if relative == "" {
 			return nil, false
 		}
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(relative, raw)
+		matched, err := bundle.ConfigPathMatchesExcludeGlob("", relative, raw)
 		if err != nil || !matched {
 			return nil, false
 		}
@@ -873,6 +873,9 @@ func (plan *FixturePlan) MaterializeOptionalAbsent() *Failure {
 }
 
 func (plan *FixturePlan) Mutate() *Failure {
+	if failure := plan.materializeFirstStart(); failure != nil {
+		return failure
+	}
 	for index := range plan.Targets {
 		if failure := plan.materialize(&plan.Targets[index], plan.Targets[index].Mutated, false); failure != nil {
 			return failure
@@ -886,6 +889,38 @@ func (plan *FixturePlan) Mutate() *Failure {
 	for _, key := range plan.RegistryValueKeys {
 		if failure := plan.replaceRegistryValueKey(key, key.Mutated); failure != nil {
 			return failure
+		}
+	}
+	return nil
+}
+
+// materializeFirstStart writes the sign that LibreOffice leaves after its first start. The
+// round trip starts no app, and the files of LibreOffice wait for that sign.
+func (plan *FixturePlan) materializeFirstStart() *Failure {
+	const coordinate = "first start"
+	written := map[string]bool{}
+	for _, target := range plan.Targets {
+		file, found := modules.LibreOfficeOptions(modules.PlatformWindows, target.Authored)
+		if !found || written[file] {
+			continue
+		}
+		written[file] = true
+		path, err := plan.context.ResolveHostPath(file, validationmode.HostPathPolicy{})
+		if err != nil {
+			return fail(CodeIsolationFailure, "fixture", coordinate, "fixture file left validation authority")
+		}
+		content, err := modules.LibreOfficeAfterStart()
+		if err != nil {
+			return fail(CodeUnsupportedFixture, "fixture", coordinate, "the sign of the first start has no content")
+		}
+		if failure := prepareFixtureFile(plan.context, path, coordinate); failure != nil {
+			return failure
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return fail(CodeIsolationFailure, "fixture", coordinate, "create fixture parent")
+		}
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			return fail(CodeIsolationFailure, "fixture", coordinate, "write the sign of the first start")
 		}
 	}
 	return nil

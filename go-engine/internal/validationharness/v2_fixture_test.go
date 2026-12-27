@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,44 @@ func TestSchemaV2TrackedDirectFixturesCompileFromProduction(t *testing.T) {
 				t.Fatalf("compiled fixture = %+v", compiled)
 			}
 		})
+	}
+}
+
+// A module that names files below a found folder has one entry for each of them:
+// an entry for the folder as a whole would copy the folder of the target into
+// the undo record, with everything else that the application keeps there.
+func TestSchemaV2FixturesWithPathsBelowTheInstanceRootCompile(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := validationmatrix.LoadCatalog(repo, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiledModules := 0
+	for id, mod := range catalog.Modules {
+		if mod.Config == nil || !slices.ContainsFunc(mod.Config.InstanceDetectors, func(detector modules.InstanceDetectorDef) bool {
+			return detector.Type == "path" && strings.HasSuffix(detector.VersionPattern, "$")
+		}) || slices.ContainsFunc(mod.Config.Sets[0].Generations[0].Capture.Files, func(file modules.CaptureFile) bool {
+			return file.Source == "${instance.root}"
+		}) {
+			continue
+		}
+		for _, scenario := range catalog.Records[id].Synthetic.Scenarios {
+			compiled, failure := compileV2FixtureAt(repo, mod, scenario)
+			if failure != nil {
+				t.Errorf("%s/%s: %+v", id, scenario.ID, failure)
+				continue
+			}
+			compiledModules++
+			if len(compiled.Entries) != len(compiled.Generation.Capture.Files) {
+				t.Errorf("%s: %d entries for %d captures", id, len(compiled.Entries), len(compiled.Generation.Capture.Files))
+			}
+		}
+	}
+	if compiledModules != 22 {
+		t.Errorf("%d fixtures compiled, want 22", compiledModules)
 	}
 }
 
