@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "go" },
-      "equivalents": { "dnf": ["golang"] }
+      "equivalents": { "dnf": ["golang"], "zypper": ["go"] }
     }
   }
 }

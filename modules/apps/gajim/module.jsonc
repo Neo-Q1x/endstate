@@ -21,6 +21,14 @@
     { "type": "file-exists", "path": "%APPDATA%\\Gajim" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.gajim.Gajim", "driver": "flatpak" },
+      "equivalents": { "apt": ["gajim"], "dnf": ["gajim"], "pacman": ["gajim"], "zypper": ["gajim"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -41,9 +49,9 @@
   "capture": {
     "files": [
       // Keyboard shortcut overrides (CONFIG, plain JSON)
-      { "source": "%APPDATA%\\Gajim\\shortcuts.json", "dest": "apps/gajim/shortcuts.json", "optional": true },
+      { "source": "%APPDATA%\\Gajim\\shortcuts.json", "dest": "apps/gajim/shortcuts.json", "optional": true, "across": { "linux": "~/.var/app/org.gajim.Gajim/config/gajim/shortcuts.json" } },
       // User-authored UI themes (CONFIG)
-      { "source": "%APPDATA%\\Gajim\\theme", "dest": "apps/gajim/theme", "optional": true }
+      { "source": "%APPDATA%\\Gajim\\theme", "dest": "apps/gajim/theme", "optional": true, "across": { "linux": "~/.var/app/org.gajim.Gajim/config/gajim/theme" } }
     ],
     "excludeGlobs": [
       // Credential-bearing main settings DB (may hold plaintext account passwords)
@@ -80,5 +88,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the keyboard shortcuts (shortcuts.json) and the themes (theme) of Gajim from %APPDATA%\\Gajim. The options and the accounts (settings.sqlite) are not captured, because the file holds the passwords of the accounts in plain text when the system has no keyring. The options of the plug-ins (pluginsconfig) are not captured, because a plug-in keeps what it likes there, also a login. The chat history (logs.db), the certificates (cert_store), the caches and the downloaded plug-ins are never captured. Add the accounts and set the options again on a new PC. Confidence: high - Gajim source (configpaths.py, gajimplugin.py)."
+  "notes": "Captures the keyboard shortcuts (shortcuts.json) and the themes (theme) of Gajim from %APPDATA%\\Gajim. The options and the accounts (settings.sqlite) are not captured, because the file holds the passwords of the accounts in plain text when the system has no keyring. The options of the plug-ins (pluginsconfig) are not captured, because a plug-in keeps what it likes there, also a login. The chat history (logs.db), the certificates (cert_store), the caches and the downloaded plug-ins are never captured. Add the accounts and set the options again on a new PC. A save from Windows brings both to Linux, to ~/.var/app/org.gajim.Gajim/config/gajim (https://github.com/gajim/gajim/blob/2f307c03c7/src/gajim/common/configpaths.py#L168-L247). Choose the theme there again, because the options stay. A hosted run of the app on Linux on 25 December 2026 read invented shortcuts there and offered an invented theme, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Gajim source (configpaths.py, gajimplugin.py)."
 }

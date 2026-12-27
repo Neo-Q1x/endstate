@@ -24,6 +24,13 @@
     { "type": "registry-key-exists", "path": "HKCU:\\Software\\JavaSoft\\Prefs\\net\\filebot" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.filebot.FileBot", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Interface settings, format presets and format history.
@@ -61,6 +68,8 @@
       "%APPDATA%\\FileBot\\preferences.backup.xml"
     ],
     "registryValues": [
+      // The OpenSubtitles account. The key was saved whole once
+      { "key": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot", "valueName": "osdb.user" },
       // The last file and title that a person tried a name format with
       { "key": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot\\ui\\rename", "valueName": "format.sample.file" },
       { "key": "HKCU\\Software\\JavaSoft\\Prefs\\net\\filebot\\ui\\rename", "valueName": "format.sample.episode" },

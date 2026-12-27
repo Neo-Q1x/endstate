@@ -21,7 +21,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.kde.digikam", "driver": "flatpak" },
-      "equivalents": { "dnf": ["digikam"] }
+      "equivalents": { "dnf": ["digikam"], "zypper": ["digikam"] }
     }
   },
 

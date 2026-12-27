@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.clion",
-  "moduleRevision": "3105e1420dad2ea6336ef828ce833e6f144d44a46890f2e69a4af535a7543776",
+  "moduleRevision": "210dd5d8bb644f29f31d6591075b3c5fb29740666b641434850845edd51f3e3a",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/clion/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "a85b602dbfbc71e173e0a4343591b7378802cad10bed6fefee92a07471568571"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

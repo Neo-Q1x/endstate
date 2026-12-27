@@ -16,6 +16,15 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Programs\\Espanso\\espansod.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "The Linux package is built for X11 and does not expand text in a Wayland session.",
+      "install": { "ref": "espanso" },
+      "equivalents": { "zypper": ["espanso"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -35,8 +44,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\espanso\\config", "dest": "apps/espanso/config", "optional": true },
-      { "source": "%APPDATA%\\espanso\\match", "dest": "apps/espanso/match", "optional": true }
+      { "source": "%APPDATA%\\espanso\\config", "dest": "apps/espanso/config", "optional": true, "across": { "linux": "${xdg.config}/espanso/config" } },
+      { "source": "%APPDATA%\\espanso\\match", "dest": "apps/espanso/match", "optional": true, "across": { "linux": "${xdg.config}/espanso/match" } }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -44,5 +53,5 @@
     ]
   },
 
-  "notes": "Captures Espanso configuration (default.yml) and match files (text expansion rules). Installed packages excluded - reinstalled via 'espanso package install'. Config at %APPDATA%\\espanso\\. A login that you type into a match or an option file is saved as it is."
+  "notes": "Captures Espanso configuration (default.yml) and match files (text expansion rules). Installed packages excluded - reinstalled via 'espanso package install'. Config at %APPDATA%\\espanso\\. A login that you type into a match or an option file is saved as it is. A save from Windows brings both folders to Linux, to ${xdg.config}/espanso (https://github.com/espanso/website/blob/f01c822970/docs/configuration/basics.md#L36-L38). A text can run a command: without a shell in the text, Espanso takes PowerShell on Windows and Bash on Linux (https://github.com/espanso/espanso/blob/a87d1723f4/espanso-render/src/extension/shell.rs). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes config/default.yml and match/base.yml, and it keeps the ones that are there."
 }

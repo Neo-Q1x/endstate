@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "fastfetch" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "fastfetch" },
+      "equivalents": { "apt": ["fastfetch"], "dnf": ["fastfetch"], "pacman": ["fastfetch"], "zypper": ["fastfetch"] },
+      "verify": [
+        { "type": "command-exists", "command": "fastfetch" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Windows default config location: %APPDATA%\fastfetch\config.jsonc
@@ -41,12 +52,12 @@
       // Custom layout/modules/logo definition (Windows default location)
       { "source": "%APPDATA%\\fastfetch\\config.jsonc", "dest": "apps/fastfetch/config.jsonc", "optional": true },
       // Alternate XDG-style location
-      { "source": "%USERPROFILE%\\.config\\fastfetch\\config.jsonc", "dest": "apps/fastfetch/config.xdg.jsonc", "optional": true }
+      { "source": "%USERPROFILE%\\.config\\fastfetch\\config.jsonc", "dest": "apps/fastfetch/config.xdg.jsonc", "optional": true, "across": { "linux": "${xdg.config}/fastfetch/config.jsonc" } }
     ],
     "excludeGlobs": [
       "**\\*.log"
     ]
   },
 
-  "notes": "Captures the fastfetch config.jsonc (custom module layout, display settings, logo selection) from both the Windows default %APPDATA%\\fastfetch\\ and the XDG-style %USERPROFILE%\\.config\\fastfetch\\ locations. fastfetch stores no credentials. Custom logo image files, if referenced by absolute path, are not captured. Confidence: high - default config filename config.jsonc confirmed by the official fastfetch wiki; %APPDATA%\\fastfetch is the documented Windows default with the .config fallback also in common use."
+  "notes": "Captures the fastfetch config.jsonc (custom module layout, display settings, logo selection) from both the Windows default %APPDATA%\\fastfetch\\ and the XDG-style %USERPROFILE%\\.config\\fastfetch\\ locations. fastfetch stores no credentials. Custom logo image files, if referenced by absolute path, are not captured. A save from Windows brings the config.jsonc in %USERPROFILE%\\.config\\fastfetch to Linux, to ${xdg.config}/fastfetch (https://github.com/fastfetch-cli/fastfetch/blob/009de93b6b/src/common/impl/FFPlatform_windows.c#L98-L101, https://github.com/fastfetch-cli/fastfetch/blob/009de93b6b/src/common/impl/FFPlatform_unix.c#L245-L246). fastfetch reads that place first on Windows, so the file in %APPDATA% stays. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: high - default config filename config.jsonc confirmed by the official fastfetch wiki; %APPDATA%\\fastfetch is the documented Windows default with the .config fallback also in common use."
 }

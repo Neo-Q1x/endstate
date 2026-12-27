@@ -27,42 +27,42 @@
     // --- Cubase 14 (primary) ---
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/Defaults.xml",
+      "source": "./payload/apps/cubase/Cubase 14_64-Defaults.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\Defaults.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/UserPreferences.xml",
+      "source": "./payload/apps/cubase/Cubase 14_64-UserPreferences.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\UserPreferences.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/Key Commands.xml",
+      "source": "./payload/apps/cubase/Cubase 14_64-Key Commands.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\Key Commands.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/RAMPresets.xml",
+      "source": "./payload/apps/cubase/Cubase 14_64-RAMPresets.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\RAMPresets.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/pluginmanager.xml",
+      "source": "./payload/apps/cubase/Cubase 14_64-pluginmanager.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\pluginmanager.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 14_64/Presets",
+      "source": "./payload/apps/cubase/Cubase 14_64-Presets",
       "target": "%APPDATA%\\Steinberg\\Cubase 14_64\\Presets",
       "backup": true,
       "optional": true,
@@ -71,42 +71,42 @@
     // --- Cubase 13 (fallback for users still on prior major version) ---
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/Defaults.xml",
+      "source": "./payload/apps/cubase/Cubase 13_64-Defaults.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\Defaults.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/UserPreferences.xml",
+      "source": "./payload/apps/cubase/Cubase 13_64-UserPreferences.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\UserPreferences.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/Key Commands.xml",
+      "source": "./payload/apps/cubase/Cubase 13_64-Key Commands.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\Key Commands.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/RAMPresets.xml",
+      "source": "./payload/apps/cubase/Cubase 13_64-RAMPresets.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\RAMPresets.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/pluginmanager.xml",
+      "source": "./payload/apps/cubase/Cubase 13_64-pluginmanager.xml",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\pluginmanager.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/cubase/Cubase 13_64/Presets",
+      "source": "./payload/apps/cubase/Cubase 13_64-Presets",
       "target": "%APPDATA%\\Steinberg\\Cubase 13_64\\Presets",
       "backup": true,
       "optional": true,
@@ -117,20 +117,20 @@
   "capture": {
     "files": [
       // --- Cubase 14 (primary) ---
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Defaults.xml", "dest": "apps/cubase/Cubase 14_64/Defaults.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\UserPreferences.xml", "dest": "apps/cubase/Cubase 14_64/UserPreferences.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Key Commands.xml", "dest": "apps/cubase/Cubase 14_64/Key Commands.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\RAMPresets.xml", "dest": "apps/cubase/Cubase 14_64/RAMPresets.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\pluginmanager.xml", "dest": "apps/cubase/Cubase 14_64/pluginmanager.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Presets", "dest": "apps/cubase/Cubase 14_64/Presets", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Defaults.xml", "dest": "apps/cubase/Cubase 14_64-Defaults.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\UserPreferences.xml", "dest": "apps/cubase/Cubase 14_64-UserPreferences.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Key Commands.xml", "dest": "apps/cubase/Cubase 14_64-Key Commands.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\RAMPresets.xml", "dest": "apps/cubase/Cubase 14_64-RAMPresets.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\pluginmanager.xml", "dest": "apps/cubase/Cubase 14_64-pluginmanager.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 14_64\\Presets", "dest": "apps/cubase/Cubase 14_64-Presets", "optional": true },
 
       // --- Cubase 13 (fallback) ---
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Defaults.xml", "dest": "apps/cubase/Cubase 13_64/Defaults.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\UserPreferences.xml", "dest": "apps/cubase/Cubase 13_64/UserPreferences.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Key Commands.xml", "dest": "apps/cubase/Cubase 13_64/Key Commands.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\RAMPresets.xml", "dest": "apps/cubase/Cubase 13_64/RAMPresets.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\pluginmanager.xml", "dest": "apps/cubase/Cubase 13_64/pluginmanager.xml", "optional": true },
-      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Presets", "dest": "apps/cubase/Cubase 13_64/Presets", "optional": true }
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Defaults.xml", "dest": "apps/cubase/Cubase 13_64-Defaults.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\UserPreferences.xml", "dest": "apps/cubase/Cubase 13_64-UserPreferences.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Key Commands.xml", "dest": "apps/cubase/Cubase 13_64-Key Commands.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\RAMPresets.xml", "dest": "apps/cubase/Cubase 13_64-RAMPresets.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\pluginmanager.xml", "dest": "apps/cubase/Cubase 13_64-pluginmanager.xml", "optional": true },
+      { "source": "%APPDATA%\\Steinberg\\Cubase 13_64\\Presets", "dest": "apps/cubase/Cubase 13_64-Presets", "optional": true }
     ],
     "excludeGlobs": [
       // Plugin / module scan caches and blacklists — machine-specific, regenerated on launch

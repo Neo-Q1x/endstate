@@ -20,6 +20,17 @@
     // confirms the binary is installed.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "eza" },
+      "equivalents": { "apt": ["eza"], "dnf": ["eza"], "pacman": ["eza"], "zypper": ["eza"] },
+      "verify": [
+        { "type": "command-exists", "command": "eza" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // XDG-style location (EZA_CONFIG_DIR default): %USERPROFILE%\.config\eza\theme.yml
@@ -44,12 +55,12 @@
       // Color/icon theme definition (XDG-style location)
       { "source": "%USERPROFILE%\\.config\\eza\\theme.yml", "dest": "apps/eza/theme.yml", "optional": true },
       // Windows-typical fallback location
-      { "source": "%APPDATA%\\eza\\theme.yml", "dest": "apps/eza/theme.appdata.yml", "optional": true }
+      { "source": "%APPDATA%\\eza\\theme.yml", "dest": "apps/eza/theme.appdata.yml", "optional": true, "across": { "linux": "${xdg.config}/eza/theme.yml" } }
     ],
     "excludeGlobs": [
       "**\\*.log"
     ]
   },
 
-  "notes": "Captures eza's theme.yml (color and icon theming) from both the XDG-style %USERPROFILE%\\.config\\eza\\ and the Windows-typical %APPDATA%\\eza\\ locations. eza's flags and aliases live in the shell rc (out of scope). theme.yml contains only aesthetic settings — no credentials. Confidence: medium - the theme.yml filename and EZA_CONFIG_DIR / XDG-default behavior are confirmed by official eza docs, but there is no single canonical Windows path so the location is convention-dependent."
+  "notes": "Captures eza's theme.yml (color and icon theming) from both the XDG-style %USERPROFILE%\\.config\\eza\\ and the Windows-typical %APPDATA%\\eza\\ locations. eza's flags and aliases live in the shell rc (out of scope). theme.yml contains only aesthetic settings — no credentials. A save from Windows brings the theme.yml in %APPDATA%\\eza to Linux, to ${xdg.config}/eza (https://github.com/eza-community/eza/blob/471bfbc7b0/README.md#L206-L207, https://github.com/eza-community/eza/blob/471bfbc7b0/src/options/theme.rs#L52-L54). eza reads the other place only when a variable names it, so that file stays. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: medium - the theme.yml filename and EZA_CONFIG_DIR / XDG-default behavior are confirmed by official eza docs, but there is no single canonical Windows path so the location is convention-dependent."
 }

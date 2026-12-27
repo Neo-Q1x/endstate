@@ -70,13 +70,13 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\darktable\\shortcutsrc", "dest": "apps/darktable/shortcutsrc", "optional": true },
-      { "source": "%LOCALAPPDATA%\\darktable\\user.css", "dest": "apps/darktable/user.css", "optional": true },
-      { "source": "%LOCALAPPDATA%\\darktable\\luarc", "dest": "apps/darktable/luarc", "optional": true },
+      { "source": "%LOCALAPPDATA%\\darktable\\shortcutsrc", "dest": "apps/darktable/shortcutsrc", "optional": true, "across": { "linux": "~/.var/app/org.darktable.Darktable/config/darktable/shortcutsrc" } },
+      { "source": "%LOCALAPPDATA%\\darktable\\user.css", "dest": "apps/darktable/user.css", "optional": true, "across": { "linux": "~/.var/app/org.darktable.Darktable/config/darktable/user.css" } },
+      { "source": "%LOCALAPPDATA%\\darktable\\luarc", "dest": "apps/darktable/luarc", "optional": true, "across": { "linux": "~/.var/app/org.darktable.Darktable/config/darktable/luarc" } },
       // data.db holds presets/styles/global settings and is machine-independent (unlike library.db)
       { "source": "%LOCALAPPDATA%\\darktable\\data.db", "dest": "apps/darktable/data.db", "optional": true },
       { "source": "%LOCALAPPDATA%\\darktable\\styles", "dest": "apps/darktable/styles", "optional": true },
-      { "source": "%LOCALAPPDATA%\\darktable\\lua", "dest": "apps/darktable/lua", "optional": true, "includeGlobs": ["*.lua", "*.mo", "*.po"] }
+      { "source": "%LOCALAPPDATA%\\darktable\\lua", "dest": "apps/darktable/lua", "optional": true, "includeGlobs": ["*.lua", "*.mo", "*.po"], "across": { "linux": "~/.var/app/org.darktable.Darktable/config/darktable/lua" } }
     ],
     "excludeGlobs": [
       // Machine-specific image catalog (file locations, edits, tags, history) - not portable
@@ -114,5 +114,5 @@
     }
   },
 
-  "notes": "Captures the keyboard shortcuts (shortcutsrc), the user style sheet (user.css), the Lua scripts (luarc, lua), the styles and the presets (data.db) of darktable from %LOCALAPPDATA%\\darktable. The options file darktablerc is not captured, because Lua scripts keep their options in it, also the key of a service (for example lua/immich/immich_key). Set the options again on a new PC. The image catalogue (library.db), its backups, the locks, the thumbnail caches and the logs are excluded. darktable keeps nothing in the Windows registry. From the folder lua only the scripts (.lua) and their translations (.mo, .po) travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - darktable manual, and the source of the Lua scripts of the project."
+  "notes": "Captures the keyboard shortcuts (shortcutsrc), the user style sheet (user.css), the Lua scripts (luarc, lua), the styles and the presets (data.db) of darktable from %LOCALAPPDATA%\\darktable. The options file darktablerc is not captured, because Lua scripts keep their options in it, also the key of a service (for example lua/immich/immich_key). Set the options again on a new PC. The image catalogue (library.db), its backups, the locks, the thumbnail caches and the logs are excluded. darktable keeps nothing in the Windows registry. From the folder lua only the scripts (.lua) and their translations (.mo, .po) travel. Every other file there stays behind, because a script can keep a login beside itself. A save from Windows brings the shortcuts, the style sheet and the Lua scripts to Linux, to ~/.var/app/org.darktable.Darktable/config/darktable (https://github.com/darktable-org/dtdocs/blob/89b1b36de2/content/preferences-settings/config-directory.md#L12-L34). data.db fits one version of the program, so it stays. darktable only writes to the folder styles, when a person exports one, so it stays too. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes a shortcutsrc, and it reads and keeps one that is there. It writes that file again when it ends, so close it before a restore. Confidence: high - darktable manual, and the source of the Lua scripts of the project."
 }

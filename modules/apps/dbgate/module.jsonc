@@ -1,60 +1,42 @@
 {
   // Config Module: DbGate
-  // Provides verify/restore/capture configuration for DbGate (open-source database manager)
-  // Capture-only module — no shipped payload; restore array is empty.
-  // connections.json holds saved connection profiles (host, port, driver, credentials) —
-  // treated as a secret and blocked from auto-restore due to embedded credential fields.
+  // Install-only: DbGate keeps the saved connections with their passwords in one folder
+  // with its options, so nothing is captured or restored.
 
   "id": "apps.dbgate",
   "displayName": "DbGate",
-  "sensitivity": "medium",
+  "sensitivity": "high",
 
   "matches": {
-    "winget": ["dbgate.dbgate"],
+    "winget": ["JanProchazka.dbgate"],
     "exe": ["dbgate.exe"],
     "uninstallDisplayName": ["^DbGate"]
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\DbGate\\connections.json" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\.dbgate" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.dbgate.DbGate", "driver": "flatpak" }
+    }
+  },
 
   "restore": [],
 
   "capture": {
-    "files": [
-      // Saved connection profiles (host, port, database, driver — also contains credential fields)
-      { "source": "%APPDATA%\\DbGate\\connections.json", "dest": "apps/dbgate/connections.json", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Electron/Chromium runtime artefacts
-      "**\\Cache\\**",
-      "**\\Code Cache\\**",
-      "**\\GPUCache\\**",
-      "**\\DawnCache\\**",
-      "**\\DawnGraphiteCache\\**",
-      "**\\DawnWebGPUCache\\**",
-      "**\\Crashpad\\**",
-      // Logs and temp files
-      "**\\logs\\**",
-      "**\\*.log",
-      "**\\Temp\\**",
-      // Electron session / local storage state
-      "**\\Local Storage\\**",
-      "**\\Session Storage\\**",
-      "**\\Network\\**",
-      "**\\blob_storage\\**",
-      "**\\*.lock"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\DbGate\\connections.json"
+      "%USERPROFILE%\\.dbgate"
     ],
-    "warning": "connections.json stores saved database connection profiles and may include plaintext or lightly-obfuscated passwords and SSH key paths depending on the driver and authentication mode configured by the user. This file MUST NOT be auto-restored; users should re-enter connection credentials on the new machine.",
+    "warning": "The folder %USERPROFILE%\\.dbgate holds the saved connections with their passwords (connections.jsonl), the key that encodes them, the options and the licence key. None of it is captured or restored. Enter the connections again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures DbGate connection profiles from %APPDATA%\\DbGate\\connections.json. connections.json is flagged as a secret (warn-only) because it may carry inline credential fields; users must re-enter passwords after restore. Electron caches, logs, and session storage are excluded. Confidence: medium — config path inferred from DbGate's Electron/app data conventions; no official documentation explicitly names the Windows config root."
+  "notes": "Install-only. DbGate keeps its data in %USERPROFILE%\\.dbgate: connections.jsonl has the saved connections with their passwords, settings.json has the options, and license.key has the licence. The module captures and restores none of them. The options stay behind too, because no source says that they never hold a login. Export the connections in DbGate and keep that file private, or enter them again on a new PC. Confidence: high - the folder and the files are named in the DbGate source."
 }

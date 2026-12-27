@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.datagrip",
-  "moduleRevision": "6b0e47ae01f53ab94fa29ac094e4356ecdd6ff39eedb3915104c2d67e25fef0c",
+  "moduleRevision": "57c870c0b4f1123ea477330c2e50b7bc987c95889f8c5d4bcd61a7bdd1a36753",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/datagrip/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "29e5c34d19052fa2a277ea8f84405d5ab1975973bb8567fbb1864964bd283d74"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },
