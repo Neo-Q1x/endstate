@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "com.valvesoftware.Steam", "driver": "flatpak" },
-      "equivalents": { "dnf": ["steam"] }
+      "equivalents": { "dnf": ["steam"], "zypper": ["steam"] }
     }
   }
 }

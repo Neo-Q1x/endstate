@@ -9,9 +9,15 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["VMware.WorkstationPro"],
+    // Winget has had no VMware Workstation since May 2024
+    "winget": [],
     "exe": ["vmware.exe", "vmware-vmx.exe"],
-    "uninstallDisplayName": ["^VMware Workstation"]
+    // Not VMware Workstation Player
+    "uninstallDisplayName": ["^VMware Workstation( Pro)?( [\\d.]+)?$"],
+    "pathExists": [
+      "%ProgramFiles(x86)%\\VMware\\VMware Workstation\\vmware.exe",
+      "%ProgramFiles%\\VMware\\VMware Workstation\\vmware.exe"
+    ]
   },
 
   "verify": [

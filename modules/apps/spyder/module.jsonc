@@ -1,7 +1,7 @@
 {
   // Config Module: Spyder
-  // Provides verify/restore/capture configuration for Spyder (Scientific Python IDE)
-  // Capture-only module - captures spyder.ini preferences; no shipped payload
+  // Scientific Python IDE. spyder.ini can hold the login of a remote kernel, so "secrets" keeps
+  // it out of a save.
 
   "id": "apps.spyder",
   "displayName": "Spyder",
@@ -16,6 +16,15 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\spyder-py3\\config\\spyder.ini" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "org.spyder_ide.spyder", "driver": "flatpak" },
+      "equivalents": { "apt": ["spyder", "python3-spyder"], "dnf": ["python3-spyder"], "pacman": ["spyder"], "zypper": ["spyder"] }
+    }
+  },
 
   "restore": [],
 
@@ -46,9 +55,9 @@
     "files": [
       "%APPDATA%\\spyder-py3\\config\\spyder.ini"
     ],
-    "warning": "spyder.ini may embed remote kernel connection info (e.g. SSH tunnels, remote Jupyter server URLs and tokens). Review the captured file before sharing a bundle.",
+    "warning": "spyder.ini can hold the address and the token of a remote kernel or Jupyter server, together with the options. It is not captured or restored. Set the options and connect the server again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Spyder's primary INI preferences (%APPDATA%\\spyder-py3\\config\\spyder.ini): editor, font, keybindings, appearance, and run configurations. Logs, autosave, history, LSP logs, and completion caches are excluded. Sensitivity is none for local-only setups; secrets block guards against users who configure remote kernels with tokens. Confidence: high - config path confirmed by Spyder documentation and %APPDATA%\\spyder-py3 is the canonical Windows config root."
+  "notes": "Nothing is saved. Spyder keeps its options (editor, font, shortcuts, look and run settings) in %APPDATA%\\spyder-py3\\config\\spyder.ini. The file can hold the address and the token of a remote kernel, so a save leaves it out. Set the options again on a new PC. Confidence: high - config path confirmed by Spyder documentation and %APPDATA%\\spyder-py3 is the canonical Windows config root."
 }

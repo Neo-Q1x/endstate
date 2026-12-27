@@ -8,15 +8,28 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["staxrip.staxrip"],
+    // Winget has no package of it
+    "winget": [],
+    "chocolatey": ["staxrip"],
     "exe": ["StaxRip.exe"],
-    "uninstallDisplayName": ["^StaxRip"]
+    "uninstallDisplayName": ["^StaxRip"],
+    "pathExists": [
+      "%APPDATA%\\StaxRip\\Settings.dat"
+    ]
   },
 
   "verify": [
     // Cheapest assertion: the settings file written after first launch
     { "type": "file-exists", "path": "%APPDATA%\\StaxRip\\Settings.dat" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "staxrip", "driver": "chocolatey" }
+    }
+  },
 
   "restore": [],
 

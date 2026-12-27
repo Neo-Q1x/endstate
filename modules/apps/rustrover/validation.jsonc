@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rustrover",
-  "moduleRevision": "b041a48ece635b2a298a385fee7f9fa2798357362692f3e05236c2cc7c7cfde5",
+  "moduleRevision": "3438d285df6c507de2a637f4fac4b7c34719235eaae0327940fb6b23e0420932",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/rustrover/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "ed06c60a5d80a060843c44ad1f61949cd97545d63b750fe812d8cfe4cba603f2"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

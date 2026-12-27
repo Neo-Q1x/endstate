@@ -1,16 +1,21 @@
 {
   // Config Module: Snipaste
   // Provides verify/restore/capture configuration for Snipaste (screenshot and paste tool)
-  // Captures and restores config.ini of the Store app and of two usual program folders
+  // Captures and restores config.ini of the Store app only. The other editions keep it
+  // beside the program, in a folder that no rule can name
 
   "id": "apps.snipaste",
   "displayName": "Snipaste",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Snipaste.Snipaste"],
+    "winget": ["liule.Snipaste"],
     "exe": ["Snipaste.exe"],
-    "uninstallDisplayName": ["^Snipaste"]
+    "uninstallDisplayName": ["^Snipaste"],
+    // The Store app has no package ID of Winget
+    "pathExists": [
+      "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini"
+    ]
   },
 
   "verify": [
@@ -19,6 +24,22 @@
     { "type": "command-exists", "command": "Snipaste.exe" }
   ],
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "This edition keeps its settings beside the program, and Endstate does not save them. Copy config.ini by hand.",
+      "install": { "ref": "liule.Snipaste", "driver": "winget" }
+    },
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "snipaste", "requiresUnfree": true },
+      "verify": [
+        { "type": "command-exists", "command": "snipaste" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -26,32 +47,13 @@
       "target": "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini",
       "backup": true,
       "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/snipaste/local-config.ini",
-      "target": "%LOCALAPPDATA%\\Snipaste\\config.ini",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/snipaste/roaming-config.ini",
-      "target": "%APPDATA%\\Snipaste\\config.ini",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      // A capture stores each file by its last name, so each place has its own name.
-      // Store app: the LocalState folder of the package
-      { "source": "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini", "dest": "apps/snipaste/store-config.ini", "optional": true },
-      // Program in %LOCALAPPDATA%: config.ini is beside Snipaste.exe
-      { "source": "%LOCALAPPDATA%\\Snipaste\\config.ini", "dest": "apps/snipaste/local-config.ini", "optional": true },
-      // Program in %APPDATA%: config.ini is beside Snipaste.exe
-      { "source": "%APPDATA%\\Snipaste\\config.ini", "dest": "apps/snipaste/roaming-config.ini", "optional": true }
+      // The LocalState folder of the package
+      { "source": "%LOCALAPPDATA%\\Packages\\45479liulios.17062D84F7C46_p7pnf6hceqser\\LocalState\\config.ini", "dest": "apps/snipaste/store-config.ini", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -70,5 +72,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the Snipaste preferences (config.ini): hotkeys, capture and paste options, output and colours. The Store app keeps the file in the LocalState folder of its package. The other editions keep it beside Snipaste.exe, in the folder that a person chooses: only the folders %LOCALAPPDATA%\\Snipaste and %APPDATA%\\Snipaste are captured, and each file comes back to the same folder. No source found says that the file holds a login, and none lists everything in it. It can name a folder for automatic saving on the old PC: choose it again. Confidence: medium - public setup scripts name the place of the Store app; the program folder varies."
+  "notes": "Captures and restores the preferences of the Store app (config.ini): hotkeys, capture and paste options, output and colours. The Store app keeps the file in the LocalState folder of its package. The other editions, the one of Winget too, keep it beside Snipaste.exe in a folder that differs per computer, so their settings are not captured: copy config.ini by hand. No source found says that the file holds a login, and none lists everything in it. It can name a folder for automatic saving on the old PC: choose it again. Confidence: medium - public setup scripts name the place of the Store app; the program folder varies."
 }

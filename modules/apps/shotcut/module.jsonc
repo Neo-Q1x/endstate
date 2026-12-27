@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Shotcut\\shotcut.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.shotcut.Shotcut", "driver": "flatpak" },
+      "equivalents": { "apt": ["shotcut"], "dnf": ["shotcut"], "pacman": ["shotcut"], "zypper": ["shotcut"] }
+    }
+  },
+
   "restore": [
     {
       "type": "registry-import",
@@ -51,11 +59,11 @@
   "capture": {
     "files": [
       // User-saved generator/filter/export presets
-      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\presets", "dest": "apps/shotcut/presets", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\presets", "dest": "apps/shotcut/presets", "optional": true, "across": { "linux": "~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/presets" } },
       // Custom video modes (profiles)
-      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\profiles", "dest": "apps/shotcut/profiles", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\profiles", "dest": "apps/shotcut/profiles", "optional": true, "across": { "linux": "~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/profiles" } },
       // Favorited transition wipes
-      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\transitions", "dest": "apps/shotcut/transitions", "optional": true }
+      { "source": "%LOCALAPPDATA%\\Meltytech\\Shotcut\\transitions", "dest": "apps/shotcut/transitions", "optional": true, "across": { "linux": "~/.var/app/org.shotcut.Shotcut/data/Meltytech/Shotcut/transitions" } }
     ],
     "registryKeys": [
       // Layout, UI preferences, defaults
@@ -74,6 +82,10 @@
   },
 
   "secrets": {
+    "files": [
+      // The presets of the network source: each holds the address of a stream, with its login
+      "%LOCALAPPDATA%\\Meltytech\\Shotcut\\presets\\NetworkProducerWidget\\*"
+    ],
     "registryValues": [
       // The key of an AI service that the person types into the options
       { "key": "HKCU\\Software\\Meltytech\\Shotcut\\coproducer", "valueName": "apiKey" },
@@ -87,9 +99,9 @@
       { "key": "HKCU\\Software\\Meltytech\\Shotcut\\encode", "valueName": "path" },
       { "key": "HKCU\\Software\\Meltytech\\Shotcut\\files", "valueName": "currentDir" }
     ],
-    "warning": "The registry key of Shotcut can hold the key of an AI service (coproducer, apiKey). This value is not captured or restored. Enter it again after a rebuild. The list of recent files and addresses (recent) stays behind too, and so do the last folders.",
+    "warning": "The registry key of Shotcut can hold the key of an AI service (coproducer, apiKey). This value is not captured or restored. Enter it again after a rebuild. The presets for the network source (presets\\NetworkProducerWidget) hold the address of a stream, also with a password, so they are not captured either. The list of recent files and addresses (recent) stays behind too, and so do the last folders.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Shotcut UI settings/layouts from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. The key of an AI service (coproducer, apiKey) stays behind; enter it again on a new PC. The list of recent files and addresses (recent, or recent.ini in newer versions) stays behind too, and so do the last folders (openPath, savePath, projectsFolder, path of encode and currentDir of files) and the list of the saved projects (lastBackupDateTimeMap). The address of an AI service (coproducer, baseUrl) is saved as it is, with a login that you typed into it. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
+  "notes": "Captures Shotcut UI settings/layouts from the registry (HKCU\\Software\\Meltytech\\Shotcut) plus user presets, profiles (custom video modes) and favorited transitions from %LOCALAPPDATA%\\Meltytech\\Shotcut. Autosave, thumbnails, proxies, the sqlite db and logs are excluded. By default Shotcut keeps settings in the registry, not an INI; an INI only appears if a custom App Data Directory is configured. The key of an AI service (coproducer, apiKey) stays behind; enter it again on a new PC. The list of recent files and addresses (recent, or recent.ini in newer versions) stays behind too, and so do the last folders (openPath, savePath, projectsFolder, path of encode and currentDir of files) and the list of the saved projects (lastBackupDateTimeMap). The address of an AI service (coproducer, baseUrl) is saved as it is, with a login that you typed into it. A save from Windows brings the presets, profiles and transitions to Linux, to the data folder of the app (https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/qmltypes/qmlfilter.cpp#L569-L589, https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/mainwindow.cpp#L3479-L3490, https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/widgets/lumamixtransition.cpp#L329). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. The runs did not read the preset, because Shotcut reads a preset only when a person picks it. The source above makes its list from this folder. The options of the registry stay behind. The presets for the network source (NetworkProducerWidget) are not captured, because each holds the address of a stream, also with a password (https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/widgets/networkproducerwidget.cpp). A text that you typed into a preset for HTML or text comes along. Confidence: high - official Shotcut configuration notes confirm registry-default settings and the App Data Directory subfolder layout."
 }

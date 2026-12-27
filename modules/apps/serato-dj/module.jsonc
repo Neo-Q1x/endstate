@@ -8,9 +8,13 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Serato.SeratoDJPro"],
+    // Winget has no package of it
+    "winget": [],
     "exe": ["Serato DJ Pro.exe", "SeratoDJPro.exe"],
-    "uninstallDisplayName": ["^Serato DJ Pro"]
+    "uninstallDisplayName": ["^Serato DJ Pro"],
+    "pathExists": [
+      "%ProgramFiles%\\Serato\\Serato DJ Pro\\Serato DJ Pro.exe"
+    ]
   },
 
   "verify": [

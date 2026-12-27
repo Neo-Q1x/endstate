@@ -54,7 +54,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "rustup" },
-      "equivalents": { "dnf": ["rustup"] }
+      "equivalents": { "dnf": ["rustup"], "zypper": ["rustup"] }
     }
   },
 

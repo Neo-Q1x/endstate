@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.smplayer" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "info.smplayer.SMPlayer", "driver": "flatpak" },
+      "equivalents": { "apt": ["smplayer"], "dnf": ["smplayer"], "pacman": ["smplayer"], "zypper": ["smplayer"] }
+    }
+  },
+
   "restore": [
     {
       "type": "merge-ini",
@@ -55,7 +63,7 @@
       // Subtitle styling
       { "source": "%USERPROFILE%\\.smplayer\\styles.ass", "dest": "apps/smplayer/styles.ass", "optional": true },
       // Optional user-installed themes and custom shortcut definitions (if present)
-      { "source": "%USERPROFILE%\\.smplayer\\themes", "dest": "apps/smplayer/themes", "optional": true },
+      { "source": "%USERPROFILE%\\.smplayer\\themes", "dest": "apps/smplayer/themes", "optional": true, "across": { "linux": "~/.var/app/info.smplayer.SMPlayer/config/smplayer/themes" } },
       { "source": "%USERPROFILE%\\.smplayer\\shortcuts", "dest": "apps/smplayer/shortcuts", "optional": true }
     ],
     "excludeGlobs": [
@@ -84,5 +92,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the display scaling (hdpi.ini), subtitle style (styles.ass), themes and shortcuts of SMPlayer from %USERPROFILE%\\.smplayer. smplayer.ini, playlist.ini and the favorites, radio and TV lists can hold passwords, so they are not captured: set the options and add the streams again on a new PC. Resume data, detected-player metadata, screenshots and logs are not captured. The separate %APPDATA%\\mpv folder of the mpv backend is not captured here."
+  "notes": "Captures the display scaling (hdpi.ini), subtitle style (styles.ass), themes and shortcuts of SMPlayer from %USERPROFILE%\\.smplayer. smplayer.ini, playlist.ini and the favorites, radio and TV lists can hold passwords, so they are not captured: set the options and add the streams again on a new PC. Resume data, detected-player metadata, screenshots and logs are not captured. The separate %APPDATA%\\mpv folder of the mpv backend is not captured here. A save from Windows brings the themes to Linux, to ~/.var/app/info.smplayer.SMPlayer/config/smplayer (https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/paths.cpp#L154-L172, https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/images.cpp#L70-L74). Choose the theme there again, because the options stay. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at this place."
 }

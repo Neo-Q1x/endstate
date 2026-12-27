@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.thunderbird",
-  "moduleRevision": "9be82225e7cce01247ec9beda0efdeb17ff42970a6afdf0f84bc1507d6d4717e",
+  "moduleRevision": "f1735adaad4aa85356f1ddb788edb7fd513d20a73a91fb8f8fc13dfd58572bdb",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },
