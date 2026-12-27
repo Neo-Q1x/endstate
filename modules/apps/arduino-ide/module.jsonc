@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.arduinoIDE" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system. To upload to a board, add yourself to the group that owns the serial port and restart: dialout on most distributions (`sudo usermod -a -G dialout $USER`), uucp on Arch.",
+      "install": { "ref": "cc.arduino.IDE2", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // IDE preferences (editor, theme, ports, language, advanced settings)
@@ -40,7 +48,7 @@
   "capture": {
     "files": [
       { "source": "%USERPROFILE%\\.arduinoIDE\\settings.json", "dest": "apps/arduino-ide/settings.json", "optional": true },
-      { "source": "%USERPROFILE%\\.arduinoIDE\\keymaps.json", "dest": "apps/arduino-ide/keymaps.json", "optional": true }
+      { "source": "%USERPROFILE%\\.arduinoIDE\\keymaps.json", "dest": "apps/arduino-ide/keymaps.json", "optional": true, "across": { "linux": "~/.arduinoIDE/keymaps.json" } }
     ]
   },
 
@@ -52,5 +60,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the preferences (settings.json) and key bindings (keymaps.json) of Arduino IDE 2.x from %USERPROFILE%\\.arduinoIDE. arduino-cli.yaml can hold the login of a proxy, so it is not captured: set the board manager addresses and the proxy again on a new PC. Board packages and libraries under %LOCALAPPDATA%\\Arduino15 are not captured. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, the variables of a terminal profile (terminal.integrated.profiles.*) and the keys of extensions."
+  "notes": "Captures the preferences (settings.json) and key bindings (keymaps.json) of Arduino IDE 2.x from %USERPROFILE%\\.arduinoIDE. arduino-cli.yaml can hold the login of a proxy, so it is not captured: set the board manager addresses and the proxy again on a new PC. Board packages and libraries under %LOCALAPPDATA%\\Arduino15 are not captured. settings.json is captured as it is. It can hold a login or a key: http.proxy, http.proxyAuthorization, the variables of a terminal profile (terminal.integrated.profiles.*) and the keys of extensions. A save from Windows brings keymaps.json to Linux, to ~/.arduinoIDE (https://github.com/arduino/arduino-ide/blob/f467a6a497/docs/advanced-usage.md#L42-L47, https://github.com/flathub/cc.arduino.IDE2/blob/86aea4b006/cc.arduino.IDE2.json#L19). settings.json can hold a login, so it stays. A login that you type into a shortcut, for example a text for the terminal, is saved as it is. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes an arduino-cli.yaml, and no keymaps.json."
 }

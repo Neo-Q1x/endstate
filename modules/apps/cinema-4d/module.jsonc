@@ -1,9 +1,10 @@
 {
   // Config Module: Maxon Cinema 4D
-  // Provides verify/restore/capture configuration for Cinema 4D (Maxon 3D/motion-graphics suite)
-  // Curated module - captures layouts, shortcuts and scripts; the program preferences can hold a token
+  // Provides restore/capture configuration for Cinema 4D (Maxon 3D/motion-graphics suite)
+  // Curated module - captures layouts and scripts; the program preferences can hold a token
   // Note: No winget ID - installs via the Maxon App. Preferences folder is version-specific.
 
+  "moduleSchemaVersion": 2,
   "id": "apps.cinema-4d",
   "displayName": "Cinema 4D",
   "sensitivity": "low",
@@ -17,48 +18,112 @@
     ]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Maxon" }
-  ],
-
-  "restore": [
-    {
-      // The layouts and the scripts of the person
-      "type": "copy",
-      "source": "./payload/apps/cinema-4d/layout",
-      "target": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\layout",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/cinema-4d/scripts",
-      "target": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts",
-      "backup": true,
-      "optional": true
-    }
-  ],
-
-  "capture": {
-    "files": [
-      // The layouts and the scripts of the person
-      { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\layout", "dest": "apps/cinema-4d/layout", "optional": true },
-      { "source": "%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts", "dest": "apps/cinema-4d/scripts", "optional": true, "includeGlobs": ["*.py", "*.pyp", "*.tif", "*.png"] }
+  "config": {
+    "instanceDetectors": [
+      {
+        // The name ends with a code of eight characters that belongs to the installation
+        "id": "versions",
+        "type": "path",
+        "glob": "%APPDATA%\\Maxon\\Maxon Cinema 4D *",
+        "versionPattern": "^Maxon Cinema 4D R?(?P<version>[0-9]+)_[0-9A-Fa-f]{8}$"
+      }
     ],
-    "excludeGlobs": [
-      "**\\_assetcache\\**",
-      "**\\userrepository\\**",
-      "**\\plugins\\**",
-      "**\\Cache\\**",
-      "**\\*.cache",
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\crashes\\**",
-      "**\\*.dmp",
-      // License-binding state (machine/account-specific, not a portable preference)
-      "**\\licensetype.prf",
-      // The program preferences, with the security token of Team Render
-      "**\\Cinema 4D.prf"
+    "sets": [
+      {
+        "id": "scripts",
+        "displayName": "Scripts",
+        "generations": [
+          {
+            "id": "g1",
+            "order": 1,
+            "capture": {
+              "files": [
+                // Scripts of the person; the picture with the name of a script is its icon
+                { "source": "${instance.root}\\library\\scripts", "dest": "scripts", "optional": true, "includeGlobs": ["*.py", "*.tif"] }
+              ]
+            },
+            "restore": [
+              { "type": "copy", "source": "scripts", "target": "${instance.root}\\library\\scripts", "backup": true, "optional": true }
+            ],
+            "validate": [
+              // A save without this file passes over the check
+              { "type": "file-exists", "path": "scripts/example.py" }
+            ]
+          }
+        ]
+      },
+      {
+        // A layout is a binary file, and no source says that another version reads it. So each
+        // version whose folder name a source shows has a generation, and none leads to another
+        "id": "layouts",
+        "displayName": "Layouts",
+        "generations": [
+          {
+            "id": "r21",
+            "order": 1,
+            "matches": [{ "versionRange": ">=21 <22" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "r23",
+            "order": 2,
+            "matches": [{ "versionRange": ">=23 <24" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "r25",
+            "order": 3,
+            "matches": [{ "versionRange": ">=25 <26" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "r26",
+            "order": 4,
+            "matches": [{ "versionRange": ">=26 <27" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "y2023",
+            "order": 5,
+            "matches": [{ "versionRange": ">=2023 <2024" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "y2024",
+            "order": 6,
+            "matches": [{ "versionRange": ">=2024 <2025" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "y2025",
+            "order": 7,
+            "matches": [{ "versionRange": ">=2025 <2026" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          },
+          {
+            "id": "y2026",
+            "order": 8,
+            "matches": [{ "versionRange": ">=2026 <2027" }],
+            "capture": { "files": [{ "source": "${instance.root}\\library\\layout", "dest": "layout", "optional": true, "includeGlobs": ["*.l4d"] }] },
+            "restore": [{ "type": "copy", "source": "layout", "target": "${instance.root}\\library\\layout", "backup": true, "optional": true }],
+            "validate": [{ "type": "file-exists", "path": "layout/example.l4d" }]
+          }
+        ]
+      }
     ]
   },
 
@@ -71,5 +136,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Saves nothing today: the name of the folder holds the version and a random part (Maxon Cinema 4D <version>_<hash>), and Endstate does not follow a wildcard in these paths yet. Copy the folder library yourself. When Endstate follows the wildcard, this module captures the layouts (library\\layout) and the scripts (library\\scripts) from %APPDATA%\\Maxon\\Maxon Cinema 4D <version>_<hash>. The options (prefs) stay out, because the folder holds the security token of Team Render and the options of every plug-in. Set the options again on a new PC. The licence, downloaded assets, plug-ins, caches and crash reports are excluded too. Cinema 4D is not on winget; it installs through the Maxon App. From the scripts only .py and .pyp files and their icons will travel. Confidence: medium - the Maxon help pages for the folders and for the token."
+  "notes": "Captures the layouts (library\\layout) and the scripts (library\\scripts) of the person from %APPDATA%\\Maxon\\Maxon Cinema 4D <version>_<code>. The code belongs to the installation, so the folder of the new PC has another name; the settings come back into the folder that is there. The folder of every version is saved, also one that an earlier version left behind. Scripts go back into the same version, and the newest ones go into the newest folder, if no other one fits. A layout is a binary file, so it goes back into the same version only: R21, R23, R25, S26 (its folder has the name R26) and 2023 to 2026. The layouts of another version are not saved, and the answer says so. Copy them yourself. The folders of S22 and S24 are not found when their name has an S, because no source shows that name. Install Cinema 4D and start it once before the restore, because it makes its folder at the first start. Close it before the save and before the restore. From the layouts only .l4d files travel, and from the scripts only .py files and their .tif icons. A key that you type into a script is saved as it is, and a key that you deleted can still be in the folder of an older version. A script is a program, so take scripts only from people you trust. The options (prefs) stay out, because the folder holds the security token of Team Render and the options of every plug-in, and with them a layout or a shortcut that is stored there. Set the options again on a new PC. The licence, downloaded assets, plug-ins, caches and crash reports are not captured either. Cinema 4D is not on winget; it installs through the Maxon App. Confidence: medium - Maxon help: Script Manager for the scripts and their icons, the page on layouts for the .l4d files, the page on Team Render for the token; the Python SDK for the form of the folder name, and public code for the names of the versions. No page names the folder library\\layout."
 }

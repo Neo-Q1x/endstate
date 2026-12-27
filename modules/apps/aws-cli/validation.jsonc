@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.aws-cli",
-  "moduleRevision": "edf52b701e9c03d03bbdb6cf1156989bcf108438a391210ca424b78dcdd1c8e7",
+  "moduleRevision": "ee5b8b5abbcbf84b088dfb00f28da5a683060f08014fbe694f61e84c98f5d94f",
   "synthetic": {
     "scenarios": [
       {

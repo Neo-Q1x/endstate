@@ -8,7 +8,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["GiuspenSourceforge.CherryTree"],
+    "winget": ["Giuspen.Cherrytree"],
     "exe": ["cherrytree.exe"],
     "uninstallDisplayName": ["^CherryTree"],
     "pathExists": [
@@ -19,6 +19,14 @@
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\cherrytree" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.giuspen.cherrytree", "driver": "flatpak" },
+      "equivalents": { "apt": ["cherrytree"], "pacman": ["cherrytree"], "zypper": ["cherrytree"] }
+    }
+  },
 
   "restore": [
     {
@@ -62,7 +70,7 @@
     "files": [
       { "source": "%LOCALAPPDATA%\\cherrytree\\print.cfg", "dest": "apps/cherrytree/print.cfg", "optional": true },
       { "source": "%LOCALAPPDATA%\\cherrytree\\lang", "dest": "apps/cherrytree/lang", "optional": true },
-      { "source": "%LOCALAPPDATA%\\cherrytree\\styles", "dest": "apps/cherrytree/styles", "optional": true },
+      { "source": "%LOCALAPPDATA%\\cherrytree\\styles", "dest": "apps/cherrytree/styles", "optional": true, "across": { "linux": "~/.var/app/net.giuspen.cherrytree/config/cherrytree/styles" } },
       { "source": "%LOCALAPPDATA%\\cherrytree\\language-specs", "dest": "apps/cherrytree/language-specs", "optional": true }
     ],
     "excludeGlobs": [
@@ -83,5 +91,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the print options (print.cfg), the language (lang), the text styles (styles) and the syntax files (language-specs) of CherryTree from %LOCALAPPDATA%\\cherrytree. The main options file config.cfg is not captured, because it can hold the password of a proxy server ([proxy] proxy_password). Set the theme, the toolbar and the fonts again on a new PC. The log is excluded. Notes documents (.ctb, .ctd, .ctz) are data of the person and are not part of this module. CherryTree keeps nothing in the Windows registry. Confidence: high - CherryTree source (ct_config.cc, ct_filesystem.cc)."
+  "notes": "Captures the print options (print.cfg), the language (lang), the text styles (styles) and the syntax files (language-specs) of CherryTree from %LOCALAPPDATA%\\cherrytree. The main options file config.cfg is not captured, because it can hold the password of a proxy server ([proxy] proxy_password). Set the theme, the toolbar and the fonts again on a new PC. The log is excluded. Notes documents (.ctb, .ctd, .ctz) are data of the person and are not part of this module. CherryTree keeps nothing in the Windows registry. A save from Windows brings the text styles to Linux, to ~/.var/app/net.giuspen.cherrytree/config/cherrytree (https://github.com/giuspen/cherrytree/blob/1d4923ea09/src/ct/ct_filesystem.cc#L543-L600, https://docs.gtk.org/glib/func.get_user_config_dir.html). print.cfg, lang and language-specs stay. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes user-style-1.xml and user-style-2.xml, and it keeps those that are there (https://github.com/giuspen/cherrytree/blob/1d4923ea09/src/ct/ct_config.cc#L841-L849). Confidence: high - CherryTree source (ct_config.cc, ct_filesystem.cc)."
 }

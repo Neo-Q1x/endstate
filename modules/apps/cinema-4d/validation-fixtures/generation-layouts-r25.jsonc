@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "sourceVersion": "25",
+  "instanceLocator": "Maxon Cinema 4D R25_1A2B3C4D",
+  "entries": [
+    {
+      "captureCoordinate": "config.sets[1].generations[2].capture.files[0]",
+      "restoreCoordinate": "config.sets[1].generations[2].restore[0]",
+      "kind": "directory",
+      "format": "tree",
+      "members": [
+        {
+          "path": "example.l4d",
+          "format": "file"
+        }
+      ]
+    }
+  ]
+}

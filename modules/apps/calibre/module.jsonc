@@ -17,6 +17,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Calibre2\\calibre.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.calibre_ebook.calibre", "driver": "flatpak" },
+      "equivalents": { "apt": ["calibre"], "dnf": ["calibre"], "pacman": ["calibre"], "zypper": ["calibre"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -37,7 +45,7 @@
   "capture": {
     "files": [
       { "source": "%APPDATA%\\calibre\\gui.json", "dest": "apps/calibre/gui.json", "optional": true },
-      { "source": "%APPDATA%\\calibre\\shortcuts", "dest": "apps/calibre/shortcuts", "optional": true }
+      { "source": "%APPDATA%\\calibre\\shortcuts", "dest": "apps/calibre/shortcuts", "optional": true, "across": { "linux": "~/.var/app/com.calibre_ebook.calibre/config/calibre/shortcuts" } }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -65,5 +73,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the interface settings (gui.json) and the keyboard shortcuts of Calibre from %APPDATA%\\calibre. global.py, dynamic.pickle, smtp.py and the plugins can hold logins, so they are not captured: set the options and add the plugins again on a new PC. The library is managed separately and is not captured."
+  "notes": "Captures the interface settings (gui.json) and the keyboard shortcuts of Calibre from %APPDATA%\\calibre. global.py, dynamic.pickle, smtp.py and the plugins can hold logins, so they are not captured: set the options and add the plugins again on a new PC. The library is managed separately and is not captured. A save from Windows brings the keyboard shortcuts to Linux, to ~/.var/app/com.calibre_ebook.calibre/config/calibre (https://github.com/kovidgoyal/calibre/blob/3631acb69c/src/calibre/constants.py#L406-L415, https://github.com/kovidgoyal/calibre/blob/3631acb69c/src/calibre/gui2/keyboard.py#L161-L164). gui.json names libraries by path, so it stays. A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes no file at these places."
 }

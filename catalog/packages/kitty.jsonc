@@ -7,7 +7,6 @@
     "debian": ["kitty"],
     "rpm": ["kitty"],
     "arch": ["kitty"],
-    "flatpak": ["net.kovidgoyal.kitty"],
     "desktop": ["kitty.desktop"],
     "executable": ["kitty"]
   }

@@ -130,7 +130,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.audacityteam.Audacity", "driver": "flatpak" },
-      "equivalents": { "apt": ["audacity"] }
+      "equivalents": { "apt": ["audacity"], "zypper": ["audacity"] }
     }
   },
 

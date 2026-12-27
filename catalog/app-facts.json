@@ -324,6 +324,8 @@
     },
     {"from": ["winget:Microsoft.Outlook"], "name": "Microsoft Outlook", "what": "Mail and calendar"},
     {"from": ["winget:Google.GoogleDrive"], "name": "Google Drive", "what": "Cloud storage"},
+    {"from": ["winget:Kopia.KopiaCLI"], "name": "Kopia CLI", "what": "Backup command"},
+    {"from": ["winget:GermanCoding.SyncTrayzor", "winget:SyncTrayzor.SyncTrayzor"], "name": "SyncTrayzor", "what": "Syncthing in the tray"},
     {"from": ["apt:ansible"], "name": "Ansible", "what": "Automation tool"},
     {"from": ["apt:build-essential"], "name": "Build tools for Debian", "what": "Build tools"},
     {"from": ["apt:cargo"], "name": "Cargo", "what": "Rust build tool"},
@@ -462,6 +464,8 @@
       "lose": "With Exchange accounts it does mail only, not calendar or contacts yet.",
       "sources": {"lose": "https://blog.thunderbird.net/2026/09/thunderbird-desktop-new-protocol-support-microsoft-graph-api/"}
     },
+    {"platform": "linux", "id": "kopia-ui", "what": "Backup app"},
+    {"platform": "linux", "id": "syncthing", "what": "File sync"},
     {
       "platform": "linux", "id": "rclone", "what": "Cloud file tool",
       "need": "You use it by typing commands in a terminal.",
