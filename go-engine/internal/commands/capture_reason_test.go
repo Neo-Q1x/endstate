@@ -136,8 +136,13 @@ func TestCaptureNamesWhyAFileCouldNotBeSaved(t *testing.T) {
 	if strings.Contains(string(raw), strconv.Quote(dir)[1:]) || strings.Contains(string(raw), filepath.Base(dir)) {
 		t.Errorf("an entry names a path of the computer: %s", raw)
 	}
-	if text := strings.Join(got.ConfigsCaptureErrors, "\n"); !strings.Contains(text, missing.Capture.Files[0].Source) {
-		t.Errorf("configsCaptureErrors lost its text: %s", text)
+	// The text goes into the save, so it names the file without the place of the account.
+	named, err := filepath.Rel(dir, missing.Capture.Files[0].Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(got.ConfigsCaptureErrors, "\n"); !strings.Contains(text, named) || strings.Contains(text, missing.Capture.Files[0].Source) {
+		t.Errorf("configsCaptureErrors = %s, want %s and no full path", text, named)
 	}
 }
 
