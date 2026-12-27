@@ -47,6 +47,27 @@ func TestObservedConfigCaptureDoesNotReadOtherDeclaredSources(t *testing.T) {
 	}
 }
 
+// An observed file can have a second name that the module withholds.
+func TestObservedConfigCaptureWithholdsByIdentity(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	source := filepath.Join(root, ".ripgreprc")
+	data := []byte("--hidden\n")
+	writeCaptureFile(t, source, data)
+	if err := os.Link(source, filepath.Join(root, "login")); err != nil {
+		t.Skipf("no second name here: %v", err)
+	}
+	sum := sha256.Sum256(data)
+	plan := testConfigSetCapturePlan(root, &modules.CaptureDef{Files: []modules.CaptureFile{{Source: "${home}/.ripgreprc", Dest: "config"}}})
+	plan.Module.Secrets = &modules.SecretsDef{Files: []string{"${home}/login"}}
+	plan.ObservedFiles = []SettingsFileCapturePlan{{CandidateID: plan.Module.ID, Codec: settingscodec.RipgrepPortableArgumentsV1, Target: "${home}/.ripgreprc", Source: source, ObservedSize: int64(len(data)), ObservedSHA256: hex.EncodeToString(sum[:])}}
+	preflight, err := preflightConfigCopies(plan, nil)
+	if err != nil || len(preflight.items) != 0 || preflight.secretsExcluded != 1 {
+		t.Errorf("%+v, %v", preflight, err)
+	}
+}
+
 func TestObservedConfigCaptureRejectsChangedAndUnsupportedContent(t *testing.T) {
 	for _, test := range []struct {
 		name              string

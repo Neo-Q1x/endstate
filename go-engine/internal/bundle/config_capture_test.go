@@ -122,9 +122,10 @@ func TestCollectConfigSetScopesDirectoryExcludesBelowTheDeclaredRoot(t *testing.
 	instanceRoot := filepath.Join(t.TempDir(), "Temp", "instance")
 	writeCaptureFile(t, filepath.Join(instanceRoot, "source", "keep.json"), []byte("keep"))
 	writeCaptureFile(t, filepath.Join(instanceRoot, "source", "Temp", "drop.json"), []byte("drop"))
+	writeCaptureFile(t, filepath.Join(instanceRoot, "source", "media", "drop.json"), []byte("drop"))
 	plan := testConfigSetCapturePlan(instanceRoot, &modules.CaptureDef{
 		Files:        []modules.CaptureFile{{Source: `${instance.root}/source`, Dest: "source"}},
-		ExcludeGlobs: []string{`**\Temp\**`},
+		ExcludeGlobs: []string{`**\Temp\**`, `**\source\media\**`},
 	})
 
 	result, err := CollectConfigSet(plan, t.TempDir())

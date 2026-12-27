@@ -4,6 +4,7 @@
 package bundle
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -70,6 +71,9 @@ func TestProjectConfigForHost(t *testing.T) {
 	if len(report.NotCarried) != 1 || report.NotCarried[0] != "apps.notepad" {
 		t.Errorf("not carried = %v, want [apps.notepad]", report.NotCarried)
 	}
+	if report.DroppedEntries != 2 {
+		t.Errorf("dropped entries = %d, want one of git and the check, because notepad is named", report.DroppedEntries)
+	}
 
 	untouched := &manifest.Manifest{Restore: []manifest.RestoreEntry{{Type: "copy", Target: `%APPDATA%\x`, FromModule: "apps.git"}}}
 	ProjectConfigForHost(untouched, catalog, "windows")
@@ -99,6 +103,57 @@ func TestProjectConfigForHostKeepsAFormerTarget(t *testing.T) {
 	}
 	if want := []string{"~/.now", "~/.old"}; !slices.Equal(targets, want) {
 		t.Errorf("targets = %v, want %v", targets, want)
+	}
+}
+
+// A save of this system keeps its file at the place to which the module brings the file of
+// another system.
+func TestProjectConfigForHostKeepsAPlaceOfAcross(t *testing.T) {
+	const place = "~/.var/app/org.example.Demo/config/demo.ini"
+	catalog := map[string]*modules.Module{"apps.demo": {ID: "apps.demo",
+		Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/demo/demo.ini", Target: `%APPDATA%\Demo\demo.ini`}},
+		Capture: &modules.CaptureDef{Files: []modules.CaptureFile{{
+			Source: `%APPDATA%\Demo\demo.ini`, Dest: "apps/demo/demo.ini", Across: map[string]string{"linux": place},
+		}}},
+		Platforms: map[string]modules.PlatformVariant{"linux": {}},
+	}}
+	saved := manifest.RestoreEntry{Type: "copy", Source: "./configs/demo/demo.ini", Target: place, FromModule: "apps.demo"}
+	elsewhere := saved
+	elsewhere.Target = "~/.demo.ini"
+	mf := &manifest.Manifest{Version: 1, Restore: []manifest.RestoreEntry{saved, elsewhere}}
+	report := ProjectConfigForHost(mf, catalog, "linux")
+	if len(mf.Restore) != 1 || mf.Restore[0].Target != place || len(report.NotCarried) != 0 {
+		t.Errorf("entries %+v, not carried %v", mf.Restore, report.NotCarried)
+	}
+}
+
+// The projection names an entry that no entry of the module replaces. One is replaced when
+// its place or its file comes with another entry, and a Windows place has no use here.
+func TestProjectConfigForHostNamesAnEntryThatNothingReplaces(t *testing.T) {
+	catalog := map[string]*modules.Module{"apps.demo": {ID: "apps.demo",
+		Platforms: map[string]modules.PlatformVariant{"linux": {Restore: []modules.RestoreDef{
+			{Type: "copy", Source: "./payload/apps/demo/now", Target: "~/.config/demo/now"},
+			{Type: "copy", Source: "./payload/apps/demo/folder", Target: "~/.config/demo/folder"},
+		}}},
+	}}
+	entry := func(source, target string) manifest.RestoreEntry {
+		return manifest.RestoreEntry{Type: "copy", Source: source, Target: target, FromModule: "apps.demo"}
+	}
+	unknown := entry("./configs/demo/unknown", "~/.config/demo/unknown")
+	mf := &manifest.Manifest{Version: 1, Restore: []manifest.RestoreEntry{
+		entry("./configs/demo/now", "~/.config/demo/now"),
+		entry("./configs/demo/renamed", "${xdg.config}/demo/now"),
+		entry("./configs/demo/now", "~/.demo-now"),
+		entry("./configs/demo/folder/one", "~/.demo-one"),
+		entry("./configs/demo/windows", `%APPDATA%\Demo\windows`),
+		unknown,
+	}}
+	report := ProjectConfigForHost(mf, catalog, "linux")
+	if want := []manifest.RestoreEntry{unknown}; !reflect.DeepEqual(report.Unknown, want) {
+		t.Errorf("unknown = %+v, want %+v", report.Unknown, want)
+	}
+	if len(mf.Restore) != 2 {
+		t.Errorf("entries that run = %+v, want the two of the module", mf.Restore)
 	}
 }
 
