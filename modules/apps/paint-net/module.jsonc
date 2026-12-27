@@ -7,7 +7,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["dotPDNLLC.paintdotnet"],
+    "winget": ["dotPDN.PaintDotNet"],
     "exe": ["paintdotnet.exe", "PaintDotNet.exe"],
     "uninstallDisplayName": ["^paint\\.net"]
   },

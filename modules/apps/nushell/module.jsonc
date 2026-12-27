@@ -23,6 +23,17 @@
     // and a user may not have customized them yet.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "nushell" },
+      "equivalents": { "dnf": ["nushell"], "pacman": ["nushell"], "zypper": ["nushell"] },
+      "verify": [
+        { "type": "command-exists", "command": "nu" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -57,11 +68,11 @@
   "capture": {
     "files": [
       // Startup configuration scripts (read from $nu.default-config-dir)
-      { "source": "%APPDATA%\\nushell\\config.nu", "dest": "apps/nushell/config.nu", "optional": true },
-      { "source": "%APPDATA%\\nushell\\env.nu", "dest": "apps/nushell/env.nu", "optional": true },
-      { "source": "%APPDATA%\\nushell\\login.nu", "dest": "apps/nushell/login.nu", "optional": true },
+      { "source": "%APPDATA%\\nushell\\config.nu", "dest": "apps/nushell/config.nu", "optional": true, "across": { "linux": "${xdg.config}/nushell/config.nu" } },
+      { "source": "%APPDATA%\\nushell\\env.nu", "dest": "apps/nushell/env.nu", "optional": true, "across": { "linux": "${xdg.config}/nushell/env.nu" } },
+      { "source": "%APPDATA%\\nushell\\login.nu", "dest": "apps/nushell/login.nu", "optional": true, "across": { "linux": "${xdg.config}/nushell/login.nu" } },
       // Auto-loaded *.nu fragments (custom commands, aliases, completions)
-      { "source": "%APPDATA%\\nushell\\autoload", "dest": "apps/nushell/autoload", "optional": true, "includeGlobs": ["*.nu"] }
+      { "source": "%APPDATA%\\nushell\\autoload", "dest": "apps/nushell/autoload", "optional": true, "includeGlobs": ["*.nu"], "across": { "linux": "${xdg.config}/nushell/autoload" } }
     ],
     "excludeGlobs": [
       // Command history is a state/log store, not portable config
@@ -75,5 +86,5 @@
     ]
   },
 
-  "notes": "Captures Nushell startup config scripts (config.nu, env.nu, login.nu) and the autoload/ directory of custom commands and aliases from %APPDATA%\\nushell. Command history (history.txt / history.sqlite3) and the regenerated plugin.msgpackz signature registry are excluded as state/cache rather than portable settings. A login that you type into one of these scripts is saved as it is. From the folder autoload only .nu files travel. Every other file there stays behind, because a script can keep a login beside itself. Confidence: high - config directory and file names confirmed by official Nushell docs (nushell.sh/book/configuration)."
+  "notes": "Captures Nushell startup config scripts (config.nu, env.nu, login.nu) and the autoload/ directory of custom commands and aliases from %APPDATA%\\nushell. Command history (history.txt / history.sqlite3) and the regenerated plugin.msgpackz signature registry are excluded as state/cache rather than portable settings. A login that you type into one of these scripts is saved as it is. From the folder autoload only .nu files travel. Every other file there stays behind, because a script can keep a login beside itself. A save from Windows brings all four to Linux, to ${xdg.config}/nushell (https://www.nushell.sh/book/configuration.html). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes config.nu and env.nu, and it keeps those that are there. Confidence: high - config directory and file names confirmed by official Nushell docs (nushell.sh/book/configuration)."
 }

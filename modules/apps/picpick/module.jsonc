@@ -1,7 +1,7 @@
 {
   // Config Module: PicPick
-  // Provides verify/restore/capture configuration for PicPick (screen capture, editor, color picker)
-  // Curated module - captures the single per-user INI settings file
+  // Screen capture, editor and colour picker. Its one settings file can hold the login of an upload
+  // server, so "secrets" keeps it out of a save. The restore serves saves of earlier versions.
 
   "id": "apps.picpick",
   "displayName": "PicPick",
@@ -47,9 +47,9 @@
     "files": [
       "%APPDATA%\\picpick\\picpick.ini"
     ],
-    "warning": "picpick.ini may contain FTP/share upload credentials (server, username, password) if the user configured the Share/Upload feature. Review before sharing a capture; re-enter upload credentials after restore if needed.",
+    "warning": "picpick.ini can hold the login of an FTP server for uploads, together with the options. It is not captured. Set the options and the uploads again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures PicPick's single per-user settings file picpick.ini under %APPDATA%\\picpick\\, which holds editor, hotkey, file-naming and upload preferences. Excludes recent-files/session state, caches, logs, temp, and the saveappdata.ini portability marker. The autostart entry (HKCU\\...\\Run \"PicPick Start\") is intentionally not captured because it is a machine-specific install path. Note: picpick.ini may embed FTP/share upload credentials. Confidence: high - %APPDATA%\\picpick\\picpick.ini confirmed by official portability guidance and multiple independent community sources."
+  "notes": "Nothing is saved. PicPick keeps its options (editor, shortcuts, file names and uploads) in one file, %APPDATA%\\picpick\\picpick.ini. It can hold the login of an FTP server for uploads, so a save leaves the file out. A save of an earlier version that has it still brings it back. Set the options again on a new PC. Confidence: high - %APPDATA%\\picpick\\picpick.ini confirmed by official portability guidance and multiple independent community sources."
 }

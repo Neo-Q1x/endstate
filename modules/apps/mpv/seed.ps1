@@ -10,6 +10,7 @@
     Configures:
     - input.conf (input bindings)
     - scripts/ (user scripts placeholder)
+    - input.conf and mpvnet.conf of mpv.net
 
     DOES NOT configure:
     - mpv.conf (it can hold a login, so the module does not capture it)
@@ -124,11 +125,24 @@ $script | Set-Content -Path $scriptPath -Encoding UTF8
 Write-Pass "autoload.lua written"
 
 # ============================================================================
+# MPV.NET (another player, with a folder of its own)
+# ============================================================================
+Write-Step "Writing the files of mpv.net..."
+
+$netDir = Join-Path $env:APPDATA "mpv.net"
+if (-not (Test-Path $netDir)) { New-Item -ItemType Directory -Path $netDir -Force | Out-Null }
+$netInputPath = Join-Path $netDir "input.conf"
+"WHEEL_UP add volume 5" | Set-Content -Path $netInputPath -Encoding UTF8
+$netOptionsPath = Join-Path $netDir "mpvnet.conf"
+"process-instance=single" | Set-Content -Path $netOptionsPath -Encoding UTF8
+Write-Pass "input.conf and mpvnet.conf of mpv.net written"
+
+# ============================================================================
 # POST-SEED DIAGNOSTIC
 # ============================================================================
 Write-Host ""
 Write-Step "Post-seed diagnostic:"
-$seededFiles = @($inputConfPath, $scriptPath)
+$seededFiles = @($inputConfPath, $scriptPath, $netInputPath, $netOptionsPath)
 foreach ($f in $seededFiles) {
     $exists = Test-Path $f
     $size = if ($exists) { (Get-Item $f).Length } else { 'N/A' }

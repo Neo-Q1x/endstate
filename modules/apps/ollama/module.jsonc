@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "ollama" },
-      "equivalents": { "dnf": ["ollama"] }
+      "equivalents": { "dnf": ["ollama"], "zypper": ["ollama"] }
     }
   }
 }

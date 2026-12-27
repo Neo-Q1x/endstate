@@ -1,7 +1,7 @@
 {
   // Config Module: pip (Python package installer)
-  // Provides verify/restore/capture configuration for pip's per-user config file
-  // Curated module - captures pip.ini (index URLs, trusted hosts, default options)
+  // pip.ini can hold the login of a private package index, so "secrets" keeps it out of a save.
+  // The restore serves saves of earlier versions.
 
   "id": "apps.pip",
   "displayName": "pip",
@@ -60,7 +60,7 @@
       "%APPDATA%\\pip\\pip.ini",
       "~/pip/pip.ini"
     ],
-    "warning": "pip.ini may embed credentials in an index-url (e.g. https://user:token@private-index/simple). Review captured pip.ini before sharing or restoring; rotate any leaked tokens.",
+    "warning": "pip.ini can hold the login of a private package index in its address (index-url, extra-index-url). It is not captured. Copy it yourself after a rebuild and keep it private.",
     "restorer": "warn-only"
   },
 
@@ -89,5 +89,5 @@
     }
   },
 
-  "notes": "Captures pip's per-user INI config (index-url, extra-index-url, trusted-host, timeout, default options) from %APPDATA%\\pip\\pip.ini and the legacy ~/pip/pip.ini. The download/wheel cache (%LOCALAPPDATA%\\pip\\Cache) is excluded. pip.ini can embed credentials inside a private index-url, so the file is flagged sensitive (warn-only on restore). Confidence: high - %APPDATA%\\pip\\pip.ini and the legacy %HOME%\\pip\\pip.ini are documented in the official pip configuration docs."
+  "notes": "Nothing is saved. pip keeps the options of a person (index-url, extra-index-url, trusted-host, timeout) in %APPDATA%\\pip\\pip.ini and in the older ~/pip/pip.ini. The address of a private index can hold a login, so a save leaves both files out. A save of an earlier version that has them still brings them back. Copy them yourself to a new PC and keep them private. Confidence: high - %APPDATA%\\pip\\pip.ini and the legacy %HOME%\\pip\\pip.ini are documented in the official pip configuration docs."
 }

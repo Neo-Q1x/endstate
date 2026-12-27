@@ -8,7 +8,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["mgba-emu.mgba"],
+    "winget": ["JeffreyPfau.mGBA"],
     "exe": ["mGBA.exe"],
     "uninstallDisplayName": ["^mGBA"]
   },
@@ -16,6 +16,14 @@
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\mGBA\\mGBA.exe" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.mgba.mGBA", "driver": "flatpak" },
+      "equivalents": { "apt": ["mgba-qt"], "pacman": ["mgba-qt"] }
+    }
+  },
 
   "restore": [
     {

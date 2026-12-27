@@ -1,7 +1,7 @@
 {
   // Config Module: MobaXterm
-  // Provides verify/restore/capture configuration for MobaXterm (tabbed SSH/X11/RDP client)
-  // Curated module - captures MobaXterm.ini (sessions + settings); registry secrets are NOT captured
+  // Tabbed SSH, X11 and RDP client. MobaXterm.ini can hold logins, so "secrets" keeps it out of a
+  // save. The restore serves saves of earlier versions.
 
   "id": "apps.mobaxterm",
   "displayName": "MobaXterm",
@@ -66,9 +66,9 @@
       "HKCU\\Software\\Mobatek\\MobaXterm\\M",
       "HKCU\\Software\\Mobatek\\MobaXterm\\SessionP"
     ],
-    "warning": "MobaXterm stores saved session passwords/credentials in the registry under HKCU\\Software\\Mobatek\\MobaXterm (subkeys M=master password, P=passwords, C=credentials, SessionP=encryption entropy seed). These are DPAPI/machine-bound and are NOT captured. MobaXterm.ini may also embed encrypted session secrets; review before sharing and re-enter passwords after restore.",
+    "warning": "MobaXterm.ini holds the sessions with their servers and user names, and it can hold their passwords in encrypted form. It is not captured. The registry key HKCU\\Software\\Mobatek\\MobaXterm holds saved passwords (M, P, C, SessionP) that work only on this PC, and it is not captured either. Export the sessions in MobaXterm, keep that file private, and type the passwords again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures MobaXterm.ini (sessions, bookmarks, terminal/X11/SFTP settings) from the Installer Edition default (%USERPROFILE%\\Documents\\MobaXterm) and the alternate %APPDATA%\\MobaXterm location. The HKCU\\Software\\Mobatek\\MobaXterm registry tree is deliberately NOT captured: it interleaves settings with DPAPI-encrypted, machine-bound secrets (M=master password, P=passwords, C=credentials, SessionP=entropy seed) that are neither portable nor safe to extract. Re-enter saved passwords after restore. Portable Edition (.ini next to the exe) has no fixed path and is not captured. Confidence: high - .ini locations confirmed by Mobatek's official blog/docs; registry secret subkeys (M/P/C/SessionP) confirmed by independent credential-research sources (HyperSine, Velociraptor, xmcyber)."
+  "notes": "Nothing is saved. MobaXterm keeps its options, the sessions and the bookmarks in MobaXterm.ini, in %USERPROFILE%\\Documents\\MobaXterm or in %APPDATA%\\MobaXterm. The file can hold the encrypted passwords of the sessions, so a save leaves it out. A save of an earlier version that has it still brings it back. The registry key HKCU\\Software\\Mobatek\\MobaXterm mixes options with passwords that only this PC can read (M=master password, P=passwords, C=credentials, SessionP=entropy seed) and does not travel either. Export the sessions in MobaXterm, keep that file private, and type the passwords again on a new PC. Confidence: high - .ini locations confirmed by Mobatek's official blog/docs; registry secret subkeys (M/P/C/SessionP) confirmed by independent credential-research sources (HyperSine, Velociraptor, xmcyber)."
 }

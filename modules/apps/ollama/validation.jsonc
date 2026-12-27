@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.ollama",
-  "moduleRevision": "f6e58585b2135f0acdddb2c469ac1cc90f0d3afd1358efdb4039202bb950fabe",
+  "moduleRevision": "c97ad856379b3cfd3cbd4f06e259b72fecace9a984ae2877e79acffad1133a1c",
   "synthetic": {
     "scenarios": [
       {

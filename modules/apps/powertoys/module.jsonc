@@ -32,6 +32,13 @@
     "exe": ["PowerToys.exe"],
     "uninstallDisplayName": ["^PowerToys"]
   },
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Microsoft.PowerToys", "driver": "winget" }
+    }
+  },
   
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Microsoft\\PowerToys" }

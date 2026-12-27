@@ -20,6 +20,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\MongoDB Compass" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.mongodb.Compass", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       // Saved favorite queries
@@ -41,8 +48,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\MongoDB Compass\\FavoriteQueries", "dest": "apps/mongodb-compass/FavoriteQueries", "optional": true },
-      { "source": "%APPDATA%\\MongoDB Compass\\SavedPipelines", "dest": "apps/mongodb-compass/SavedPipelines", "optional": true }
+      { "source": "%APPDATA%\\MongoDB Compass\\FavoriteQueries", "dest": "apps/mongodb-compass/FavoriteQueries", "optional": true, "across": { "linux": "~/.var/app/com.mongodb.Compass/config/MongoDB Compass/FavoriteQueries" } },
+      { "source": "%APPDATA%\\MongoDB Compass\\SavedPipelines", "dest": "apps/mongodb-compass/SavedPipelines", "optional": true, "across": { "linux": "~/.var/app/com.mongodb.Compass/config/MongoDB Compass/SavedPipelines" } }
     ],
     "excludeGlobs": [
       // Chromium/Electron runtime state and caches - never portable
@@ -83,5 +90,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the favourite queries (FavoriteQueries) and the saved aggregation pipelines (SavedPipelines) from %APPDATA%\\MongoDB Compass. Each file there is one query or one pipeline of the person. The saved connections (Connections) are not captured, because the file of a connection holds its passwords and its SSH and TLS passphrases, encrypted for one PC: export the connections in Compass and import them on a new PC. The app preferences (AppPreferences\\General.json) are not captured either: they can hold the password of a proxy and the passphrase of its SSH key, and Compass does not start with a preferences file that it cannot read. Set the theme and the other options again. Caches, logs, the Chromium databases and the recent queries stay behind. Confidence: high - Compass source (my-queries-storage, compass-main-connection-storage, preferences-persistent-storage)."
+  "notes": "Captures and restores the favourite queries (FavoriteQueries) and the saved aggregation pipelines (SavedPipelines) from %APPDATA%\\MongoDB Compass. Each file there is one query or one pipeline of the person. The saved connections (Connections) are not captured, because the file of a connection holds its passwords and its SSH and TLS passphrases, encrypted for one PC: export the connections in Compass and import them on a new PC. The app preferences (AppPreferences\\General.json) are not captured either: they can hold the password of a proxy and the passphrase of its SSH key, and Compass does not start with a preferences file that it cannot read. Set the theme and the other options again. Caches, logs, the Chromium databases and the recent queries stay behind. A save from Windows brings the queries and the pipelines to Linux, to ~/.var/app/com.mongodb.Compass/config/MongoDB Compass (https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-user-data/src/storage-path.ts#L12, https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-user-data/src/user-data.ts#L146-L149). Each file also names the server of its query, without a user or a password (https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-query-bar/src/stores/query-bar-store.ts#L169). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Compass source (my-queries-storage, compass-main-connection-storage, preferences-persistent-storage)."
 }

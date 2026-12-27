@@ -61,7 +61,7 @@
       "class": "exact",
       "note": "npm comes with Node.js; for a capture from Windows the Node.js module installs both",
       "install": { "ref": "nodejs" },
-      "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"] },
+      "equivalents": { "apt": ["nodejs", "npm"], "dnf": ["nodejs", "npm"], "pacman": ["nodejs", "npm"], "zypper": ["nodejs-default", "npm-default", "nodejs-common"] },
       "restore": [
         {
           "type": "copy",

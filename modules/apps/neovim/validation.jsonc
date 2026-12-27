@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.neovim",
-  "moduleRevision": "59fbd59b72e103981d1073515d0aa71e7ce5d4d41299f4ce6934167cd2300937",
+  "moduleRevision": "19c462739595d910af7f74cc17f29e34f463d02cdd319ddc1775bae71f650419",
   "synthetic": {
     "scenarios": [
       {

@@ -62,9 +62,9 @@
   "capture": {
     "files": [
       // PowerShell 7 (pwsh) — current-user, current-host
-      { "source": "%USERPROFILE%\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1", "dest": "apps/powershell-profile/PS7_Microsoft.PowerShell_profile.ps1", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1", "dest": "apps/powershell-profile/PS7_Microsoft.PowerShell_profile.ps1", "optional": true, "across": { "linux": "${xdg.config}/powershell/Microsoft.PowerShell_profile.ps1" } },
       // PowerShell 7 (pwsh) — current-user, all-hosts
-      { "source": "%USERPROFILE%\\Documents\\PowerShell\\profile.ps1", "dest": "apps/powershell-profile/PS7_profile.ps1", "optional": true },
+      { "source": "%USERPROFILE%\\Documents\\PowerShell\\profile.ps1", "dest": "apps/powershell-profile/PS7_profile.ps1", "optional": true, "across": { "linux": "${xdg.config}/powershell/profile.ps1" } },
       // PowerShell 5 (powershell.exe) — current-user, current-host
       { "source": "%USERPROFILE%\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1", "dest": "apps/powershell-profile/PS5_Microsoft.PowerShell_profile.ps1", "optional": true },
       // PowerShell 5 (powershell.exe) — current-user, all-hosts
@@ -83,29 +83,13 @@
       "note": "Windows PowerShell 5 profiles have no Linux host and are not restored; PowerShell 7 profiles that name Windows paths need editing",
       "install": { "ref": "powershell" },
       "equivalents": { "apt": ["powershell"], "dnf": ["powershell"] },
-      "restore": [
-        {
-          "type": "copy",
-          "source": "./payload/apps/powershell-profile/PS7_Microsoft.PowerShell_profile.ps1",
-          "target": "~/.config/powershell/Microsoft.PowerShell_profile.ps1",
-          "backup": true,
-          "optional": true
-        },
-        {
-          "type": "copy",
-          "source": "./payload/apps/powershell-profile/PS7_profile.ps1",
-          "target": "~/.config/powershell/profile.ps1",
-          "backup": true,
-          "optional": true
-        }
-      ],
       "verify": [
         { "type": "command-exists", "command": "pwsh" }
       ]
     }
   },
 
-  "notes": "Captures PowerShell user profiles for both PS7 (pwsh, %USERPROFILE%\\Documents\\PowerShell\\) and PS5 (powershell.exe, %USERPROFILE%\\Documents\\WindowsPowerShell\\). Captures both the current-host profile (Microsoft.PowerShell_profile.ps1) and the all-hosts profile (profile.ps1) for each version. All entries are optional — only the files that exist are captured. The Modules/ and Scripts/ subdirectories under the profile folders are not captured (install modules via manifest). Note: profiles may contain hardcoded absolute paths (e.g., dot-sourcing scripts by full path) that will need updating after restore on a new machine. A login that you type into a profile, for example as $env:NAME, is saved as it is.",
+  "notes": "Captures PowerShell user profiles for both PS7 (pwsh, %USERPROFILE%\\Documents\\PowerShell\\) and PS5 (powershell.exe, %USERPROFILE%\\Documents\\WindowsPowerShell\\). Captures both the current-host profile (Microsoft.PowerShell_profile.ps1) and the all-hosts profile (profile.ps1) for each version. All entries are optional — only the files that exist are captured. The Modules/ and Scripts/ subdirectories under the profile folders are not captured (install modules via manifest). Note: profiles may contain hardcoded absolute paths (e.g., dot-sourcing scripts by full path) that will need updating after restore on a new machine. A login that you type into a profile, for example as $env:NAME, is saved as it is. A save from Windows brings the two profiles of PowerShell 7 to Linux, to ${xdg.config}/powershell (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_profiles?view=powershell-7.6). The profiles of Windows PowerShell 5 stay, because that program is not on Linux. A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes no file at these places.",
 
   "curation": {
     "snapshotRoots": [

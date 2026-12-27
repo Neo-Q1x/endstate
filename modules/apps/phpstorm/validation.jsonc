@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.phpstorm",
-  "moduleRevision": "d2ecb789f91e5b34dc7f2ca562e63611ecc875f223d76279685c87012ce26a24",
+  "moduleRevision": "826cfd2288c6230b5d4be6d7968e053e01811a79f71aeb3eea6a8290edc7c333",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/phpstorm/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "36bc1928c2434763fb3282feb358a8536207dfdd4ec31503af68d6b5305a08f3"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },
