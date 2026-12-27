@@ -4,13 +4,17 @@
 package winget
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
+	"github.com/Artexis10/endstate/go-engine/internal/wingettable"
 )
 
 // ErrWingetNotAvailable is returned when the winget binary cannot be found on
@@ -18,141 +22,23 @@ import (
 // envelope rather than treating it as a per-package failure.
 var ErrWingetNotAvailable = errors.New("winget is not installed or not available on PATH")
 
-// Detect checks whether the package identified by ref is currently installed
-// and returns the human-readable display name when available.
-//
-// It runs:
-//
-//	winget list --id <ref> -e --accept-source-agreements
-//
-// and interprets the exit code:
-//   - 0  → installed (true, displayName, nil)
-//   - non-zero → not installed (false, "", nil)
-//   - binary not found → (false, "", ErrWingetNotAvailable)
-//
-// The display name is extracted from the Name column of the tabular output.
-// If the output cannot be parsed, the display name is returned as "".
+// Detect says whether the app ref is installed, and gives its name when Winget has one. An error means that
+// Winget did not say it, and ErrWingetNotAvailable that there is no Winget.
 func (w *WingetDriver) Detect(ref string) (bool, string, error) {
 	return w.DetectSource(ref, packagesource.ResolveWinget(ref, ""))
 }
 
+// DetectSource is Detect for one source. It reads the list of all apps like DetectBatchSource: asked about one
+// app alone, Winget gives the same answer when the app is missing and when it could read no app at all.
 func (w *WingetDriver) DetectSource(ref, source string) (bool, string, error) {
-	source = packagesource.ResolveWinget(ref, source)
-	cmd := w.ExecCommand(
-		"winget",
-		"list",
-		"--id", ref,
-		"--source", source,
-		"-e",
-		"--accept-source-agreements",
-	)
-
-	var stdout strings.Builder
-	cmd.Stdout = &stdout
-
-	err := cmd.Run()
-	if err == nil {
-		name := parseDisplayName(stdout.String())
-		return true, name, nil
-	}
-
-	// Distinguish "winget not found" from "package not found".
-	var execErr *exec.Error
-	if errors.As(err, &execErr) && execErr.Err == exec.ErrNotFound {
+	results, err := w.DetectBatchSource([]string{ref}, packagesource.ResolveWinget(ref, source))
+	if errors.Is(err, exec.ErrNotFound) {
 		return false, "", ErrWingetNotAvailable
 	}
-
-	// Any non-zero exit code from winget means the package is not listed.
-	return false, "", nil
-}
-
-// parseDisplayName extracts the display name from winget list tabular output.
-// The output contains a header line with column names (Name, Id, Version, ...)
-// separated by spaces. The Name column value is the substring from position 0
-// to the start of the Id column, trimmed of whitespace.
-//
-// Returns "" if the header cannot be parsed.
-func parseDisplayName(output string) string {
-	// Winget writes progress spinner output using \r to overwrite lines in
-	// the terminal. When captured to a pipe, each \n-delimited line may
-	// contain multiple \r-separated segments from the spinner followed by
-	// the actual content. Simulate terminal behaviour: for each line, split
-	// on \r and take the last non-empty segment.
-	rawLines := strings.Split(output, "\n")
-	lines := make([]string, 0, len(rawLines))
-	for _, raw := range rawLines {
-		line := resolveCarriageReturns(raw)
-		lines = append(lines, line)
+	if err != nil {
+		return false, "", err
 	}
-
-	// Find the header line containing "Name" and "Id" columns.
-	headerIdx := -1
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "Name") && strings.Contains(trimmed, "Id") {
-			headerIdx = i
-			break
-		}
-	}
-	if headerIdx < 0 {
-		return ""
-	}
-
-	header := lines[headerIdx]
-	idCol := strings.Index(header, "Id")
-	if idCol <= 0 {
-		return ""
-	}
-
-	// Find the first data line after the header. Skip the dash separator line.
-	dataStart := headerIdx + 1
-	for dataStart < len(lines) {
-		trimmed := strings.TrimSpace(lines[dataStart])
-		if trimmed == "" || allDashes(trimmed) {
-			dataStart++
-			continue
-		}
-		break
-	}
-	if dataStart >= len(lines) {
-		return ""
-	}
-
-	dataLine := lines[dataStart]
-	if len(dataLine) < idCol {
-		return ""
-	}
-
-	name := strings.TrimSpace(dataLine[:idCol])
-	return name
-}
-
-// resolveCarriageReturns simulates terminal \r behaviour: when a line
-// contains carriage returns, later segments overwrite earlier ones.
-// Returns the last non-empty \r-separated segment.
-func resolveCarriageReturns(line string) string {
-	if !strings.Contains(line, "\r") {
-		return line
-	}
-	parts := strings.Split(line, "\r")
-	// Walk backwards to find the last non-empty segment.
-	for i := len(parts) - 1; i >= 0; i-- {
-		s := strings.TrimSpace(parts[i])
-		if s != "" {
-			return parts[i]
-		}
-	}
-	return ""
-}
-
-// allDashes returns true if s consists entirely of dash characters and spaces.
-func allDashes(s string) bool {
-	for _, c := range s {
-		if c != '-' && c != ' ' && c != '\t' {
-			return false
-		}
-	}
-	return len(s) > 0
+	return results[ref].Installed, results[ref].DisplayName, results[ref].Err
 }
 
 // takeSnapshotFn is the snapshot source used by DetectBatch. It is a package
@@ -161,52 +47,55 @@ func allDashes(s string) bool {
 var takeSnapshotFn = snapshot.TakeSnapshot
 var takeSnapshotSourceFn = snapshot.TakeSnapshotSource
 
-// DetectBatch checks multiple package refs in a single winget list call.
-// It runs `winget list --source winget` once via snapshot.TakeSnapshot(),
-// then matches each ref against the results. This is dramatically faster
-// than calling Detect() per ref (1 process spawn vs N).
+// DetectBatch looks for refs in one list per source, which is much faster than Detect for each. Its caller
+// wants one answer about all of them, so it fails when Winget did not say it about one.
 func (w *WingetDriver) DetectBatch(refs []string) (map[string]driver.DetectResult, error) {
-	// Preserve the historical single-source seam for ordinary community refs.
-	allCommunity := true
+	bySource := map[string][]string{}
 	for _, ref := range refs {
-		if packagesource.ResolveWinget(ref, "") != packagesource.Winget {
-			allCommunity = false
-			break
-		}
-	}
-	if allCommunity {
-		apps, err := takeSnapshotFn()
-		return detectBatchFromSnapshot(refs, apps, err)
+		source := packagesource.ResolveWinget(ref, "")
+		bySource[source] = append(bySource[source], ref)
 	}
 	results := make(map[string]driver.DetectResult, len(refs))
 	for _, source := range []string{packagesource.Winget, packagesource.MSStore} {
-		var sourceRefs []string
-		for _, ref := range refs {
-			if packagesource.ResolveWinget(ref, "") == source {
-				sourceRefs = append(sourceRefs, ref)
-			}
+		list := takeSnapshotFn
+		if source != packagesource.Winget {
+			list = func() ([]snapshot.SnapshotApp, error) { return takeSnapshotSourceFn(source) }
 		}
-		if len(sourceRefs) == 0 {
+		if len(bySource[source]) == 0 {
 			continue
 		}
-		part, err := w.DetectBatchSource(sourceRefs, source)
+		part, err := w.detectBatch(bySource[source], source, list)
 		if err != nil {
 			return nil, err
 		}
 		for ref, result := range part {
+			if result.Err != nil {
+				return nil, result.Err
+			}
 			results[ref] = result
 		}
 	}
 	return results, nil
 }
 
+// DetectBatchSource is DetectBatch for one source, with an error of its own for each app.
 func (w *WingetDriver) DetectBatchSource(refs []string, source string) (map[string]driver.DetectResult, error) {
-	apps, err := takeSnapshotSourceFn(packagesource.ResolveWinget("", source))
-	return detectBatchFromSnapshot(refs, apps, err)
+	source = packagesource.ResolveWinget("", source)
+	return w.detectBatch(refs, source, func() ([]snapshot.SnapshotApp, error) { return takeSnapshotSourceFn(source) })
 }
 
-func detectBatchFromSnapshot(refs []string, apps []snapshot.SnapshotApp, err error) (map[string]driver.DetectResult, error) {
-	if err != nil {
+// detectBatch looks for refs in the list of one source. An app counts as missing only when Winget read the
+// installed apps and searched the source. It is asked about a single app when the list can lack it, and about
+// each app of the Store that the list does not have: the list names only the ones that Winget itself
+// installed, and the question about one app finds the others too.
+func (w *WingetDriver) detectBatch(refs []string, source string, list func() ([]snapshot.SnapshotApp, error)) (map[string]driver.DetectResult, error) {
+	apps, err := list()
+	if readNoApp(err) { // another program can use its data for a moment
+		time.Sleep(retryDelay)
+		apps, err = list()
+	}
+	var unsure *snapshot.Unsure
+	if err != nil && !errors.As(err, &unsure) {
 		return nil, err
 	}
 
@@ -217,13 +106,90 @@ func detectBatchFromSnapshot(refs []string, apps []snapshot.SnapshotApp, err err
 	}
 
 	results := make(map[string]driver.DetectResult, len(refs))
+	var open []string // the list does not say it
 	for _, ref := range refs {
 		app, found := installed[strings.ToLower(ref)]
+		if !found && (source == packagesource.MSStore || unsure != nil && unsure.MayLack(ref)) {
+			open = append(open, ref)
+			continue
+		}
 		results[ref] = driver.DetectResult{
 			Installed:   found,
 			DisplayName: app.Name,
 			Version:     app.Version, // best-effort capture from `winget list`
 		}
 	}
+	winget := w.run(context.Background())
+	for ref, found := range lookFor(context.Background(), open, source, func(ref string) ([]snapshot.SnapshotApp, error) { return askApp(winget, ref, source) }, list) {
+		results[ref] = driver.DetectResult{Err: found.err}
+		if len(found.apps) > 0 {
+			results[ref] = driver.DetectResult{Installed: true, DisplayName: found.apps[0].Name, Version: found.apps[0].Version}
+		}
+	}
 	return results, nil
+}
+
+// runWinget is a seam for tests: a process on Linux cannot end with an exit code of Winget.
+var runWinget = query.Run
+
+// questionLimit is the longest time of one question. A setup can need many of them, and one that hangs would
+// hold all of them up.
+var questionLimit = 2 * time.Minute
+
+// run gives the function that asks winget with ctx. A question without an answer in time counts like one that
+// the source did not answer.
+func (w *WingetDriver) run(ctx context.Context) func(args ...string) (string, int, error) {
+	return func(args ...string) (string, int, error) {
+		limited, cancel := context.WithTimeout(ctx, questionLimit)
+		defer cancel()
+		out, code, err := runWinget(limited, w.ExecCommand("winget", args...))
+		if limited.Err() != nil && ctx.Err() == nil {
+			return "", 0, driver.ErrUpdatesUnreachable
+		}
+		return out, code, err
+	}
+}
+
+// askApp is askAbout as the question of lookFor.
+func askApp(winget func(args ...string) (string, int, error), ref, source string) ([]snapshot.SnapshotApp, error) {
+	found, app, err := askAbout(winget, ref, source)
+	if !found {
+		return nil, err
+	}
+	return []snapshot.SnapshotApp{app}, err
+}
+
+// askAbout asks Winget about the app ref alone. The table only adds its name and version. For an app that is not
+// found, the error is the one of notFound.
+func askAbout(winget func(args ...string) (string, int, error), ref, source string) (bool, snapshot.SnapshotApp, error) {
+	out, code, err := winget("list", "--id", ref, "--source", source, "-e", "--accept-source-agreements", "--disable-interactivity")
+	if err != nil {
+		return false, snapshot.SnapshotApp{}, err
+	}
+	answer := wingettable.Read(out)
+	if code != 0 || answer.Tables == 0 {
+		return false, snapshot.SnapshotApp{}, notFound(out, exitError(code), source)
+	}
+	app := snapshot.SnapshotApp{ID: ref}
+	for _, row := range answer.Rows {
+		if wingettable.IsRef(row.Ref, ref) && !strings.HasSuffix(row.Version, "…") {
+			app.Name, app.Version = row.Name, row.Version
+		}
+	}
+	return true, app, nil
+}
+
+// notFound reads an answer of Winget about one app that does not have the app. err is the error of its exit
+// code. Without an error, Winget read the installed apps, and the app is not one of them. With
+// errNoInstalledApp it searched the source, and only lookFor can say what the answer means.
+func notFound(out string, err error, source string) error {
+	switch {
+	case err != nil && !errors.Is(err, errNoInstalledApp):
+		return err
+	case wingettable.NotSearched(out, source): // Winget gives the exit code for a missing app all the same
+		return driver.ErrUpdatesUnreachable
+	case err == nil && !wingettable.SaysNoApp(out):
+		return unreadable("no app and no message")
+	}
+	return err
 }
