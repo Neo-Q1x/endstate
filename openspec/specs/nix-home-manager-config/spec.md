@@ -108,13 +108,41 @@ it — so the Nix layer is invisible by default but transparent on demand.
 
 - **WHEN** the engine generates a flake from a home-manager config file
 - **THEN** it SHALL write that flake to a stable engine-state location in plain, readable form
-- **AND** the generated flake SHALL persist after the run so a power user can inspect or take it over
+- **AND** the generated flake SHALL persist after a run that is no preview, so a power user can inspect or take it over
 
 #### Scenario: Preview reveals without activating
 
 - **WHEN** `apply` runs in preview (dry-run) with a home-manager config file
 - **THEN** the engine SHALL report the generated configuration location and what would be activated
 - **AND** it SHALL NOT activate anything
+- **AND** it SHALL remove the folders that this preview generated before it ends, and no other folder
+
+#### Scenario: Preview asks for an import
+
+- **WHEN** a preview reports that a person has to import a generated module into another configuration
+- **THEN** the folder of that module SHALL stay
+
+#### Scenario: A state folder with other characters
+
+- **WHEN** the path of the state folder has a character that an address writes in percent form, such as `#`, `?`, `%` or a space
+- **THEN** the generated configuration SHALL evaluate and activate as from any other folder
+- **AND** a text that asks a person to import the module SHALL name its path in the file system
+
+### Requirement: The files for one generated configuration have a limit
+
+The engine SHALL read only ordinary files into a generated configuration, and at most 64 MiB of them together:
+the declared files, the config file and the captured files that are placed unchanged. A link to an ordinary file
+is followed. The limit holds in a preview too.
+
+#### Scenario: The files are over the limit
+
+- **WHEN** the files for one generated configuration are larger than the limit together
+- **THEN** the engine SHALL generate and activate nothing for them and SHALL say so in a plain sentence
+
+#### Scenario: A source is no ordinary file
+
+- **WHEN** a source is a folder, a pipe or a device
+- **THEN** the engine SHALL read nothing from it, SHALL NOT wait for it, and SHALL report that the generation failed
 
 ### Requirement: Apply activates a home-manager configuration declared in the Endstate catalog
 
@@ -161,9 +189,27 @@ correct home-manager options, plus a raw passthrough block forwarded to home-man
 
 - **WHEN** the engine compiles a declared catalog into a `home.nix`
 - **THEN** it SHALL write the generated `home.nix` and flake to a stable, readable location that persists after
-  the run
+  a run that is no preview
 - **AND** on a preview (dry-run) run it SHALL report the generated location and what would be activated without
   activating anything
+
+### Requirement: A save brings only its own files for Home Manager
+
+A save SHALL place only files that it holds. A declared file or config file whose source is absolute, has a
+variable or a home folder, leads out of the save, or lies behind a link that does, SHALL be left out before
+anything is generated, and one warning SHALL name each and say what to do. The rest SHALL run. A manifest that
+a person wrote is no save, and its sources can be files of the computer.
+
+#### Scenario: A save names a file from outside
+
+- **WHEN** `apply`, `rebuild`, `plan` or `verify` reads a save with such a source, also in a preview
+- **THEN** the run SHALL go on without that file, and SHALL place the other declared files
+- **AND** one `config_not_carried` warning SHALL name its target and its source
+
+#### Scenario: A capture finds such a source
+
+- **WHEN** `capture` writes a save for a declaration with such a source
+- **THEN** the new save SHALL have the declaration without it, and one `config_not_carried` warning SHALL name it
 
 ### Requirement: The catalog places declared files of any kind
 
