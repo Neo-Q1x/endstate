@@ -56,6 +56,9 @@ type RestoreEntryRow struct {
 	// Module is the module that the entry or the config set belongs to: this engine's
 	// catalogue has it, with the target of the entry.
 	Module string `json:"module,omitempty"`
+	// DisplayName is the name that this engine's catalogue has for Module. It never comes
+	// from the setup, so a row without Module has none.
+	DisplayName string `json:"displayName,omitempty"`
 	// ClaimedModule is the module that the setup names, when the catalogue does not
 	// confirm it.
 	ClaimedModule string `json:"claimedModule,omitempty"`
@@ -181,11 +184,16 @@ func (s *restoreSelection) checks(entries []manifest.VerifyEntry, catalog map[st
 
 // restoreEntryRows returns the rows of a plan, whose manifest is not yet projected for
 // this system, and what to say about them. It changes nothing, and reads no content of a
-// source or a target. It looks only whether a source inside the setup is a folder.
+// source or a target. It looks only whether a source is inside the setup, and is a folder.
 func restoreEntryRows(mf *manifest.Manifest, owners *restoreEntryOwners, selection *restoreSelection) ([]RestoreEntryRow, []CommandWarning) {
 	host := *mf
 	projectHostConfig(&host, owners.catalog)
-	return hostRestoreRows(&host, owners, selection), homeSecretsWarning(&host, owners.catalog, hostOSFn(), selection)
+	flags := restoreSelection{}
+	if selection != nil {
+		flags = *selection
+	}
+	warnings := homeSecretsWarning(&host, owners.catalog, hostOSFn(), selection)
+	return hostRestoreRows(&host, owners, selection), append(warnings, owners.unknownWarnings(&host, flags.filter, flags.only)...)
 }
 
 // hostRestoreRows returns a row for each restore entry that the manifest has for this
@@ -215,7 +223,7 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 		// placeFiles moves only the entries that name their module.
 		if hostOSFn() == "linux" && flatpakModule(catalog, entry.FromModule) != nil {
 			if personal, ok := personalTarget(home, action.Target); ok {
-				action.Target = personal
+				action.Target, action.TargetExpanded = personal, true
 				row.OtherTarget = restore.DescribeTarget(action)
 			}
 		}
@@ -241,6 +249,9 @@ func hostRestoreRows(mf *manifest.Manifest, owners *restoreEntryOwners, selectio
 		rows = append(rows, homeManagerRows(mf.HomeManager, home, selected)...)
 	}
 	for i, row := range rows {
+		if module := catalog[row.Module]; module != nil {
+			rows[i].DisplayName = strings.TrimSpace(module.DisplayName)
+		}
 		if row.Source != "" || row.Type != rowHomeManager && row.Type != rowHomeManagerFile { // settings and secrets have no source
 			action := restore.RestoreAction{Type: row.Type, Source: row.Source}
 			rows[i].Folder = owners.sourceIsFolder(action)

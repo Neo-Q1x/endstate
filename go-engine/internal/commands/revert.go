@@ -236,7 +236,7 @@ func runRevert(notes *commandNotes, flags RevertFlags) (data interface{}, envErr
 			notes.stoppedEarly([]configrestore.StoppedRestore{stopped}, step, dryRun)
 		}
 		if !dryRun && envErr != nil {
-			notes.add(revertedBefore(results[recovered:])...)
+			notes.addChanged(revertedBefore(results[recovered:])...)
 		}
 		emitConfigRevertResults(emitter, results, pendingItems, envErr != nil, dryRun)
 	}()

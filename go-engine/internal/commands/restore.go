@@ -7,16 +7,19 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/portable"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 // RestoreFlags holds the parsed CLI flags for the restore command.
 type RestoreFlags struct {
-	// Manifest is the path to the .jsonc manifest file.
+	// Manifest is the path to the .jsonc manifest file or to a save in an archive.
 	Manifest string
 	// EnableRestore must be true for restore to proceed (opt-in safety).
 	EnableRestore bool
@@ -43,13 +46,20 @@ type RestoreData struct {
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
+	runID     string
+	flags     *RestoreFlags // as the person gave them, for the commands of the text
+	onlyApply string        // what the setup has and only an apply sets
 }
 
 // RunRestore executes the restore command: loads the manifest, converts
 // RestoreEntries to RestoreActions, runs restore, writes the journal, and
 // returns an envelope.
 func RunRestore(flags RestoreFlags) (interface{}, *envelope.Error) {
-	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRestore(notes, flags) })
+	result, err := answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRestore(notes, flags) })
+	if r, ok := result.(*RestoreData); ok && r != nil {
+		r.flags = &flags
+	}
+	return result, err
 }
 
 func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope.Error) {
@@ -64,8 +74,41 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
-	notes.add(outsideIncludes(mf)...)
+	notes.add(aboutTheSave(mf)...)
+	restoreOff := envelope.NewError(envelope.ErrRestoreFailed, "Restore entries found but --enable-restore not specified.").
+		WithRemediation("Add --enable-restore to enable restore operations.")
+	archive := bundle.IsBundle(flags.Manifest)
+	if archive && !flags.EnableRestore && len(mf.ConfigCaptures) > 0 {
+		return nil, restoreOff // only the unpacked files could say more about these sets
+	}
+	// From here to the first write, the steps and their order are those of rebuild: wait, unpack,
+	// adapt to this system, warn. The sources of a save are in the save. A person who stops the
+	// wait must not leave the extracted files, so the wait comes first.
+	if archive && flags.EnableRestore && len(mf.Restore)+len(mf.ConfigCaptures)+len(mf.LegacyConfigLanes) > 0 {
+		release, busy := usePackageManagers(emitter, "restore")
+		if busy != nil {
+			return nil, busy
+		}
+		defer release()
+		extracted, remove, failure := unpackSave(flags.Manifest, "restore.bundle.extraction", mf)
+		if failure != nil {
+			return nil, failure
+		}
+		defer remove()
+		flags.Manifest = extracted
+	}
+	mf.Verify = nil // a restore runs no check, so it has none to leave out
 	repoRoot := resolveRepoRootFn()
+	placementCatalog := placementCatalogOf(mf, "", repoRoot, placementGOOS())
+	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
+	if needsHostConfigProjection(mf) {
+		notes.add(projectHostConfig(mf, placementCatalog)...)
+	}
+	brings := "apply"
+	if archive { // apply does not unpack one
+		brings = "rebuild"
+	}
+	notes.add(leftToApply(mf, placementCatalog, flags.RestoreFilter, placementGOOS(), brings)...)
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
 		ManifestPath:   flags.Manifest,
@@ -73,6 +116,7 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		RestoreFilter:  flags.RestoreFilter,
 		RestoreTargets: flags.RestoreTargets,
 		Export:         flags.Export,
+		Catalog:        placementCatalog,
 	})
 	if configInputErr != nil {
 		return nil, configInputErr
@@ -80,23 +124,31 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 	configRuntime.notes = notes
 	if flags.EnableRestore {
 		notes.add(configRuntime.inputs.selection.leftOutWarnings(mf.Restore, mf.ConfigCaptures)...)
+		notes.add(configRuntime.inputs.entryOwners(placementCatalog, flags.Manifest, flags.Export).
+			unknownWarnings(mf, parseConfigRestoreFilter(flags.RestoreFilter), nil)...)
 	}
 
 	if !configRuntime.inputs.hasConfigPayloads && len(mf.Restore) == 0 {
 		return &RestoreData{
-			Results: []restore.RestoreResult{},
-			DryRun:  flags.DryRun,
+			Results:   []restore.RestoreResult{},
+			DryRun:    flags.DryRun,
+			onlyApply: onlyApplySets(mf, flags.RestoreFilter),
 		}, nil
 	}
 
 	// Check opt-in.
 	if !flags.EnableRestore && !configRuntime.inputs.hasConfigPayloads {
-		return nil, envelope.NewError(
-			envelope.ErrRestoreFailed,
-			"Restore entries found but --enable-restore not specified.",
-		).WithRemediation("Add --enable-restore to enable restore operations.")
+		return nil, restoreOff
 	}
 
+	// With restore off only the look for the targets of the sets asks a package manager.
+	if flags.EnableRestore || len(mf.ConfigCaptures) > 0 {
+		release, busy := usePackageManagers(emitter, "restore")
+		if busy != nil {
+			return nil, busy
+		}
+		defer release()
+	}
 	evidence := newStandaloneConfigRestoreEvidenceSource(mf.Apps)
 	session := newConfigRestoreExecutionSession(configRuntime, evidence)
 	preview, previewErr := session.Preview(context.Background())
@@ -172,8 +224,28 @@ func runRestore(notes *commandNotes, flags RestoreFlags) (interface{}, *envelope
 		JournalPath:        execution.JournalPath,
 		DryRun:             flags.DryRun,
 		ConfigResultFields: configFields,
+		runID:              runID,
+		onlyApply:          onlyApplySets(mf, flags.RestoreFilter),
 	}
 	return data, executeErr
+}
+
+// onlyApplySets names what filter selects of mf and this command does not set, or "".
+func onlyApplySets(mf *manifest.Manifest, filter string) string {
+	selected := &restoreSelection{filter: parseConfigRestoreFilter(filter)}
+	preferences := slices.ContainsFunc(mf.Settings, func(s manifest.PortableSetting) bool {
+		return selected.setting(portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID})
+	})
+	home := mf.HomeManager != nil && !leaveOutHomeManager(&manifest.Manifest{HomeManager: mf.HomeManager}, filter)
+	switch {
+	case preferences && home:
+		return "the preferences and the configuration of Home Manager"
+	case preferences:
+		return "the preferences"
+	case home:
+		return "the configuration of Home Manager"
+	}
+	return ""
 }
 
 func restoreConfigRestoreExecutionOptions(
@@ -205,6 +277,7 @@ func restoreConfigRestoreExecutionOptions(
 func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 	var actions []restore.RestoreAction
 	usedIDs := make(map[string]struct{}, len(entries))
+	taken := map[string]int{} // the last suffix of an ID, so that thousands of equal entries do not count from 2 each
 	for _, e := range entries {
 		// Generate a deterministic ID.
 		restoreType := e.Type
@@ -222,28 +295,31 @@ func convertToActions(entries []manifest.RestoreEntry) []restore.RestoreAction {
 		}
 
 		action := restore.RestoreAction{
-			Type:       e.Type,
-			Source:     e.Source,
-			Target:     e.Target,
-			Pattern:    e.Pattern,
-			Reason:     e.Reason,
-			Backup:     e.Backup,
-			Optional:   e.Optional,
-			Exclude:    e.Exclude,
-			ID:         id,
-			FromModule: e.FromModule,
-			Key:        e.Key,
-			ValueName:  e.ValueName,
-			ValueType:  e.ValueType,
-			Data:       e.Data,
-			LeaveOut:   e.LeaveOut,
+			Type:           e.Type,
+			Source:         e.Source,
+			Target:         e.Target,
+			TargetExpanded: e.TargetExpanded,
+			Pattern:        e.Pattern,
+			Reason:         e.Reason,
+			Backup:         e.Backup,
+			Optional:       e.Optional,
+			Exclude:        e.Exclude,
+			Files:          e.Files,
+			ID:             id,
+			FromModule:     e.FromModule,
+			Key:            e.Key,
+			ValueName:      e.ValueName,
+			ValueType:      e.ValueType,
+			Data:           e.Data,
+			LeaveOut:       e.LeaveOut,
 		}
 		baseID := action.ID
-		for suffix := 2; ; suffix++ {
+		for suffix := max(2, taken[baseID]+1); ; suffix++ {
 			if _, exists := usedIDs[action.ID]; !exists {
 				usedIDs[action.ID] = struct{}{}
 				break
 			}
+			taken[baseID] = suffix
 			action.ID = fmt.Sprintf("%s#%d", baseID, suffix)
 		}
 

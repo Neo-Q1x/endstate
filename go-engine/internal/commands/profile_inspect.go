@@ -29,7 +29,9 @@ type ProfileInspectResult struct {
 	Apps         []ProfileInspectApp         `json:"apps"`
 	SettingsApps []ProfileInspectSettingsApp `json:"settingsApps"`
 	Warnings     []ProfileInspectWarning     `json:"warnings"`
-	Summary      ProfileInspectSummary       `json:"summary"`
+	// SourceInventory is that of the setup: the package names by the manager that has them.
+	SourceInventory map[string][]string   `json:"sourceInventory,omitempty"`
+	Summary         ProfileInspectSummary `json:"summary"`
 }
 
 type ProfileInspectProfile struct {
@@ -45,6 +47,9 @@ type ProfileInspectApp struct {
 	DisplayName   string   `json:"displayName"`
 	PackageRefs   []string `json:"packageRefs"`
 	HasSettings   bool     `json:"hasSettings"`
+	// Maker and Icon are those of planner.PlanAction.
+	Maker string `json:"maker,omitempty"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 type ProfileInspectSettingsApp struct {
@@ -77,17 +82,33 @@ type ProfileInspectSummary struct {
 func runProfileInspect(path string) (interface{}, *envelope.Error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return nil, envelope.NewError(envelope.ErrManifestValidationError, "profile inspect requires an extracted manifest path").
-			WithRemediation("Provide one extracted .json, .jsonc, or .json5 manifest path.")
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "profile inspect requires the path of a setup").
+			WithRemediation("Provide one save (.endstate or .zip) or one .json, .jsonc, or .json5 manifest path.")
 	}
+	deps, read := defaultProfileInspectDeps(), path
 	ext := strings.ToLower(filepath.Ext(path))
-	if ext != ".json" && ext != ".jsonc" && ext != ".json5" {
-		return nil, envelope.NewError(envelope.ErrManifestValidationError, "profile inspect accepts only extracted .json, .jsonc, or .json5 manifests").
+	if bundle.IsBundle(path) {
+		mf, failure := loadManifestFor(path, "")
+		if failure != nil {
+			return nil, failure
+		}
+		unpacked, remove, failure := unpackSave(path, "profile.inspect.extraction", mf)
+		if failure != nil {
+			return nil, failure
+		}
+		defer remove()
+		// The setup is the one that the archive gave. It has no includes.
+		read, deps.validateManifest = unpacked, nil
+		deps.loadManifest = func(string) (*manifest.Manifest, error) { return mf, nil }
+		deps.preflightIncludes = func(string) error { return nil }
+	} else if ext != ".json" && ext != ".jsonc" && ext != ".json5" {
+		return nil, envelope.NewError(envelope.ErrManifestValidationError, "profile inspect accepts only .endstate and .zip saves and .json, .jsonc, or .json5 manifests").
 			WithDetail(map[string]string{"path": path}).
-			WithRemediation("Extract the profile first, then provide its manifest path.")
+			WithRemediation("Provide the path of a save or of its manifest.")
 	}
-	result, err := inspectProfile(path, defaultProfileInspectDeps())
+	result, err := inspectProfile(read, deps)
 	if err == nil {
+		result.Profile.ManifestPath = path
 		return result, nil
 	}
 	if errors.Is(err, os.ErrNotExist) {
@@ -101,7 +122,7 @@ func runProfileInspect(path string) (interface{}, *envelope.Error) {
 	}
 	return nil, envelope.NewError(envelope.ErrManifestParseError, "Failed to parse the manifest file.").
 		WithDetail(map[string]string{"path": path, "error": err.Error()}).
-		WithRemediation("Ensure the extracted manifest is valid JSONC.")
+		WithRemediation("Ensure the manifest is valid JSONC.")
 }
 
 type profileInspectDeps struct {
@@ -118,7 +139,7 @@ func defaultProfileInspectDeps() profileInspectDeps {
 		loadManifest:      manifest.LoadManifest,
 		validateManifest:  validateProfileInspectManifest,
 		preflightIncludes: preflightProfileInspectIncludes,
-		readFile:          os.ReadFile,
+		readFile:          readProfileFile,
 		loadCatalog:       modules.GetCatalogWithDiagnostics,
 		verifySnapshot:    bundle.VerifyModuleSnapshot,
 	}
@@ -149,7 +170,7 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 		deps.preflightIncludes = preflightProfileInspectIncludes
 	}
 	if deps.readFile == nil {
-		deps.readFile = os.ReadFile
+		deps.readFile = readProfileFile
 	}
 	if deps.verifySnapshot == nil {
 		deps.verifySnapshot = bundle.VerifyModuleSnapshot
@@ -264,7 +285,7 @@ func inspectProfile(path string, deps profileInspectDeps) (*ProfileInspectResult
 		}
 		return warnings[i].Code < warnings[j].Code
 	})
-	result := &ProfileInspectResult{Profile: ProfileInspectProfile{Name: name, CapturedAt: capturedAt, ManifestVersion: profileInspectManifestVersion(mf), ManifestPath: path}, Apps: apps, SettingsApps: settings, Warnings: warnings}
+	result := &ProfileInspectResult{Profile: ProfileInspectProfile{Name: name, CapturedAt: capturedAt, ManifestVersion: profileInspectManifestVersion(mf), ManifestPath: path}, Apps: apps, SettingsApps: settings, Warnings: warnings, SourceInventory: mf.SourceInventory}
 	result.Summary.AppCount = len(result.Apps)
 	result.Summary.SettingsRowCount = len(result.SettingsApps)
 	for _, row := range result.SettingsApps {
@@ -448,13 +469,13 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	rows := make([]ProfileInspectSettingsApp, 0, len(keys))
+	rows, known := make([]ProfileInspectSettingsApp, 0, len(keys)), profileAppIndexOf(apps)
 	for _, key := range keys {
 		item := owned[key]
 		refs := selectedProfileInspectRefs(item)
-		candidates := profileInspectCandidates(refs, apps)
+		candidates := known.candidates(refs)
 		if len(item.settingAppIDs) > 0 {
-			candidates = profileInspectNamedApps(item.settingAppIDs, apps)
+			candidates = known.named(item.settingAppIDs)
 		}
 		status := "unresolved"
 		var owner, appID *string
@@ -477,12 +498,7 @@ func profileInspectSettings(owned map[string]*inspectedModule, apps []ProfileIns
 			label = item.label
 		}
 		if label == "" && appID != nil {
-			for _, app := range apps {
-				if app.ID == *appID {
-					label = app.DisplayName
-					break
-				}
-			}
+			label = known.labels[*appID]
 		}
 		if label == "" && len(refs) > 0 {
 			label = refs[0]
@@ -527,38 +543,42 @@ func groupProfileInspectSettings(rows []ProfileInspectSettingsApp) []ProfileInsp
 	return grouped
 }
 
-// profileInspectNamedApps returns the included apps that portable settings name
+// profileAppIndex finds the included apps by what settings name. A profile can hold thousands of
+// apps and of settings, so no setting goes through all apps.
+type profileAppIndex struct {
+	byManifestID, byRef map[string][]string // the IDs of the apps
+	labels              map[string]string   // by the ID of the app
+}
+
+func profileAppIndexOf(apps []ProfileInspectApp) profileAppIndex {
+	known := profileAppIndex{map[string][]string{}, map[string][]string{}, map[string]string{}}
+	for _, app := range apps {
+		known.labels[app.ID] = app.DisplayName
+		known.byManifestID[app.ManifestAppID] = append(known.byManifestID[app.ManifestAppID], app.ID)
+		for _, ref := range app.PackageRefs {
+			known.byRef[strings.ToLower(ref)] = append(known.byRef[strings.ToLower(ref)], app.ID)
+		}
+	}
+	return known
+}
+
+// named returns the included apps that portable settings name
 // by manifest app ID. An app a setting names but the profile excludes is absent,
 // so the setting reads as not in the profile rather than as another app's.
-func profileInspectNamedApps(named []string, apps []ProfileInspectApp) []string {
-	wanted := map[string]struct{}{}
-	for _, id := range named {
-		wanted[id] = struct{}{}
-	}
+func (known profileAppIndex) named(ids []string) []string {
 	found := []string{}
-	for _, app := range apps {
-		if _, ok := wanted[app.ManifestAppID]; ok {
-			found = append(found, app.ID)
-		}
+	for _, id := range ids {
+		found = append(found, known.byManifestID[id]...)
 	}
 	return sortedProfileInspectStrings(found)
 }
 
-func profileInspectCandidates(refs []string, apps []ProfileInspectApp) []string {
-	candidates := []string{}
-	wanted := map[string]struct{}{}
+func (known profileAppIndex) candidates(refs []string) []string {
+	found := []string{}
 	for _, ref := range refs {
-		wanted[strings.ToLower(ref)] = struct{}{}
+		found = append(found, known.byRef[strings.ToLower(ref)]...)
 	}
-	for _, app := range apps {
-		for _, ref := range app.PackageRefs {
-			if _, ok := wanted[strings.ToLower(ref)]; ok {
-				candidates = append(candidates, app.ID)
-				break
-			}
-		}
-	}
-	return sortedProfileInspectStrings(candidates)
+	return sortedProfileInspectStrings(found)
 }
 
 func selectedProfileInspectRefs(item *inspectedModule) []string {
@@ -592,7 +612,7 @@ func preflightProfileInspectIncludes(rootPath string) error {
 			return nil
 		}
 		seen[path] = true
-		data, err := os.ReadFile(path)
+		data, err := readProfileFile(path)
 		if err != nil {
 			return err
 		}
@@ -653,6 +673,14 @@ func isAbsoluteProfileInspectInclude(value string) bool {
 		return true
 	}
 	return len(value) >= 3 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z')) && value[1] == ':' && (value[2] == '\\' || value[2] == '/')
+}
+
+// readProfileFile reads a manifest, a module snapshot or the metadata of a profile.
+func readProfileFile(path string) ([]byte, error) {
+	if filepath.Base(path) == "metadata.json" {
+		return safepath.ReadOrdinaryFile(path, manifest.MaxMetadataBytes)
+	}
+	return safepath.ReadOrdinaryFile(path, manifest.MaxManifestBytes)
 }
 
 func readProfileInspectMetadata(root string, readFile func(string) ([]byte, error)) (bundle.BundleMetadata, []ProfileInspectWarning) {

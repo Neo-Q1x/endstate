@@ -6,7 +6,6 @@ package commands
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +22,8 @@ func previousProfile(r realizer.Realizer, before realizer.Set) string {
 	return ""
 }
 
+const warningUserBin = "user_bin_not_on_path"
+
 // profileWarnings is what an apply reports about the managed commands: the
 // state of their links, and a note when ~/.local/bin is not on PATH.
 func profileWarnings(r realizer.Realizer, preview bool) []CommandWarning {
@@ -32,8 +33,16 @@ func profileWarnings(r realizer.Realizer, preview bool) []CommandWarning {
 	}
 	// A rollback calls profileLinkWarnings alone: the note tells a person how to
 	// reach commands an apply installed, and the undo may have removed them.
-	if home, err := os.UserHomeDir(); err == nil && !slices.Contains(filepath.SplitList(os.Getenv("PATH")), filepath.Join(home, ".local", "bin")) {
-		warnings = append(warnings, CommandWarning{Code: "user_bin_not_on_path", Message: "Add ~/.local/bin to PATH to use the managed commands."})
+	if home, err := os.UserHomeDir(); err == nil && !isInUserPath(filepath.Join(home, ".local", "bin")) {
+		message := "Add ~/.local/bin to the PATH of your shell to use the managed commands, then open a new terminal."
+		line, typed := pathLine(hostOSFn(), os.Getenv("SHELL"), home)
+		if typed {
+			return warnings // a new terminal finds them
+		}
+		if line != "" {
+			message = "Your terminal does not find the managed commands yet. Type this line, then open a new terminal: `" + line + "`"
+		}
+		warnings = append(warnings, CommandWarning{Code: warningUserBin, Message: message})
 	}
 	return warnings
 }

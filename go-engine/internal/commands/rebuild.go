@@ -12,6 +12,8 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -81,6 +83,7 @@ type RebuildResult struct {
 	// RestoreEntries lists what a restore of this manifest can write.
 	RestoreEntries []RestoreEntryRow `json:"restoreEntries,omitempty"`
 	*ConfigResultFields
+	flags *RebuildFlags // as the person gave them, for the commands of the text
 }
 
 // RunRebuild executes the one-command fresh-machine flow: it resolves and
@@ -93,7 +96,11 @@ type RebuildResult struct {
 // command error: a rebuild whose post-install verification reports drift still
 // returns a success envelope (precedent: schedule run).
 func RunRebuild(flags RebuildFlags) (interface{}, *envelope.Error) {
-	return answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRebuild(notes, flags) })
+	result, err := answer(func(notes *commandNotes) (interface{}, *envelope.Error) { return runRebuild(notes, flags) })
+	if r, ok := result.(*RebuildResult); ok && r != nil {
+		r.flags = &flags
+	}
+	return result, err
 }
 
 func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope.Error) {
@@ -134,40 +141,35 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 			WithRemediation("Re-run with --confirm to proceed, or --dry-run to preview.")
 	}
 
+	// The apply and the verify below use the package managers as one run. A person who
+	// stops the wait must not leave an extracted bundle, so it comes first.
+	runID := buildRunID("apply")
+	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
+
 	// --- 3. Resolve the manifest: extract a bundle, or use a bare manifest ---
 	manifestPath := from
 	var bundleInfo *RebuildBundleInfo
 	var sourceOS *string
 	if bundle.IsBundle(from) {
-		var extractedManifest string
-		var extractErr error
-		if currentValidationMode != nil {
-			extractedManifest, extractErr = extractRebuildBundleWithValidationFn(from, currentValidationMode)
-		} else {
-			extractedManifest, extractErr = extractRebuildBundleFn(from)
-		}
-		if extractErr != nil {
-			if currentValidationMode != nil && (errors.Is(extractErr, validationmode.ErrUnsafePath) || errors.Is(extractErr, validationmode.ErrGuardBudget)) {
-				return nil, validationRuntimeIsolationFailure("rebuild.bundle.extraction", "bundle-extraction", extractErr)
+		// The extracted files must outlive install, restore and verify.
+		var read *manifest.Manifest
+		var failure *envelope.Error
+		if currentValidationMode == nil { // a validation run has a manifest of its own form
+			if read, failure = loadManifestFor(from, ""); failure != nil {
+				return nil, failure
 			}
-			// A malformed/non-bundle zip (or one without manifest.jsonc). Surface
-			// the underlying reason. ExtractBundle removes its own temp dir on
-			// failure, so there is nothing to clean up here.
-			return nil, envelope.NewError(
-				envelope.ErrManifestParseError,
-				extractErr.Error()).
-				WithDetail(map[string]string{"path": from}).
-				WithRemediation("Ensure the file is a valid Endstate capture bundle (a zip container with manifest.jsonc at its root).")
 		}
-		manifestPath = extractedManifest
-		// The extraction directory must outlive install + restore + verify; the
-		// deferred cleanup runs when RunRebuild returns, on both the success and
-		// the mid-pipeline error paths.
-		if currentValidationMode != nil {
-			defer removeRebuildBundleWithValidationFn(filepath.Dir(manifestPath), currentValidationMode)
-		} else {
-			defer os.RemoveAll(filepath.Dir(manifestPath))
+		extracted, remove, failure := unpackSave(from, "rebuild.bundle.extraction", read)
+		if failure != nil {
+			return nil, failure
 		}
+		defer remove()
+		manifestPath = extracted
 
 		bundleInfo = &RebuildBundleInfo{Extracted: true}
 		sourceOS = new(string)
@@ -179,6 +181,9 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 			bundleInfo.ConfigModulesIncluded = md.ConfigModulesIncluded
 			*sourceOS = md.OS
 		}
+		if read != nil {
+			*sourceOS = read.CaptureOS
+		}
 	}
 
 	// --- 4. Apply (plan → install → restore) ---
@@ -188,11 +193,16 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 	}
 	applyFlags := rebuildApplyFlags(flags, manifestPath)
 	applyFlags.bundleOS = sourceOS
+	if bundleInfo != nil {
+		applyFlags.save = from
+	}
+	applyFlags.runID, applyFlags.emitter = runID, emitter
 	applyResult, applyErr := runApply(notes, applyFlags)
 	result := &RebuildResult{From: from, Bundle: bundleInfo, DryRun: flags.DryRun, Restore: restoreState, Apply: applyResult}
 	if applied, ok := applyResult.(*ApplyResult); ok {
 		result.ConfigResultFields = applied.ConfigResultFields
 		result.RestoreEntries = applied.RestoreEntries
+		applied.Manifest.Path = from
 	}
 	if applyErr != nil {
 		return result, applyErr
@@ -209,23 +219,89 @@ func runRebuild(notes *commandNotes, flags RebuildFlags) (interface{}, *envelope
 	if result.ConfigResultFields != nil {
 		restored = restoredRegistryValues(result.RestoreItems)
 	}
+	var waiting []waitingFolder
+	if result.ConfigResultFields != nil {
+		waiting = waitingFolders(result.ConfigResolutions, resolveRepoRootFn())
+	}
 	var verifyErr *envelope.Error
 	// A verify that cannot run leaves what the apply did, so the result keeps it.
 	result.Verify, verifyErr = RunVerify(VerifyFlags{Choices: flags.Choices, bundleOS: sourceOS, Only: flags.Only,
 		Manifest:               manifestPath,
 		Events:                 flags.Events,
 		restoredRegistryValues: restored,
+		waitingFolders:         waiting,
 		RestoreFilter:          flags.RestoreFilter,
 		restoreTargets:         append([]string(nil), flags.RestoreTargets...),
 		NoRestore:              flags.NoRestore,
 		includesNamed:          true,
 	})
+	if verified, ok := result.Verify.(*VerifyResult); ok && verified != nil {
+		verified.Manifest.Path = from
+	}
 	return result, verifyErr
 }
 
 var extractRebuildBundleFn = bundle.ExtractBundle
 var extractRebuildBundleWithValidationFn = bundle.ExtractBundleWithValidation
 var removeRebuildBundleWithValidationFn = bundle.RemoveExtractedBundleWithValidation
+
+// unpackSave extracts the save at path. It gives the manifest in the new folder, and remove
+// deletes that folder. A failure leaves nothing behind. place names the step in a validation run.
+// The folder of a run that somebody ended goes away here, and the one of a run that still works
+// stays. read is what the command has read from the save before: the save is opened again,
+// so its setup must still be that one.
+func unpackSave(path, place string, read *manifest.Manifest) (manifestPath string, remove func(), failure *envelope.Error) {
+	mode := currentValidationMode
+	var err error
+	if mode != nil {
+		manifestPath, err = extractRebuildBundleWithValidationFn(path, mode)
+	} else {
+		clearLeft(bundle.UnpackedPrefix)
+		manifestPath, err = extractRebuildBundleFn(path)
+	}
+	if err != nil {
+		if mode != nil && (errors.Is(err, validationmode.ErrUnsafePath) || errors.Is(err, validationmode.ErrGuardBudget)) {
+			return "", nil, validationRuntimeIsolationFailure(place, "bundle-extraction", err)
+		}
+		if refused := saveNotUnpacked(path, err); refused != nil {
+			return "", nil, refused
+		}
+		return "", nil, notUnpacked(path, err)
+	}
+	folder := filepath.Dir(manifestPath)
+	remove = func() {
+		if mode != nil {
+			_ = removeRebuildBundleWithValidationFn(folder, mode)
+		} else {
+			_ = os.RemoveAll(folder)
+		}
+	}
+	if read != nil {
+		hash, err := manifest.HashOf(manifestPath)
+		if err != nil {
+			failure = notUnpacked(path, err)
+		} else if hash != read.Hash {
+			failure = manifestChanged("The setup file changed while Endstate read it.", "Run the same command again.", path, read.Hash, hash)
+		}
+		if failure != nil {
+			remove()
+			return "", nil, failure
+		}
+	}
+	return manifestPath, remove, nil
+}
+
+// notUnpacked is the error for a reason that is not the content of the save, such as a file that cannot be
+// written.
+func notUnpacked(path string, err error) *envelope.Error {
+	advice := "Try again."
+	if errors.Is(err, bundle.ErrNoUnpackFolder) {
+		advice = "Make sure that Endstate can write in the folder " + bundle.UnpackPlace() + ", then try again."
+	}
+	return envelope.NewError(envelope.ErrManifestParseError, "Endstate could not unpack this save.").
+		WithDetail(map[string]string{"path": path, "error": err.Error()}).
+		WithRemediation(advice)
+}
 
 func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
 	return ApplyFlags{Choices: flags.Choices,
@@ -247,7 +323,7 @@ func rebuildApplyFlags(flags RebuildFlags, manifestPath string) ApplyFlags {
 // correct here. Returns ok=false when the file is absent or unparseable; the
 // caller then omits the metadata fields.
 func readBundleMetadata(dir string) (*bundle.BundleMetadata, bool) {
-	data, err := os.ReadFile(filepath.Join(dir, "metadata.json"))
+	data, err := safepath.ReadOrdinaryFile(filepath.Join(dir, "metadata.json"), manifest.MaxMetadataBytes)
 	if err != nil {
 		return nil, false
 	}

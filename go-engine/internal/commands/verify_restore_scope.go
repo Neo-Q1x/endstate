@@ -5,13 +5,20 @@ package commands
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/planner"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -49,7 +56,7 @@ func restoredRegistryValues(items []restore.RestoreResult) []registryValueIdenti
 // form in which the check opens it, or "". Behind a link that cannot be followed the check
 // itself finds nothing.
 func verifySharePath(entry manifest.VerifyEntry) string {
-	path, endings := os.ExpandEnv(entry.Path), ""
+	path, endings := config.ExpandPath(entry.Path), "" // as the check does
 	switch entry.Type {
 	case "file-exists":
 	case "command-exists":
@@ -61,7 +68,7 @@ func verifySharePath(entry manifest.VerifyEntry) string {
 		return ""
 	}
 	for _, ending := range strings.Split(";"+endings, ";") {
-		if share, err := safepath.LeadsToShare("", path+ending); err == nil && share != "" {
+		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(path+ending)); err == nil && share != "" {
 			return path
 		}
 	}
@@ -137,4 +144,83 @@ func scopeRestoredVerifies(entries []manifest.VerifyEntry, restored []registryVa
 		})
 	}
 	return evaluate, skipped
+}
+
+// waitingFolder is a folder that the app makes at its first start.
+type waitingFolder struct{ path, app string }
+
+// waitingFolders gives, for each module of which a row waits for a first start, the paths that
+// the module checks and in which it restores files. Any other path that is missing, such as the
+// program itself, is a failure.
+func waitingFolders(rows []planner.ConfigResolution, repoRoot string) (folders []waitingFolder) {
+	var catalog map[string]*modules.Module
+	for _, row := range rows {
+		if row.Reason == nil || *row.Reason != planner.ReasonFirstStartNeeded {
+			continue
+		}
+		if catalog == nil {
+			catalog = hostCatalog(nil, repoRoot)
+		}
+		module := catalog[row.ModuleID]
+		_, checks := module.PlatformEntries(hostOSFn())
+		for _, check := range checks {
+			if check.Type == "file-exists" && slices.ContainsFunc(module.HostRestores(hostOSFn()), func(entry modules.RestoreDef) bool {
+				return strings.HasPrefix(declaredPlace(entry.Target)+"/", declaredPlace(check.Path)+"/")
+			}) {
+				folders = append(folders, waitingFolder{check.Path, moduleLabel(catalog, row.ModuleID)})
+			}
+		}
+	}
+	return folders
+}
+
+// declaredPlace is a path of a module in the form that makes two spellings of it equal.
+func declaredPlace(path string) string {
+	return strings.Split(modules.TargetText(hostOSFn(), modules.RestoreDef{Target: path}), "\x00")[1]
+}
+
+// notThere reports whether nothing at all is at path. A link that leads nowhere, a file in the
+// place of a folder and a folder that nobody may read are something, also on the way to path.
+func notThere(path string) bool {
+	if modules.WithoutWildcards(path) != path {
+		return false // something can have the name and not open
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	for folder := filepath.Dir(path); ; folder = filepath.Dir(folder) {
+		if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) && folder != filepath.Dir(folder) {
+			continue
+		}
+		info, err := os.Stat(folder)
+		return err == nil && info.IsDir()
+	}
+}
+
+// manifestVerifies runs the checks of a setup and lists each of them.
+func manifestVerifies(entries []manifest.VerifyEntry, flags VerifyFlags) ([]VerifyItem, *envelope.Error) {
+	evaluate, notChecked := scopeVerifies(entries, flags)
+	if len(evaluate) == 0 {
+		return notChecked, nil
+	}
+	results, err := runVerifierFn(evaluate, currentValidationMode)
+	if err != nil {
+		return nil, validationRuntimeIsolationFailure("verify.execution", "verifier", err)
+	}
+	items := make([]VerifyItem, 0, len(results)+len(notChecked))
+	for index, result := range results {
+		item := VerifyItem{Type: result.Type, Status: "fail", Message: result.Message}
+		waits := slices.IndexFunc(flags.waitingFolders, func(folder waitingFolder) bool {
+			return evaluate[index].Type == "file-exists" && evaluate[index].Path == folder.path
+		})
+		switch {
+		case result.Pass:
+			item.Status = "pass"
+		case waits >= 0 && notThere(config.ExpandPath(evaluate[index].Path)):
+			item.Status, item.Reason = driver.StatusSkipped, string(planner.ReasonFirstStartNeeded)
+			item.Message = fmt.Sprintf("%s is not there yet. %s makes it at its first start.", flags.waitingFolders[waits].path, flags.waitingFolders[waits].app)
+		}
+		items = append(items, item)
+	}
+	return append(items, notChecked...), nil
 }
