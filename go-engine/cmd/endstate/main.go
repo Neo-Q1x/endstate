@@ -21,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/terminal"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -28,6 +29,7 @@ import (
 // usageText is the top-level help text printed for --help or when no command is
 // provided.
 const usageText = `Usage: endstate <command> [flags]
+       endstate --version [--json]
 
 Commands:
   capabilities    Report CLI capabilities (GUI handshake)
@@ -36,6 +38,10 @@ Commands:
   import          Import an external package list into a manifest (--from unigetui)
   verify          Verify machine state against manifest
   capture         Capture current machine state
+  scan            List the installed apps, or what changed since a save (changes nothing)
+  updates         List the updates that the package managers offer now (changes nothing)
+  install-updates Install the updates that you saw, one app after the other
+  saves           Endstate's own copies of the saves of this computer (keep, list, refresh, undo)
   plan            Generate execution plan
   catalog-plan    Resolve one tracked catalog bundle
   native          Preview or approve a separate native package transaction
@@ -47,19 +53,21 @@ Commands:
   generations     List provisioning generations
   rollback        Undo a run's packages and app preferences, or return to a generation
   doctor          Run diagnostics
+  version         Print the version of Endstate
   bootstrap       Bootstrap Endstate installation
   backup          Endstate Cloud commands (login, logout, status, ...)
   account         Endstate Cloud account management (delete)
-  schedule        Scheduled drift-check commands (enable, disable, status, run, discard-upload)
+  schedule        Scheduled drift-check commands (set, enable, disable, status, run, discard-upload)
 
 Global flags:
   --json               Output result as a single-line JSON envelope to stdout
   --events jsonl       Stream events as NDJSON to stderr
   --debug-cli          Print resolved command and flags to stderr before running
   --help, -h           Show this help message
+  --version            Print the version of Endstate, without a command
 
 Per-command flags:
-  --manifest <path>    Path to manifest file (apply, verify, plan, capture, restore)
+  --manifest <path>    Path to manifest file (apply, verify, plan, capture, restore, scan)
                        Alias: --profile <path> (apply, verify, plan)
   --target <system>    Answer for a new computer with windows, linux or darwin (plan)
   --bundle <path>      Tracked bundle path (catalog-plan)
@@ -74,13 +82,13 @@ Per-command flags:
   --profile <name>     Profile name for output (capture)
   --portable           Capture apps and declared preferences without copying config files
   --sanitize           Strip machine-specific fields (capture)
-  --update             Update existing manifest (capture)
+  --update             Update existing manifest (capture; not with --share or --sanitize)
   --include-runtimes   Include runtime packages (capture)
   --include-store-apps Deprecated no-op; Store apps are included by default (capture)
   --exclude-store-apps Exclude Microsoft Store apps without accessing that source (capture)
   --exclude <ids>      Save everything except these app or module ids; repeatable (capture)
   --minimize           Minimize manifest format (capture)
-  --pin                Record installed versions into the manifest (capture)
+  --pin                Hold the installed versions, so apply installs them again (capture on Windows)
   --share              Produce a bundle to hand to someone else (capture; needs --only)
   --driver <name>      Limit capture to a package driver; repeatable (capture)
   --bootstrap-backends Authorize setup of selected absent backends (apply, rebuild)
@@ -88,7 +96,7 @@ Per-command flags:
   --export <path>      Export directory path (restore, export-config, validate-export)
   --restore-filter <e> Restore only these modules; _manifest selects what belongs to none (plan, restore, apply, rebuild, verify)
   --restore-target <m> Map capture ID to target instance; repeatable (restore, apply, rebuild)
-  --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild)
+  --from <path>        Bundle (.endstate/.zip) or manifest (.jsonc) to rebuild from (rebuild); a file to keep (saves keep); the answer of updates (install-updates)
   --from <source>      External package-list source to import (import; e.g. unigetui)
   --path <file>        Source bundle file to import (import)
   --no-restore         Install without restoring configuration (rebuild); verify skips settings and configuration that restore would have changed
@@ -99,6 +107,7 @@ Per-command flags:
   --confirm            Acknowledge a state-changing operation (apply --prune, rollback, backup/account delete)
 
 Subcommands:
+  schedule set         Turn "Save what changed" on or off (--save-changes on|off)
   schedule enable      Register drift-check task (--manifest, --interval, --time, --auto-push, --backup-id)
   schedule disable     Remove drift-check task
   schedule status      Report schedule config and last run outcome
@@ -107,7 +116,7 @@ Subcommands:
   profile list         List discovered profiles
   profile path <name>  Resolve profile path
   profile validate <p> Validate a profile manifest
-  profile inspect <manifest-path>  Inspect an extracted manifest without machine evaluation
+  profile inspect <manifest-path>  Inspect a save or its manifest without machine evaluation
   backup signup        Create Endstate Cloud account (passphrase via stdin)
   backup login         Sign in to Endstate Cloud (passphrase via stdin)
   backup logout        Clear cached Endstate Cloud session
@@ -141,6 +150,8 @@ type parsedArgs struct {
 	bundle             string
 	bundleMissingValue bool
 	dryRun             bool
+	byHand             bool // saves refresh --by-hand
+	localOnly          bool // saves refresh --local-only
 	skipPending        bool
 	enableRestore      bool
 	export             string   // --export <path>
@@ -150,7 +161,8 @@ type parsedArgs struct {
 	restoreTargets     []string // repeatable --restore-target <captureId>=<targetInstanceId>
 
 	// Rebuild flags
-	from      string // rebuild --from <bundle.endstate|bundle.zip|manifest.jsonc>; import --from <source>
+	stopFile  string // install-updates --stop-file <path>
+	from      string // rebuild --from <bundle.endstate|bundle.zip|manifest.jsonc>; import --from <source>; saves keep --from <file>
 	noRestore bool   // rebuild --no-restore: install without restoring configuration
 
 	// Import flags
@@ -177,6 +189,10 @@ type parsedArgs struct {
 	latest bool
 	last   int
 	runID  string
+
+	// Saves flags
+	id           string // undo --id: the newest save that the person saw
+	missingValue string // a flag of saves or install-updates without its value, which would do something else
 
 	// Backup / account flags
 	email             string
@@ -213,6 +229,7 @@ type parsedArgs struct {
 	// Schedule flags
 	scheduleInterval string // --interval daily|weekly
 	scheduleTime     string // --time HH:MM
+	saveChanges      string // --save-changes on|off
 	autoPush         bool   // --auto-push
 	root             string // --root <path> (engine root for schedule and nested operations)
 	stateRoot        string // --state-root <path> (user state directory for a scheduled run)
@@ -280,6 +297,13 @@ func parseArgs(args []string) parsedArgs {
 		} else if arg == "--approve" || arg == "--ref" {
 			p.nativeInvalid = true
 		}
+		needsValue := p.command == "saves" && slices.Contains([]string{"--from", "--id", "--to"}, arg) ||
+			p.command == "install-updates" && slices.Contains([]string{"--from", "--stop-file"}, arg)
+		if needsValue && (i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--")) {
+			p.missingValue = arg
+			i++
+			continue
+		}
 		// These two also take their value after an equals sign. Such an argument would
 		// otherwise be ignored, and the run would select everything.
 		// A flag that limits what a command does also takes its value after an equals sign:
@@ -321,8 +345,19 @@ func parseArgs(args []string) parsedArgs {
 			p.debugCLI = true
 		case "--help", "-h":
 			p.helpRequested = true
+		case "--version":
+			// A question of its own: with another command it is an option that nobody knows.
+			if p.command == "" || p.command == "version" {
+				p.command = "version"
+			} else if p.unknownFlag == "" {
+				p.unknownFlag = arg
+			}
 		case "--dry-run":
 			p.dryRun = true
+		case "--by-hand":
+			p.byHand = true
+		case "--local-only":
+			p.localOnly = true
 		case "--skip-pending":
 			p.skipPending = true
 		case "--enable-restore":
@@ -420,6 +455,11 @@ func parseArgs(args []string) parsedArgs {
 				p.scheduleInterval = args[i+1]
 				i++
 			}
+		case "--save-changes":
+			if i+1 < len(args) {
+				p.saveChanges = args[i+1]
+				i++
+			}
 		case "--time":
 			if i+1 < len(args) {
 				p.scheduleTime = args[i+1]
@@ -507,6 +547,16 @@ func parseArgs(args []string) parsedArgs {
 		case "--from":
 			if i+1 < len(args) {
 				p.from = args[i+1]
+				i++
+			}
+		case "--stop-file":
+			if i+1 < len(args) {
+				p.stopFile = args[i+1]
+				i++
+			}
+		case "--id":
+			if i+1 < len(args) {
+				p.id = args[i+1]
 				i++
 			}
 		case "--path":
@@ -604,12 +654,11 @@ func splitOptionValues(args []string) []string {
 	return split
 }
 
-// unusableFlag returns a flag that the command cannot follow, for a command that changes the
-// computer, writes a save or exports: one that the engine does not know, or one that would
-// limit another command. Without it the run could do more than the person asked for, such as a
-// live run for a misspelt --dry-run. The other commands go on without such a flag, but for
-// three whose answer the caller would take for something that it is not, and for --dry-run
-// with a command that writes and has no dry run.
+// unusableFlag returns a flag that the command cannot follow: one that the engine does not know,
+// or one that would limit another command. Without it the run could do more than the person asked
+// for, such as a live run for a misspelt --dry-run, or answer another question. Two commands go
+// on without a flag that the engine does not know: capabilities, which a caller asks before it
+// knows the options of this engine, and the run of a saved schedule (see ignoredFlag).
 func unusableFlag(p parsedArgs) string {
 	switch {
 	case p.showLeftOut && p.command != "plan" && p.command != "apply":
@@ -625,21 +674,32 @@ func unusableFlag(p parsedArgs) string {
 			return "--dry-run"
 		}
 	}
+	if p.unknownFlag != "" && p.command != "capabilities" && ignoredFlag(p) == "" {
+		return p.unknownFlag
+	}
 	switch p.command {
-	case "apply", "capture", "rebuild", "restore", "revert", "export-config":
+	case "apply", "capture", "rebuild", "restore", "revert", "export-config", "install-updates", "saves":
 	default:
 		return ""
 	}
 	wholeOnly := p.command == "revert" || p.command == "export-config"
 	switch {
-	case p.unknownFlag != "":
-		return p.unknownFlag
 	case (wholeOnly || p.command == "restore") && (p.only != "" || p.onlyMissingValue):
 		return "--only"
 	case p.command != "capture" && (p.exclude != "" || p.excludeMissing):
 		return "--exclude"
 	case wholeOnly && p.restoreFilterGiven:
 		return "--restore-filter"
+	}
+	return ""
+}
+
+// ignoredFlag returns a flag that the engine does not know and that `schedule run` goes on
+// without, with a warning. Nobody is there to read an error of a saved task, so a refusal would
+// end the daily check and its save without a word.
+func ignoredFlag(p parsedArgs) string {
+	if p.command == "schedule" && len(p.positionalArgs) > 0 && p.positionalArgs[0] == "run" {
+		return p.unknownFlag
 	}
 	return ""
 }
@@ -656,13 +716,13 @@ func commandUsage(cmd string) string {
 	case "apply":
 		return "Usage: endstate apply [--choices <path>] [--manifest <path>] [--expect-manifest-hash <hash>] [--dry-run] [--show-left-out] [--enable-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--only <id[,id...]>] [--prune] [--repin] [--confirm] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nExecute provisioning plan. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. With --only, limit the run to the comma-separated list of row ids that plan lists, of apps and of packages from a source list, or of modules with settings in the file, such as desktop.clock (filtering happens before planning so only the selected apps are installed, restored, and verified). What the setup writes itself belongs to no app: restore entries of no module, and the homeManager configuration. With --only it runs only when --restore-filter has the word _manifest. With --dry-run and --show-left-out, list also what --only and --restore-filter leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --prune, converge the engine-managed set to exactly the manifest by removing installed-but-undeclared packages (realizer backends only, e.g. Nix on Linux/macOS). With --repin, reinstall a declared app version when the installed version has drifted from it (supported versioned drivers). --prune and --repin both require --confirm to execute; use --dry-run to preview what would change. --only and --prune cannot be combined. When a selected optional package backend is absent, --bootstrap-backends authorizes the engine to install it via its official installer; --no-bootstrap forces skipping it. Without either flag the engine skips the lane and requests consent.\n"
 	case "rebuild":
-		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--only <id[,id...]>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
+		return "Usage: endstate rebuild --from <bundle.endstate|manifest.jsonc> [--choices <path>] [--only <id[,id...]>] [--dry-run] [--confirm] [--no-restore] [--restore-filter <expr>] [--restore-target <captureId>=<targetInstanceId>] [--bootstrap-backends] [--no-bootstrap] [--json] [--events jsonl]\n\nRebuild a machine from a capture bundle (.endstate, or the legacy .zip) or a bare manifest (.jsonc): install the declared apps, restore configuration, then verify. With --only, limit the rebuild to the listed ids, as for apply, so a recipient can take part of a shared setup; the selection scopes installs, config restore, and verification alike. --restore-target is repeatable and selects a detected target instance for one generation-aware capture; --restore-filter remains the module-level filter and takes precedence. Restore is ON by default, so a live run (not --dry-run, not --no-restore) requires --confirm. Use --dry-run to preview the plan without changing anything, or --no-restore to install and verify without touching configuration. Backend-bootstrap flags are propagated to apply. Overwritten files are backed up first and can be undone with 'endstate revert'. Local file input only — URL input is not supported.\n"
 	case "import":
 		return "Usage: endstate import --from unigetui --path <file> [--out <path>] [--pin] [--json]\n\nImport an external package list into an Endstate manifest. The only supported source is 'unigetui' (a UniGetUI .ubundle backup/bundle, JSON). Winget-source packages become manifest apps; every non-winget package (chocolatey, scoop, pip, ...) and every incompatible entry is reported, never silently dropped. With --pin, the app version is recorded (a package's InstallationOptions.Version pin wins over the observed version). Output defaults to manifests/local/imported-unigetui.jsonc (gitignored). This is a pure transform: no installs, no network. Scope: the package list only — UniGetUI's own settings are not imported; Endstate's module catalog restores app config on plan/apply.\n"
 	case "verify":
 		return "Usage: endstate verify [--choices <path>] [--only <id[,id...]>] [--manifest <path>] [--no-restore] [--restore-filter <expr>] [--json] [--events jsonl]\n\nVerify machine state against manifest. After a setup that restored nothing, --no-restore skips a portable setting that differs (restore_disabled), each captured configuration and the Home Manager check (restore_not_enabled). After a setup that restored some modules, --restore-filter checks only those modules.\n"
 	case "capture":
-		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize.\n"
+		return "Usage: endstate capture [--only <id[,id...]>] [--exclude <id[,id...]>]... [--share] [--portable] [--sanitize] [--name <name>] [--out <path>] [--profile <name>] [--manifest <path>] [--update] [--include-runtimes] [--include-store-apps] [--exclude-store-apps] [--minimize] [--pin] [--driver <name>]... [--json] [--events jsonl]\n\nCapture current machine state. Microsoft Store apps are included by default; --include-store-apps is a deprecated compatibility no-op and --exclude-store-apps wins when both are supplied. Repeat --driver to select more than one package driver. With --only, capture just the listed items: an id that starts with a module tier and a dot (apps.vscode, windows-settings.explorer) selects a config module, and any other id selects a detected app (e.g. --only git-git,apps.vscode). Under --only, a config module attaches only when a selected app matches it by package reference or the module is named outright, so unselected apps' settings are never bundled. Combining --only with --update adds the selection to an existing manifest rather than truncating it. With --update, an app that the existing manifest left out stays out until --only names it. With --exclude, save everything except the listed items; the ids read as for --only. An app id leaves out the app and the settings that no other saved app uses. A module id leaves out the settings of that module and keeps its app. <source>:<ref>, which the JSON answer gives as excludeId, names exactly one app; in it, and in every id, %2C stands for a comma and %25 for a percent sign. --exclude applies after --only and after the merge of --update, so it also takes out what only the existing manifest holds. An id that names nothing is an error. A save made with --only or --exclude names each app that it leaves out, so that Endstate does not call it new later. For somebody else, use --share: that file names only what you selected. With --share, the bundle is produced for someone else: config restore prefers merging onto the recipient's existing settings rather than replacing them, and the capturing machine name is omitted. --share requires --only and cannot be combined with --sanitize. A save records the installed version of each app as information, except with --share, --portable or --sanitize. With --pin, a save on Windows also holds the version of each Winget and Chocolatey app, and apply installs that version. On Linux and macOS --pin holds nothing and gives a warning.\n"
 	case "plan":
 		return "Usage: endstate plan --manifest <path> [--choices <path>] [--only <id[,id...]>] [--restore-filter <expr>] [--show-left-out] [--target <windows|linux|darwin>] [--json] [--events jsonl]\n\nGenerate execution plan. With --only, plan just the rows with these ids; they are the ids of the rows that plan lists without it, or of modules with settings in the setup, such as desktop.clock. With --restore-filter, say which restore entries apply would write with the same filter; it cannot be combined with --target. With --show-left-out, list also what these two leave out, with the status that it would have, and say of each row whether it is selected; an empty list then selects nothing. With --target, answer for a computer with that system, on which the installers work and no app of the setup is installed. The answer uses only the setup, the choices and the catalogue. It reads nothing else of this computer and changes nothing.\n"
 	case "native":
@@ -683,22 +743,37 @@ func commandUsage(cmd string) string {
 		return "Usage: endstate rollback [--to <generation> | --run-id <id>] [--enable-restore] [--confirm] [--dry-run] [--json] [--events jsonl]\n\nRoll back selected provisioning generations using each recorded backend: native generation rollback for Nix and best-effort uninstall for Winget, Chocolatey, and Homebrew. With --to, targets that engine generation number (see 'endstate generations'); without it, rolls back the newest non-rollback run group. With --enable-restore, ALSO undoes the app preferences of the selected run or, with --to, reverts the home-manager configuration recorded in that generation (symmetric with 'apply --enable-restore'). Whole files and desktop settings are undone by 'endstate revert'. Requires --confirm; use --dry-run to preview without changing anything.\n"
 	case "doctor":
 		return "Usage: endstate doctor [--json]\n\nRun system diagnostics.\n"
+	case "scan":
+		return "Usage: endstate scan [--manifest <path>] [--json] [--events jsonl]\n\nList the installed apps, as a capture would find them. Writes no save and changes nothing.\nWith --manifest, compare them with that save: which apps are gone, new or have another version.\n"
+	case "updates":
+		return "Usage: endstate updates [--json] [--events jsonl]\n\nAsk Winget, Chocolatey, Flatpak or Homebrew which updates they offer now.\nInstalls and changes nothing. A package manager that gives no answer within two minutes is named.\nAnother command that needs the package managers stops it.\n"
+	case "install-updates":
+		return "Usage: endstate install-updates --from <file> [--only <source:ref[,...]>] [--dry-run] [--stop-file <file>] [--json] [--events jsonl]\n\nInstall the updates of a file, one app after the other, with Winget, Chocolatey or Flatpak. An app gets the\nversion that the file names, or no update. A Flatpak app gets the newest one. An app that you keep on its\nversion in the save, and on Windows one that Endstate sees open, stays as it is. Some\ninstallers close an open app, and Endstate does not know the program of each app. So save your work first.\nWindows can ask for permission for each app.\nA failure or a no ends only the update of that app.\n\nOptions:\n  --from <file>       The answer of 'endstate updates --json'\n  --only <list>       Only these apps of the file, for example winget:Example.Notes,chocolatey:example-tool\n  --dry-run           Say what would happen, and change nothing\n  --stop-file <file>  Start no further app as soon as this file exists\n"
+	case "version":
+		return "Usage: endstate version [--json]\n       endstate --version [--json]\n\nPrint the version of Endstate.\n"
 	case "profile":
 		return "Usage: endstate profile <subcommand> [args] [--json]\n\nSubcommands:\n  list              List discovered profiles\n  path <name>       Resolve profile path from name\n  validate <path>   Validate a profile manifest\n  inspect <manifest-path>  Inspect an extracted manifest read-only, without machine evaluation\n"
 	case "backup":
 		return "Usage: endstate backup <subcommand> [flags] [--json] [--events jsonl]\n\nSubcommands:\n  signup --email <addr> --save-recovery-to <path>\n                              Create account (passphrase + optional 24-word phrase via stdin)\n  claim --token <token> --save-recovery-to <path>\n                              Attach credentials to a pre-account using the bearer claim token\n                              from the buyer's purchase email (passphrase via stdin).\n                              Replaces any existing local session on success.\n  login --email <addr>          Sign in (passphrase via stdin)\n  logout                        Clear local session\n  status                        Report current session state\n  subscribe                     Start an Endstate Cloud subscription checkout (returns checkoutUrl for the GUI to open)\n  browser-session               Mint a 60s /account portal handoff token (returns sessionToken + accountUrl for the GUI to open)\n  push --profile <path> [--backup-id <id>] [--name <label>]\n                              Encrypt and upload a profile\n  pull --backup-id <id> --to <path> [--version-id <id>] [--overwrite]\n                              Download and restore a profile\n  list                          List backups\n  versions --backup-id <id>     List versions of a backup\n  delete --backup-id <id> --confirm\n                              Permanently delete a backup\n  delete-version --backup-id <id> --version-id <id> --confirm\n                              Soft-delete a backup version\n  recover --email <addr>        Reset passphrase using recovery phrase (stdin: phrase, then new passphrase)\n\nEnv vars:\n  ENDSTATE_OIDC_ISSUER_URL    Backend issuer URL (default: https://substratesystems.io)\n  ENDSTATE_OIDC_AUDIENCE      JWT audience (default: endstate-backup)\n  ENDSTATE_BACKUP_CONCURRENCY Worker pool size for chunk transfer (default 4, clamp 1..16)\n"
+	case "saves":
+		return "Usage: endstate saves <subcommand> [flags] [--json]\n\nEndstate keeps its own copies of the saves of this computer. Not on macOS.\n\nSubcommands:\n  keep --from <file> [--events jsonl]\n                    Keep a file that capture wrote on this computer. Your file stays as it is.\n  list              Show the saves that Endstate keeps, the newest first.\n  refresh [--local-only] [--by-hand] [--events jsonl]\n                    Put new apps and other versions into the save, when \"Save what changed\" is on. Settings\n                    stay as you saved them. With --local-only, read only the lists of this computer:\n                    no Winget, and nothing on the internet. With --by-hand, do it now, and accept what changed.\n  undo --id <id> [--to <id>] [--dry-run] [--events jsonl]\n                    Take back the newest change of the save. With --to, go back to a save that the list\n                    offers. This changes the save, and nothing on the computer.\n\nOptions:\n  --id <id>         The newest save, as the list shows it. The command fails when another one is newer.\n  --dry-run         Show which apps and settings would become others in the save.\n"
 	case "account":
 		return "Usage: endstate account <subcommand> [flags] [--json]\n\nSubcommands:\n  delete --confirm  Delete the Endstate Cloud account permanently\n"
 	case "bootstrap":
 		return "Usage: endstate bootstrap\n\nBootstrap Endstate installation.\n"
 	case "schedule":
-		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     Remove the drift-check scheduled task\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Execute drift-check now; write last-run.json; exit 0 on drift\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
+		return "Usage: endstate schedule <subcommand> [flags] [--json]\n\nSubcommands:\n  set --save-changes on|off   Save new apps and versions once a day, without Winget and the internet, and with\n                              each saves refresh. The drift check stays as it is\n  enable --manifest <path> [--interval daily|weekly] [--time HH:MM] [--auto-push] [--backup-id <id>]\n                              Register drift checks through Windows Task Scheduler or a systemd user timer\n  disable                     End the drift check and its upload. The daily run stays while --save-changes is on\n  status                      Report saved intent, native registration, and last-run outcome\n  run [--root <path>] [--state-root <path>]\n                              Save what changed, when that is on, and run the drift check, when that is on;\n                              write last-run.json; exit 0 on drift\n                              Waits at most one hour while another run uses the package managers\n  discard-upload --artifact-sha256 <sha> --confirm\n                              Stop retrying one uncertain legacy Cloud upload; the local capture is retained\n"
 	default:
 		return usageText
 	}
 }
 
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "schedule" && os.Args[2] == "run" {
+		if code, done := commands.RunWithoutWindow(); done {
+			os.Exit(code)
+		}
+	}
 	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -714,8 +789,9 @@ var knownCommands = map[string]struct{}{
 	"capabilities": {}, "apply": {}, "rebuild": {}, "import": {}, "verify": {},
 	"capture": {}, "plan": {}, "report": {}, "generations": {}, "rollback": {},
 	"catalog-plan": {}, "native": {},
-	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {},
+	"doctor": {}, "profile": {}, "restore": {}, "revert": {}, "export-config": {}, "scan": {}, "updates": {}, "install-updates": {}, "saves": {},
 	"validate-export": {}, "bootstrap": {}, "backup": {}, "account": {}, "schedule": {},
+	"version": {},
 }
 
 // runCLI is the process entrypoint without os.Exit. Keeping cleanup visible
@@ -835,6 +911,10 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		}()
 	}
 
+	if flag := ignoredFlag(p); flag != "" {
+		fmt.Fprintf(runStderr, "Warning: endstate schedule run has no option %q. The check goes on without it.\n", flag)
+	}
+
 	p.envelopeRunID = envelope.BuildRunID(p.command, time.Now().UTC())
 	data, cmdErr := dispatchFn(p)
 	if validationSession != nil && validationSession.IsolationError() != nil {
@@ -882,26 +962,24 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 			}
 		}
 
-		b, marshalErr := envelope.Marshal(env)
-		if marshalErr != nil {
+		// The JSON envelope is the LAST line of stdout.
+		if err := envelope.Write(stdout, env); err != nil {
 			// Last-resort: write a minimal error envelope manually.
 			fmt.Fprintf(stdout, `{"schemaVersion":%q,"cliVersion":%q,"command":%q,"runId":%q,"timestampUtc":%q,"success":false,"data":{},"error":{"code":"INTERNAL_ERROR","message":"failed to marshal response"}}`,
 				schemaVersion, cliVersion, p.command, runID, now.Format(time.RFC3339))
 			fmt.Fprintln(stdout)
 			return 1
 		}
-		// The JSON envelope is the LAST line of stdout.
-		fmt.Fprintln(stdout, string(b))
 	} else {
-		// Human-readable output.
+		// Human-readable output. A command without a text of its own prints its data as
+		// indented JSON. A run that stopped shows what it did before the error.
+		if text := commands.Text(data, cmdErr != nil); text != "" {
+			fmt.Fprintln(stdout, text)
+		} else if cmdErr == nil && data != nil {
+			printData(stdout, data)
+		}
 		if cmdErr != nil {
 			printError(stderr, cmdErr)
-			return 1
-		}
-		// For commands with non-JSON output, pretty-print data as indented JSON as a
-		// readable fallback until each command has a bespoke human formatter.
-		if data != nil {
-			printData(stdout, data)
 		}
 	}
 
@@ -912,14 +990,14 @@ func renderCLIResult(p parsedArgs, data interface{}, cmdErr *envelope.Error, val
 }
 
 func printError(w io.Writer, err *envelope.Error) {
-	fmt.Fprintf(w, "Error [%s]: %s\n", err.Code, terminal.Clean(err.Message))
+	fmt.Fprintf(w, "Error [%s]: %s\n", err.Code, terminal.Line(err.Message))
 	if err.Remediation != "" {
-		fmt.Fprintf(w, "Remediation: %s\n", terminal.Clean(err.Remediation))
+		fmt.Fprintf(w, "Remediation: %s\n", terminal.Line(err.Remediation))
 	}
 }
 
 func printData(w io.Writer, data interface{}) {
-	b, _ := json.MarshalIndent(data, "", "  ")
+	b, _ := jsontext.MarshalIndent(data, "  ")
 	fmt.Fprintln(w, terminal.Clean(string(b)))
 }
 
@@ -1028,6 +1106,18 @@ var (
 	runCaptureFn = commands.RunCapture
 	runRebuildFn = commands.RunRebuild
 	runProfileFn = commands.RunProfile
+	runPlanFn    = commands.RunPlan
+	runScanFn    = commands.RunScan
+	runUpdatesFn = commands.RunUpdates
+
+	runInstallUpdatesFn = commands.RunInstallUpdates
+	runSavesFn          = commands.RunSaves
+
+	runApplyFn    = commands.RunApply
+	runVerifyFn   = commands.RunVerify
+	runRestoreFn  = commands.RunRestore
+	runRollbackFn = commands.RunRollback
+	runRevertFn   = commands.RunRevert
 )
 
 func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
@@ -1060,6 +1150,9 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 	case "capabilities":
 		return commands.RunCapabilities()
 
+	case "version":
+		return commands.RunVersion()
+
 	case "apply":
 		if p.onlyMissingValue {
 			return nil, envelope.NewError(
@@ -1070,7 +1163,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.expectHashMissing {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--expect-manifest-hash requires a value: the manifest.hash that plan gives.")
 		}
-		return commands.RunApply(commands.ApplyFlags{
+		return runApplyFn(commands.ApplyFlags{
 			Choices:            p.choices,
 			Manifest:           p.manifest,
 			DryRun:             p.dryRun,
@@ -1122,7 +1215,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.onlyMissingValue {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires one or more app IDs.")
 		}
-		return commands.RunVerify(commands.VerifyFlags{
+		return runVerifyFn(commands.VerifyFlags{
 			Only:          p.only,
 			Choices:       p.choices,
 			Manifest:      p.manifest,
@@ -1166,6 +1259,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Pin:              p.pin,
 			Drivers:          p.drivers,
 			Events:           p.events,
+			Icons:            p.jsonMode,
 			Only:             p.only,
 			Exclude:          p.exclude,
 			Share:            p.share,
@@ -1178,7 +1272,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		if p.onlyMissingValue {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires one or more app IDs.")
 		}
-		return commands.RunPlan(commands.PlanFlags{
+		return runPlanFn(commands.PlanFlags{
 			Choices:       p.choices,
 			Manifest:      p.manifest,
 			Events:        p.events,
@@ -1186,6 +1280,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Only:          p.only,
 			RestoreFilter: p.restoreFilter,
 			ShowLeftOut:   p.showLeftOut,
+			Icons:         p.jsonMode,
 		})
 
 	case "catalog-plan":
@@ -1215,7 +1310,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		})
 
 	case "rollback":
-		return commands.RunRollback(commands.RollbackFlags{
+		return runRollbackFn(commands.RollbackFlags{
 			RunID:         p.runID,
 			To:            p.to,
 			Confirm:       p.confirm,
@@ -1223,6 +1318,31 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			EnableRestore: p.enableRestore,
 			Events:        p.events,
 		})
+
+	case "scan":
+		return runScanFn(commands.ScanFlags{Manifest: p.manifest, Events: p.events, Icons: p.jsonMode})
+
+	case "updates":
+		return runUpdatesFn(commands.UpdatesFlags{Events: p.events})
+
+	case "install-updates":
+		if p.onlyMissingValue {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, "--only requires a non-empty list of apps, each as source:ref.")
+		}
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		return runInstallUpdatesFn(commands.InstallUpdatesFlags{From: p.from, Only: p.only, DryRun: p.dryRun, StopFile: p.stopFile, Events: p.events})
+
+	case "saves":
+		if p.missingValue != "" {
+			return nil, envelope.NewError(envelope.ErrManifestValidationError, p.missingValue+" needs a value.")
+		}
+		flags := commands.SavesFlags{From: p.from, ID: p.id, To: p.to, DryRun: p.dryRun, LocalOnly: p.localOnly, ByHand: p.byHand, Events: p.events}
+		if len(p.positionalArgs) > 0 {
+			flags.Subcommand = p.positionalArgs[0]
+		}
+		return runSavesFn(flags)
 
 	case "doctor":
 		return commands.RunDoctor(commands.DoctorFlags{
@@ -1240,10 +1360,11 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 			Subcommand: subcommand,
 			Args:       subArgs,
 			Events:     p.events,
+			Icons:      p.jsonMode,
 		})
 
 	case "restore":
-		return commands.RunRestore(commands.RestoreFlags{
+		return runRestoreFn(commands.RestoreFlags{
 			Manifest:       p.manifest,
 			EnableRestore:  p.enableRestore,
 			DryRun:         p.dryRun,
@@ -1254,7 +1375,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		})
 
 	case "revert":
-		return commands.RunRevert(commands.RevertFlags{
+		return runRevertFn(commands.RevertFlags{
 			Events:      p.events,
 			DryRun:      p.dryRun,
 			SkipPending: p.skipPending,
@@ -1325,6 +1446,7 @@ func dispatch(p parsedArgs) (interface{}, *envelope.Error) {
 		}
 		return commands.RunSchedule(commands.ScheduleFlags{
 			Subcommand:     subcommand,
+			SaveChanges:    p.saveChanges,
 			Manifest:       p.manifest,
 			Interval:       p.scheduleInterval,
 			Time:           p.scheduleTime,
