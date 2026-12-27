@@ -261,14 +261,6 @@ func TestRunRebuild_NoConfirm_RefusesBeforeMutation(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	zipPath, _, _ := seedRoundTripBundle(t)
 
-	// Steer ExtractBundle's temp parent into a controlled dir so we can prove
-	// the refusal happened before extraction (spec: "no bundle SHALL be
-	// extracted").
-	controlled := t.TempDir()
-	t.Setenv("TMPDIR", controlled)
-	t.Setenv("TEMP", controlled)
-	t.Setenv("TMP", controlled)
-
 	md := &mockDriver{installed: map[string]bool{}}
 	withMockDriver(md, func() {
 		_, e := RunRebuild(RebuildFlags{From: zipPath})
@@ -282,7 +274,8 @@ func TestRunRebuild_NoConfirm_RefusesBeforeMutation(t *testing.T) {
 	if md.installCalls != 0 {
 		t.Errorf("expected zero installs on refusal, got %d", md.installCalls)
 	}
-	if extracted, _ := filepath.Glob(filepath.Join(controlled, "endstate-apply-*")); len(extracted) != 0 {
+	// The refusal comes before the extraction (spec: "no bundle SHALL be extracted").
+	if extracted, _ := os.ReadDir(bundle.UnpackPlace()); len(extracted) != 0 {
 		t.Errorf("refusal must precede extraction, found extraction dir(s): %v", extracted)
 	}
 }
@@ -423,17 +416,11 @@ func TestRunRebuild_TempDirCleanedUp(t *testing.T) {
 		t.Setenv("ENDSTATE_ROOT", t.TempDir())
 		zipPath, _, _ := seedRoundTripBundle(t)
 
-		// Steer ExtractBundle's temp parent into a controlled dir we can inspect.
-		controlled := t.TempDir()
-		t.Setenv("TMPDIR", controlled)
-		t.Setenv("TEMP", controlled)
-		t.Setenv("TMP", controlled)
-
 		withMockDriver(md, func() {
 			_, _ = RunRebuild(RebuildFlags{From: zipPath, Confirm: true})
 		})
 
-		leftovers, _ := filepath.Glob(filepath.Join(controlled, "endstate-apply-*"))
+		leftovers, _ := os.ReadDir(bundle.UnpackPlace())
 		if len(leftovers) != 0 {
 			t.Errorf("temp extraction dir(s) not cleaned up: %v", leftovers)
 		}
@@ -452,11 +439,7 @@ func TestRunRebuild_TempDirCleanedUp(t *testing.T) {
 	// forces the envelope-error return (rebuild's `return nil, applyErr`):
 	// extraction succeeds, then the extracted manifest fails to parse.
 	t.Run("after post-extraction manifest parse error", func(t *testing.T) {
-		controlled := t.TempDir()
-		t.Setenv("TMPDIR", controlled)
-		t.Setenv("TEMP", controlled)
-		t.Setenv("TMP", controlled)
-
+		t.Setenv("ENDSTATE_ROOT", t.TempDir())
 		zipPath := filepath.Join(t.TempDir(), "bad-manifest.zip")
 		zf, err := os.Create(zipPath)
 		if err != nil {
@@ -472,7 +455,7 @@ func TestRunRebuild_TempDirCleanedUp(t *testing.T) {
 		if e == nil || e.Code != envelope.ErrManifestParseError {
 			t.Fatalf("expected MANIFEST_PARSE_ERROR from the extracted manifest, got %v", e)
 		}
-		if leftovers, _ := filepath.Glob(filepath.Join(controlled, "endstate-apply-*")); len(leftovers) != 0 {
+		if leftovers, _ := os.ReadDir(bundle.UnpackPlace()); len(leftovers) != 0 {
 			t.Errorf("temp extraction dir(s) not cleaned up on error return: %v", leftovers)
 		}
 	})

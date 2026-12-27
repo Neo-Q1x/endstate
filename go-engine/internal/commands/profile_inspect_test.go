@@ -4,6 +4,7 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -14,11 +15,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/discovery"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
-	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
+	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
+	"github.com/Artexis10/endstate/go-engine/internal/verifier"
 )
 
 func TestProfileInspectBuildsReadOnlyDeterministicInventory(t *testing.T) {
@@ -288,12 +291,10 @@ func TestProfileInspectAbsoluteIncludeSyntaxIsHostIndependent(t *testing.T) {
 // These command-package seams panic if the model accidentally reaches any
 // current-machine path; this test is deliberately not parallel.
 func TestProfileInspectNeverInvokesMachineSeams(t *testing.T) {
-	originalSnapshot, originalInstalled, originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver := takeSnapshotFn, listInstalledFn, matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn
+	originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver := matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn
 	t.Cleanup(func() {
-		takeSnapshotFn, listInstalledFn, matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn = originalSnapshot, originalInstalled, originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver
+		matchModulesForAppsFn, resolveCaptureEnumeratorFn, newRealizerFn, newBrewDriverFn, newDriverFn = originalMatcher, originalEnumerator, originalRealizer, originalBrew, originalDriver
 	})
-	takeSnapshotFn = func() ([]snapshot.SnapshotApp, error) { panic("snapshot") }
-	listInstalledFn = func() ([]snapshot.SnapshotApp, error) { panic("detection") }
 	matchModulesForAppsFn = func(map[string]*modules.Module, []manifest.App) []*modules.Module { panic("matcher") }
 	resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) { panic("driver") }
 	newRealizerFn = func() (realizer.Realizer, error) { panic("realizer") }
@@ -309,6 +310,71 @@ func TestProfileInspectNeverInvokesMachineSeams(t *testing.T) {
 	}
 	if _, err := inspectProfile(path, deps); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Validate and inspect read a setup. They ask no package manager, start no program and restore nothing.
+func TestProfileCommandsOnlyRead(t *testing.T) {
+	const setup = `{"version": 1, "name": "demo", "apps": [{"id": "demo", "refs": {"windows": "Demo.Demo", "linux": "demo", "darwin": "demo"}}],
+		"restore": [{"type": "copy", "source": "./files/a", "target": "~/demo/a"}],
+		"verify": [{"type": "command-exists", "command": "demo"}],
+		"homeManager": `
+	setups, archive := map[string]string{}, ""
+	for part, text := range map[string]string{
+		"config":   `{"config": "./files/home.nix"}`,
+		"flake":    `{"flake": "./files#demo"}`,
+		"settings": `{"settings": {"files": {".demo": "./files/a"}}}`,
+	} {
+		folder := t.TempDir()
+		writeTree(t, folder, map[string]string{"manifest.jsonc": setup + text + "}", "files/a": "saved", "files/home.nix": "{ }"})
+		archive = zipFolder(t, folder)
+		setups["archive with "+part], setups["manifest with "+part] = archive, filepath.Join(folder, "manifest.jsonc")
+	}
+	home := emptyHome(t)
+	t.Setenv("PATH", t.TempDir())
+
+	reached := ""
+	none := func(name string) error { reached = name; return errors.New(name) }
+	realizers, brews, drivers, named, flatpaks, hosts := newRealizerFn, newBrewDriverFn, newDriverFn, newNamedDriverFn, newFlatpakDriverFn, newHostPackagesFn
+	found, enumerators, verifiers := discoverLinuxFn, resolveCaptureEnumeratorFn, runVerifierFn
+	t.Cleanup(func() {
+		newRealizerFn, newBrewDriverFn, newDriverFn, newNamedDriverFn, newFlatpakDriverFn, newHostPackagesFn = realizers, brews, drivers, named, flatpaks, hosts
+		discoverLinuxFn, resolveCaptureEnumeratorFn, runVerifierFn = found, enumerators, verifiers
+	})
+	newRealizerFn = func() (realizer.Realizer, error) { return nil, none("realizer") }
+	newBrewDriverFn = func() (driver.Driver, error) { return nil, none("brew") }
+	newDriverFn = func() (driver.Driver, error) { return nil, none("driver") }
+	newNamedDriverFn = func(string) (driver.Driver, error) { return nil, none("named driver") }
+	newFlatpakDriverFn = func() (driver.Driver, error) { return nil, none("flatpak") }
+	newHostPackagesFn = func() hostPackages { _ = none("host packages"); return hosts() }
+	discoverLinuxFn = func(context.Context, discovery.Request, realizer.Realizer) (discovery.Result, error) {
+		return discovery.Result{}, none("discovery")
+	}
+	resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) { return nil, none("enumerator") }
+	runVerifierFn = func(entries []manifest.VerifyEntry, run *validationmode.Context) ([]verifier.VerifyResult, error) {
+		_ = none("verifier")
+		return verifiers(entries, run)
+	}
+
+	for form, path := range setups {
+		for _, command := range []string{"validate", "inspect"} {
+			answer, failure := RunProfile(ProfileFlags{Subcommand: command, Args: []string{path}})
+			if failure != nil {
+				t.Errorf("%s of the %s: %+v", command, form, failure)
+			}
+			if result, is := answer.(*ProfileValidateResult); is && !result.Valid {
+				t.Errorf("%s of the %s: %+v", command, form, result.Errors)
+			}
+			if reached != "" {
+				t.Errorf("%s of the %s reached the %s", command, form, reached)
+			}
+		}
+	}
+	if got := readTree(t, home); len(got) != 0 {
+		t.Errorf("wrote %v", got)
+	}
+	if _, _ = RunVerify(VerifyFlags{Manifest: archive}); reached == "" {
+		t.Error("verify reached none of the stand-ins, so they show nothing")
 	}
 }
 
