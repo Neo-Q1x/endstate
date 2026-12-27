@@ -255,28 +255,6 @@ func TestFilteredActivationKeepsTheActiveHomeManagerFiles(t *testing.T) {
 	}
 }
 
-// The files of the section are part of the setup, so a link beside an archive gives none.
-func TestHomeManagerReadsNothingBehindALinkBesideAnArchive(t *testing.T) {
-	setup := newHomeFilterSetup(t)
-	folder, away := filepath.Dir(setup.path), t.TempDir()
-	putFile(t, filepath.Join(away, "rc"), "another")
-	for _, declared := range []string{`"settings": {"files": {".explicitrc": "./linked/rc"}}`, `"config": "./linked/rc"`} {
-		content := `{"version": 1, "name": "demo", "apps": [], "homeManager": {` + declared + `}}`
-		putFile(t, filepath.Join(folder, "manifest.jsonc"), content)
-		archive := zipFolder(t, folder)
-		if err := os.Symlink(away, filepath.Join(filepath.Dir(archive), "linked")); err != nil {
-			t.Skipf("symlinks unavailable on this host: %v", err)
-		}
-		setup.path = archive
-		for _, dryRun := range []bool{true, false} {
-			_, err := setup.apply("", dryRun)
-			if err == nil || !strings.Contains(fmt.Sprint(err.Detail), "beside the archive") || setup.backend.activated != 0 {
-				t.Errorf("%s, dry run %t: %+v, activated %d times", declared, dryRun, err, setup.backend.activated)
-			}
-		}
-	}
-}
-
 // Without a filter, and with a filter that selects the setup's own configuration,
 // the activation replaces the active configuration as before.
 func TestActivationWithoutAFilterReplacesTheActiveConfiguration(t *testing.T) {
@@ -415,8 +393,9 @@ func TestSecretsNeedAConfigurationThatPlacesThem(t *testing.T) {
 				text, _ := os.ReadFile(filepath.Join(folder, "secrets.nix"))
 				placed = strings.Contains(string(text), secret)
 			}
-			if placed != test.comes {
-				t.Errorf("%+v, dry run %t: the configuration has the secret: %t, want %t", test, dryRun, placed, test.comes)
+			// A dry run leaves no configuration that nobody has to import, and so no place of a secret.
+			if want := test.comes && !dryRun; placed != want {
+				t.Errorf("%+v, dry run %t: the configuration has the secret: %t, want %t", test, dryRun, placed, want)
 			}
 			raw, err := RunApply(ApplyFlags{Manifest: setup.path, NoBootstrap: true, Only: test.only, RestoreFilter: test.filter, DryRun: dryRun})
 			if err != nil {

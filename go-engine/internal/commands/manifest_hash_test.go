@@ -99,7 +99,6 @@ func TestApplyStartsOnlyWithTheHashThatWasShown(t *testing.T) {
 	putFile(t, alone, strings.Replace(setup, `"includes":["more.jsonc"],`, "", 1))
 	putFile(t, filepath.Join(filepath.Dir(alone), "rc"), "saved")
 	archive := archiveOf(t, alone)
-	putFile(t, filepath.Join(filepath.Dir(archive), "rc"), "saved") // a run reads it beside the archive
 
 	var home string
 	fresh := func(t *testing.T) {
@@ -167,6 +166,9 @@ func TestApplyStartsOnlyWithTheHashThatWasShown(t *testing.T) {
 			if err == nil || err.Code != envelope.ErrManifestChanged || raw != nil {
 				t.Errorf("%s: %v, %+v, want MANIFEST_CHANGED", name, raw, err)
 				continue
+			}
+			if err.Message != "The setup file is not the one that you looked at. Nothing was changed." {
+				t.Errorf("%s: %s", name, err.Message)
 			}
 			if want := map[string]string{"path": path, "expected": expected, "actual": actual}; !maps.Equal(err.Detail.(map[string]string), want) || !strings.Contains(err.Remediation, "plan") {
 				t.Errorf("%s: detail %v, remediation %q, want %v", name, err.Detail, err.Remediation, want)

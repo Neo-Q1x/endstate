@@ -108,10 +108,10 @@ func TestPlanLinux_InventoryIsSortedIntoWhatEachPackageIs(t *testing.T) {
 	if strings.Join(staysBehind, ",") != "apt:fixture-archive-keyring,apt:fixture-daemon" {
 		t.Errorf("packages that stay behind with a note = %v, want the service and the plumbing", staysBehind)
 	}
-	if got := warning(result, WarningSourceInventoryDependency); !strings.HasSuffix(got, ": apt:libfixture1") {
+	if got := warning(result, WarningSourceInventoryDependency); got != "Endstate does not install 1 package of the source computer by name: libraries, fonts or debug files that other programs bring. Add a font yourself if you miss one: apt:libfixture1" {
 		t.Errorf("dependencies warning = %q, want only apt:libfixture1", got)
 	}
-	if got := warning(result, WarningSourceInventoryUnmapped); !strings.HasSuffix(got, ": apt:mystery-package") {
+	if got := warning(result, WarningSourceInventoryUnmapped); got != "1 package of the source computer stays behind, because Endstate knows none for it on Linux: apt:mystery-package" {
 		t.Errorf("unmapped warning = %q, want only apt:mystery-package", got)
 	}
 

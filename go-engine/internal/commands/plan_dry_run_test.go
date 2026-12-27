@@ -146,7 +146,7 @@ func everyFixture(t *testing.T, all bool, visit func(t *testing.T, path string, 
 			}
 			writeTree(t, folder, map[string]string{"manifest.jsonc": text})
 			paths := []string{filepath.Join(folder, "manifest.jsonc")}
-			if !save.folder && !strings.Contains(text, `"configCaptures"`) { // apply checks the payload of a config set, and needs it extracted
+			if !save.folder {
 				paths = append(paths, zipFolder(t, folder))
 			}
 			withMockDriver(&mockDriver{installed: map[string]bool{}, versions: map[string]string{}}, func() {

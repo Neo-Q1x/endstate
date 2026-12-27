@@ -87,9 +87,9 @@ func TestExcludedAppAndItsSettingsKeepTheRunComplete(t *testing.T) {
 // An apply that installed everything and failed nothing is complete. The note
 // that ~/.local/bin is not on PATH advises the person how to reach the managed
 // commands; it says nothing about what the apply did, so it stays in the
-// warnings and leaves the outcome alone. A warning that says the run missed
-// something (a link another command shadows, settings it could not carry) still
-// gives partial.
+// warnings and leaves the outcome alone, and so do settings that have no place on this
+// system. A warning that says the run missed something (a link another command shadows)
+// still gives partial.
 func TestApplyOutcomeIgnoresTheAdvisoryPathNote(t *testing.T) {
 	installed := func() *ApplyResult {
 		return &ApplyResult{
@@ -104,15 +104,15 @@ func TestApplyOutcomeIgnoresTheAdvisoryPathNote(t *testing.T) {
 		{"user_bin_not_on_path", "complete"},
 		{"profile_path_conflict", "partial"},
 		{"profile_path_unavailable", "partial"},
-		{WarningConfigNotCarried, "partial"},
+		{WarningConfigNotCarried, "complete"},
 	} {
 		result := installed()
 		result.Warnings = []CommandWarning{{Code: tc.code}}
-		if got := applyOutcome(result, nil, nil, false, false); got != tc.want {
+		if got := applyOutcome(result, nil, nil, true, false, false); got != tc.want {
 			t.Errorf("one installed app and warning %q: outcome %q, want %q", tc.code, got, tc.want)
 		}
 	}
-	if got := applyOutcome(installed(), nil, nil, true, false); got != "preview" {
+	if got := applyOutcome(installed(), nil, nil, true, true, false); got != "preview" {
 		t.Errorf("dry run: outcome %q, want preview", got)
 	}
 }
@@ -127,7 +127,7 @@ func TestApplyOutcomeNamesEveryConfigSetThatWasNotRestored(t *testing.T) {
 		if reason != "" {
 			set.Reason = &reason
 		}
-		return applyOutcome(&ApplyResult{ConfigResultFields: &ConfigResultFields{ConfigResolutions: []planner.ConfigResolution{set}}}, leftOut, arriving, dryRun, false)
+		return applyOutcome(&ApplyResult{ConfigResultFields: &ConfigResultFields{ConfigResolutions: []planner.ConfigResolution{set}}}, leftOut, arriving, true, dryRun, false)
 	}
 	requested := map[planner.ResolutionReason]bool{
 		planner.ReasonAlreadyUpToDate: true, planner.ReasonRestoreFiltered: true, planner.ReasonRestoreNotEnabled: true,

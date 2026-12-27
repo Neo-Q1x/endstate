@@ -33,6 +33,8 @@ func (f fakeHostPackages) ManualInstalls(distro.Manager) ([]string, error) {
 	return f.manual, f.manualErr
 }
 
+func (f fakeHostPackages) Owners(distro.Manager, []string) map[string][]string { return nil }
+
 func (f fakeHostPackages) Manager() (distro.Manager, error) { return f.manager, f.managerErr }
 
 func (f fakeHostPackages) Installed(_ distro.Manager, names []string) (map[string]string, error) {
@@ -371,4 +373,19 @@ func TestFlatpakOnlyProfileWithoutNix(t *testing.T) {
 			t.Errorf("installed Flatpak verify: %v, %v", verified, err)
 		}
 	})
+}
+
+// Alpine has a package manager that Endstate does not know, so there is no command to name.
+func TestFlatpakMissing_NamesACommandOnlyWhenItKnowsOne(t *testing.T) {
+	original := newHostPackagesFn
+	t.Cleanup(func() { newHostPackagesFn = original })
+	for manager, want := range map[distro.Manager]string{
+		distro.Zypper: "Flatpak is not installed; install it with `sudo zypper install flatpak`, then re-run",
+		"":            "Flatpak is not installed; install it with your distribution's package manager, then re-run",
+	} {
+		newHostPackagesFn = func() hostPackages { return fakeHostPackages{manager: manager} }
+		if got := flatpakMissingMessage(); got != want {
+			t.Errorf("with the manager %q: %q, want %q", manager, got, want)
+		}
+	}
 }

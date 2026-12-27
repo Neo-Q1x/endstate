@@ -238,6 +238,18 @@ func TestRowsWithOneIDKeepTheirOwnVersion(t *testing.T) {
 	}
 }
 
+// Of two apps with one ID, the row takes the one whose reference for this system it has, also when the
+// driver of the other one fits better.
+func TestAVersionBelongsToTheReferenceOfThisSystem(t *testing.T) {
+	apps := []manifest.App{
+		{ID: "demo", Version: "1", Driver: "chocolatey", Refs: map[string]string{"windows": "other", "linux": "demo"}},
+		{ID: "demo", Version: "2", Driver: "winget", Refs: map[string]string{"windows": "demo"}},
+	}
+	if got := requestedVersions(apps, "windows")("demo", "demo", "chocolatey"); got != "2" {
+		t.Errorf("version = %q, want the one of the app with this reference on Windows", got)
+	}
+}
+
 func planForPath(t *testing.T, path string) *PlanResult {
 	t.Helper()
 	raw, envErr := RunPlan(PlanFlags{Manifest: path})

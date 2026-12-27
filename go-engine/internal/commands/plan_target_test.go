@@ -502,39 +502,39 @@ func TestPlanTargetSaysWhatHappensToSavedFiles(t *testing.T) {
 		"on the system of the save": {
 			`"captureOs":"windows","apps":[{"id":"writer","refs":{"windows":"Example.FixtureWriter"}},{"id":"editor","refs":{"windows":"Example.FixtureEditor"}}],
   "configModules":["apps.fixture-writer","apps.fixture-editor"],"restore":[` + entry("fixture-writer") + `]`, []string{"windows"},
-			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "restored"}, {"apps.fixture-editor", "Fixture Editor", []string{"editor"}, "by_hand"}}},
+			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "restored", nil}, {"apps.fixture-editor", "Fixture Editor", []string{"editor"}, "by_hand", nil}}},
 		"on another system": {
 			`"captureOs":"windows","apps":[{"id":"writer","refs":{"windows":"Example.FixtureWriter"}},{"id":"editor","refs":{"windows":"Example.FixtureEditor"}}],
   "configModules":["apps.fixture-writer","apps.fixture-editor"],"restore":[` + entry("fixture-writer") + `]`, []string{"linux", "darwin"},
-			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "stays"}, {"apps.fixture-editor", "Fixture Editor", []string{"editor"}, "stays"}}},
+			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "stays", nil}, {"apps.fixture-editor", "Fixture Editor", []string{"editor"}, "stays", nil}}},
 		"an app that the list of installed software names": {
 			`"captureOs":"windows","apps":[{"id":"key-2024","displayName":"Fixture Listed 2024","refs":{}},{"id":"9nexample","displayName":"FixtureWriter","driver":"winget","source":"msstore","refs":{"windows":"9NEXAMPLE"}}],
   "configModules":["apps.fixture-listed","apps.fixture-writer"],"restore":[` + entry("fixture-listed") + `,` + entry("fixture-writer") + `]`, []string{"windows"},
-			[]PlanModule{{"apps.fixture-listed", "FixtureListed", []string{"key-2024"}, "restored"}, {"apps.fixture-writer", "FixtureWriter", []string{"9nexample"}, "restored"}}},
+			[]PlanModule{{"apps.fixture-listed", "FixtureListed", []string{"key-2024"}, "restored", nil}, {"apps.fixture-writer", "FixtureWriter", []string{"9nexample"}, "restored", nil}}},
 		"only the list of packages names the app": {
 			`"captureOs":"linux","apps":[],"sourceInventory":{"apt":["fixture-notes-bin"]},"configModules":["apps.fixture-notes"],"restore":[` + entry("fixture-notes") + `]`, []string{"linux"},
-			[]PlanModule{{"apps.fixture-notes", "FixtureNotes", []string{"fixture-notes"}, "restored"}}},
+			[]PlanModule{{"apps.fixture-notes", "FixtureNotes", []string{"fixture-notes"}, "restored", nil}}},
 		"a file without a source system": {
 			`"apps":[{"id":"writer","refs":{"windows":"Example.FixtureWriter"}}],"configModules":["apps.fixture-writer"],"restore":[` + entry("fixture-writer") + `]`, all,
-			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "unknown"}}},
+			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "unknown", nil}}},
 		"config sets": {
 			`"captureOs":"linux","apps":[{"id":"writer","refs":{"linux":"hello"}}],"configCaptures":[` +
 				configSet("apps.fixture-writer", `{"type":"package","backend":"nix","ref":"hello"}`) + `,` +
 				configSet("desktop.fixture-clock", `{"type":"desktop","backend":"gsettings","platform":"linux"}`) + `]`, []string{"linux"},
-			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "unknown"}, {"desktop.fixture-clock", "fixture-clock", []string{}, "unknown"}}},
+			[]PlanModule{{"apps.fixture-writer", "FixtureWriter", []string{"writer"}, "unknown", nil}, {"desktop.fixture-clock", "fixture-clock", []string{}, "unknown", nil}}},
 		"two skipped apps": {
 			`"captureOs":"linux","apps":[],"sourceInventory":{"apt":["fixture-notes-bin","fixture-player-bin"]},"configModules":["apps.fixture-notes","apps.fixture-player"],
   "restore":[` + entry("fixture-notes") + `,` + entry("fixture-player") + `]`, []string{"linux"},
-			[]PlanModule{{"apps.fixture-notes", "FixtureNotes", []string{"fixture-notes"}, "restored"}, {"apps.fixture-player", "FixturePlayer", []string{"fixture-player"}, "unknown"}}},
+			[]PlanModule{{"apps.fixture-notes", "FixtureNotes", []string{"fixture-notes"}, "restored", nil}, {"apps.fixture-player", "FixturePlayer", []string{"fixture-player"}, "unknown", nil}}},
 		"the app of the files installs": {
 			`"captureOs":"linux","apps":[{"id":"radio","driver":"flatpak","refs":{"linux":"org.example.Radio"}}],"configModules":["apps.fixture-radio"],"restore":[` + entry("fixture-radio") + `]`, []string{"linux"},
-			[]PlanModule{{"apps.fixture-radio", "FixtureRadio", []string{"radio"}, "restored"}}},
+			[]PlanModule{{"apps.fixture-radio", "FixtureRadio", []string{"radio"}, "restored", nil}}},
 		"an older file whose entries name no module": {
 			`"captureOs":"windows","apps":[],"configModules":["apps.fixture-editor"],"restore":[{"type":"copy","source":"./configs/fixture-editor/s","target":"~/.fixture-editor/s"}]`, []string{"windows"},
-			[]PlanModule{{"apps.fixture-editor", "Fixture Editor", []string{}, "unknown"}}},
+			[]PlanModule{{"apps.fixture-editor", "Fixture Editor", []string{}, "unknown", nil}}},
 		"only an entry names the module": {
 			`"captureOs":"windows","apps":[],"restore":[` + entry("fixture-editor") + `,` + entry("not-in-the-catalogue") + `]`, []string{"windows"},
-			[]PlanModule{{"apps.fixture-editor", "Fixture Editor", []string{}, "restored"}, {"apps.not-in-the-catalogue", "not-in-the-catalogue", []string{}, "restored"}}},
+			[]PlanModule{{"apps.fixture-editor", "Fixture Editor", []string{}, "restored", nil}, {"apps.not-in-the-catalogue", "not-in-the-catalogue", []string{}, "restored", nil}}},
 		"preferences are no files": {
 			`"captureOs":"windows","apps":[{"id":"writer","refs":{"windows":"Example.FixtureWriter"}}],"settings":[{"appId":"writer","moduleId":"apps.fixture-writer","id":"tabs","sourceOs":"windows","value":true}]`, all, nil},
 	} {
@@ -621,7 +621,7 @@ func comparisonFiles() map[string]string {
   {"appId":"music","moduleId":"apps.strawberry","id":"audio.directPlayback","sourceOs":%[1]q,"value":true},
   {"appId":"code","moduleId":"apps.vscode","id":"editor.tabSize","sourceOs":%[1]q,"value":4}`, source)
 	}
-	const windowsApps = natives + `,{"id":"browser","refs":{"windows":"Brave.Brave"}},{"id":"music","refs":{"windows":"StrawberryMusicPlayer.Strawberry"}},
+	const windowsApps = natives + `,{"id":"browser","refs":{"windows":"Brave.Brave"}},{"id":"music","driver":"flatpak","refs":{"windows":"Example.Music","linux":"org.strawberrymusicplayer.strawberry"}},
   {"id":"code","refs":{"windows":"Microsoft.VisualStudioCode"}},{"id":"suite","refs":{"windows":"Adobe.CreativeCloud"}},
   {"id":"unknown","refs":{"windows":"Example.Unknown"}},{"id":"choco","driver":"chocolatey","refs":{"windows":"example-choco"}},
   {"id":"named-once","displayName":"Example","refs":{"windows":"Example.Named"}},{"id":"named-twice","driver":"chocolatey","displayName":"Example","refs":{"windows":"example-named"}}`

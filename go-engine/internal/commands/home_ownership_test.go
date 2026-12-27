@@ -147,7 +147,7 @@ func TestHomeOwnershipUsesExactOutputWithoutLegacyDowngrade(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := &fakeRealizer{homeObservation: realizer.HomeObservation{Present: true, Generation: 9, ActivationOutput: "/nix/store/active-home"}}
 			withFakeGenerations(tc.history, nil, func() {
-				action, _, err := externalHomeManagerAction(backend, "path:/generated#profile", true)
+				action, _, err := externalHomeManagerAction(backend, "/generated/default.nix", true)
 				if err != nil || (action != nil) != tc.external {
 					t.Fatalf("ownership did not follow native output: %+v, %v", action, err)
 				}
@@ -159,7 +159,7 @@ func TestHomeOwnershipUsesExactOutputWithoutLegacyDowngrade(t *testing.T) {
 func TestHomeOwnershipUnreadableHistoryIsUnknown(t *testing.T) {
 	backend := &fakeRealizer{homeObservation: realizer.HomeObservation{Present: true, Generation: 9, ActivationOutput: "/nix/store/active-home"}}
 	withFakeGenerations(nil, errors.New("history unavailable"), func() {
-		if action, _, err := externalHomeManagerAction(backend, "path:/generated#profile", true); action != nil || err == nil {
+		if action, _, err := externalHomeManagerAction(backend, "/generated/default.nix", true); action != nil || err == nil {
 			t.Fatalf("unreadable history claimed an external owner: %+v, %v", action, err)
 		}
 		if item := checkHomeManagerGeneration(backend, noopEmitter()); item.Reason != "unreadable" {
@@ -337,7 +337,7 @@ func TestHomeOwnershipFailedRetryWithUnreadableResultInvalidatesCompletion(t *te
 			if cfg, warnings := recoverHomeManagerWithWarnings(CaptureFlags{}, f.backend); cfg != nil || len(warnings) != 1 {
 				t.Fatalf("capture revived the failed settings declaration: %+v, %v", cfg, warnings)
 			}
-			if action, _, err := externalHomeManagerAction(f.backend, "path:/generated#profile", true); action != nil || err != nil {
+			if action, _, err := externalHomeManagerAction(f.backend, "/generated/default.nix", true); action != nil || err != nil {
 				t.Fatalf("failed completion erased established native ownership: %+v, %v", action, err)
 			}
 		})
@@ -570,7 +570,7 @@ func TestHomeManagerCompletionAfterUncertainTransition(t *testing.T) {
 			if item := checkHomeManagerGeneration(f.backend, noopEmitter()); item.Status != "fail" {
 				t.Fatalf("verify revived an older completion: %+v", item)
 			}
-			if action, _, err := externalHomeManagerAction(f.backend, "path:/generated#profile", true); action != nil || err != nil {
+			if action, _, err := externalHomeManagerAction(f.backend, "/generated/default.nix", true); action != nil || err != nil {
 				t.Fatalf("missing completion erased exact-output ownership: %+v, %v", action, err)
 			}
 			f.backend.Script = func(string, ...string) ([]byte, []byte, int, error) {
