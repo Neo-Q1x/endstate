@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 const (
@@ -194,13 +195,42 @@ func VerifyPayloadManifest(payloadRoot string, entries []manifest.PayloadManifes
 	return nil
 }
 
+// validatePortablePayloadPathSet refuses two paths that are one file in any letter case, and a file that
+// is a folder of another path. It goes through the names of each path once, along a tree of folders.
 func validatePortablePayloadPathSet(paths []string) error {
+	type place struct { // the first path that ends here, and the first one that goes on below, from 1
+		file, below int
+	}
+	type step struct {
+		folder int
+		name   string
+	}
+	places, next := []place{{}}, map[step]int{}
 	for index, current := range paths {
-		currentKey := strings.ToLower(current)
-		for _, existing := range paths[:index] {
-			existingKey := strings.ToLower(existing)
-			if currentKey == existingKey || strings.HasPrefix(currentKey, existingKey+"/") || strings.HasPrefix(existingKey, currentKey+"/") {
-				return integrityError(IntegrityPayloadDuplicate, current, "duplicates or overlaps payload path %q", existing)
+		at, first, way := 0, 0, []int{}
+		earlier := func(other int) {
+			if other > 0 && (first == 0 || other < first) {
+				first = other
+			}
+		}
+		for name := range strings.SplitSeq(strings.ToLower(current), "/") {
+			key := step{at, name}
+			if next[key] == 0 {
+				places = append(places, place{})
+				next[key] = len(places) - 1
+			}
+			at = next[key]
+			way = append(way, at)
+			earlier(places[at].file)
+		}
+		earlier(places[at].below)
+		if first > 0 {
+			return integrityError(IntegrityPayloadDuplicate, current, "duplicates or overlaps payload path %q", paths[first-1])
+		}
+		places[at].file = index + 1
+		for _, folder := range way[:len(way)-1] {
+			if places[folder].below == 0 {
+				places[folder].below = index + 1
 			}
 		}
 	}
@@ -211,7 +241,7 @@ func hashRegularFile(hostPath string) (int64, string, error) {
 	if err := ensureNoLinksInExistingPath(hostPath); err != nil {
 		return 0, "", integrityPathError(err, hostPath)
 	}
-	file, err := os.Open(hostPath)
+	file, info, err := safepath.OpenOrdinary(hostPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, "", integrityError(IntegrityPayloadMissing, hostPath, "file is missing")
@@ -219,13 +249,6 @@ func hashRegularFile(hostPath string) (int64, string, error) {
 		return 0, "", integrityError(IntegrityNotRegular, hostPath, "open regular file: %v", err)
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return 0, "", integrityError(IntegrityNotRegular, hostPath, "stat regular file: %v", err)
-	}
-	if !info.Mode().IsRegular() {
-		return 0, "", integrityError(IntegrityNotRegular, hostPath, "entry is not a regular file")
-	}
 	hash := sha256.New()
 	written, err := io.Copy(hash, file)
 	if err != nil {

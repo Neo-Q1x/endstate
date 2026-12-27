@@ -12,9 +12,9 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
-	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // ModuleSnapshot identifies the immutable canonical module bytes stored for
@@ -110,13 +110,47 @@ func moduleSnapshotIdentity(mod *modules.Module) (ModuleSnapshot, error) {
 // VerifyModuleSnapshot checks the immutable source evidence and its recorded
 // identity. Parsed source declarations never become target execution authority.
 func VerifyModuleSnapshot(bundleRoot string, capture manifest.ConfigCapture) error {
-	_, err := VerifyModuleSnapshotLink(bundleRoot, capture)
+	_, err := new(ModuleSnapshots).VerifyLink(bundleRoot, capture)
 	return err
 }
 
-// VerifyModuleSnapshotLink also reports exact source-generation linkage without
+// ModuleSnapshots checks many captures. It keeps the last module file that it read, because the captures of
+// one module name the same one.
+type ModuleSnapshots struct {
+	path, hash string
+	source     *modules.Module // nil when the text is no module
+	platform   string
+	projected  *modules.Module // source for platform
+}
+
+// read gives the hash and the module of the file at hostPath.
+func (s *ModuleSnapshots) read(hostPath string) (string, *modules.Module, error) {
+	if s.path == hostPath {
+		return s.hash, s.source, nil
+	}
+	raw, _, err := configdoc.SavedJSON.Read(hostPath)
+	if err != nil {
+		return "", nil, err
+	}
+	// The module comes from the bytes that have this hash.
+	*s = ModuleSnapshots{path: hostPath, hash: hashBytes(raw)}
+	if source, err := modules.ParseModuleJSON(raw); err == nil {
+		s.source = source
+	}
+	return s.hash, s.source, nil
+}
+
+// on gives the module that read gave last, as it is for platform.
+func (s *ModuleSnapshots) on(platform string) *modules.Module {
+	if s.platform != platform {
+		s.platform, s.projected = platform, modules.ProjectModuleForPlatform(s.source, platform)
+	}
+	return s.projected
+}
+
+// VerifyLink also reports exact source-generation linkage without
 // strengthening the established schema-v2 same-platform integrity contract.
-func VerifyModuleSnapshotLink(bundleRoot string, capture manifest.ConfigCapture) (bool, error) {
+func (s *ModuleSnapshots) VerifyLink(bundleRoot string, capture manifest.ConfigCapture) (bool, error) {
 	recordedPath := capture.CaptureModule.SnapshotPath
 	portablePath, err := normalizePortablePath(recordedPath)
 	if err != nil || portablePath != recordedPath || !strings.HasPrefix(portablePath, "provenance/modules/") {
@@ -145,16 +179,14 @@ func VerifyModuleSnapshotLink(bundleRoot string, capture manifest.ConfigCapture)
 	if !info.Mode().IsRegular() {
 		return false, integrityError(IntegrityNotRegular, recordedPath, "module snapshot is not a regular file")
 	}
-	// Hash the same regular-file bytes that source provenance parsing consumes.
-	raw, _, err := safepath.ReadRegularFile(hostPath)
+	hash, source, err := s.read(hostPath)
 	if err != nil {
 		return false, integrityError(IntegritySnapshotConflict, recordedPath, "read module snapshot: %v", err)
 	}
-	if !payloadHashPattern.MatchString(capture.CaptureModule.ContentHash) || hashBytes(raw) != capture.CaptureModule.ContentHash {
+	if !payloadHashPattern.MatchString(capture.CaptureModule.ContentHash) || hash != capture.CaptureModule.ContentHash {
 		return false, integrityError(IntegritySnapshotHashMismatch, recordedPath, "module snapshot SHA-256 does not match captureModule.contentHash")
 	}
-	source, err := modules.ParseModuleJSON(raw)
-	if err != nil || source.EffectiveSchemaVersion() != capture.CaptureModule.SchemaVersion {
+	if source == nil || source.EffectiveSchemaVersion() != capture.CaptureModule.SchemaVersion {
 		return false, integrityError(IntegritySnapshotConflict, recordedPath, "snapshot schema does not match captureModule.schemaVersion")
 	}
 	if source.EffectiveSchemaVersion() == 3 {
@@ -162,7 +194,7 @@ func VerifyModuleSnapshotLink(bundleRoot string, capture manifest.ConfigCapture)
 			(capture.SourceInstance.Evidence != nil && capture.SourceInstance.Evidence.Platform != "" && capture.SourceInstance.Evidence.Platform != capture.SourcePlatform) {
 			return false, integrityError(IntegritySnapshotConflict, recordedPath, "snapshot module or source platform does not match capture")
 		}
-		source = modules.ProjectModuleForPlatform(source, capture.SourcePlatform)
+		source = s.on(capture.SourcePlatform)
 		if source == nil || source.Config == nil {
 			return false, integrityError(IntegritySnapshotConflict, recordedPath, "snapshot source variant has no config generations")
 		}

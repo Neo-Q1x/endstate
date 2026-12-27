@@ -5,10 +5,10 @@ package bundle
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -35,10 +35,13 @@ import (
 //     payload (VS Code keybindings.json) would therefore pass a
 //     "is it valid JSON" test and then silently overwrite the recipient's file
 //     under a merge label — the exact outcome sharing is meant to avoid.
-//   - copy -> merge-ini only for .ini targets. Notably NOT .gitconfig: MergeIni
-//     stores values in a map[string]string and so collapses duplicate keys,
-//     while git config legitimately repeats keys (multiple fetch refspecs,
-//     insteadOf entries). Merging there would drop data.
+//   - copy -> merge-ini only for .ini targets. Notably NOT .gitconfig: git
+//     config repeats keys (multiple fetch refspecs, insteadOf entries), and
+//     MergeINI replaces the whole list of a key. Merging there would drop the
+//     recipient's own lines. A file with lines and no key, such as a list of key
+//     bindings, keeps copy too: there is nothing to merge it by, and an earlier
+//     engine writes an empty file for it. A file without any line merges, which
+//     leaves the recipient's file as it is.
 //   - everything else keeps copy, with backup forced on.
 //
 // stagingRoot is the directory holding the bundle's configs/ tree, used to
@@ -59,7 +62,7 @@ func preferMergeForShare(entries []manifest.RestoreEntry, stagingRoot string) []
 
 // shareRestoreTypeFor picks the restore type for one share-bundle entry.
 func shareRestoreTypeFor(entry manifest.RestoreEntry, stagingRoot string) string {
-	if mergeableINITarget(entry.Target) {
+	if mergeableINITarget(entry.Target) && stagedPayloadIsMergeableINI(entry.Source, stagingRoot) {
 		return "merge-ini"
 	}
 	if stagedPayloadIsMergeableJSON(entry.Source, stagingRoot) {
@@ -71,14 +74,22 @@ func shareRestoreTypeFor(entry manifest.RestoreEntry, stagingRoot string) string
 // mergeableINITarget reports whether a target is an INI file safe to merge.
 //
 // Extension-based, and deliberately narrow. A file being INI-shaped is not
-// enough: git config is INI-shaped but relies on duplicate keys that MergeIni
-// would collapse.
+// enough: git config is INI-shaped but repeats keys, and MergeINI replaces all
+// lines of such a key.
 func mergeableINITarget(target string) bool {
 	base := strings.ToLower(filepath.Base(strings.ReplaceAll(target, `\`, "/")))
 	if base == ".gitconfig" || base == "gitconfig" || base == "config" {
 		return false
 	}
 	return strings.HasSuffix(base, ".ini")
+}
+
+// stagedPayloadIsMergeableINI reports whether a restore takes the bundled payload for a merge,
+// and that the payload is no list of lines without a key.
+func stagedPayloadIsMergeableINI(source, stagingRoot string) bool {
+	rel := strings.TrimPrefix(strings.ReplaceAll(source, `\`, "/"), "./")
+	data, _, err := configdoc.SavedLines.Read(filepath.Join(stagingRoot, filepath.FromSlash(rel)))
+	return err == nil && !configdoc.INIWithoutKeys(data)
 }
 
 // stagedPayloadIsMergeableJSON reports whether the bundled payload for this
@@ -95,7 +106,7 @@ func stagedPayloadIsMergeableJSON(source, stagingRoot string) bool {
 	if !strings.HasPrefix(rel, "configs/") {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(stagingRoot, filepath.FromSlash(rel)))
+	data, _, err := configdoc.SavedJSON.Read(filepath.Join(stagingRoot, filepath.FromSlash(rel)))
 	if err != nil {
 		return false
 	}

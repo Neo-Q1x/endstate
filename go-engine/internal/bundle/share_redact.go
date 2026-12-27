@@ -57,6 +57,9 @@ var (
 	// a VSCodium extensions.json leaked the username in exactly this form after
 	// every plain path had been redacted.
 	userPathPattern = regexp.MustCompile(`(?i)([A-Za-z](?::|%3A)[\\/]{1,2}Users[\\/]{1,2})([^\\/"'<>:|?*\s]+)`)
+	// homePathPattern matches a home folder of Linux or macOS at the start of a path or of a file address. A
+	// folder of that name inside another path, or in a web address, is none.
+	homePathPattern = regexp.MustCompile(`(^|file://|[^A-Za-z0-9_.~/\\%-])(/(?:home|Users)/)([^\\/"'<>:|?*\s,;)\]}]+)`)
 	// emailPattern is deliberately ordinary. Exotic-but-legal addresses are
 	// accepted as a documented miss rather than risking corruption of adjacent
 	// text.
@@ -64,6 +67,9 @@ var (
 	// gitUserLinePattern matches identity assignments in a git config file.
 	gitUserLinePattern = regexp.MustCompile(`(?im)^\s*(name|email|signingkey)\s*=.*$`)
 )
+
+// notAPerson has the folders beside the home folders that belong to nobody.
+var notAPerson = map[string]bool{"linuxbrew": true, "Shared": true}
 
 const (
 	redactedUser  = "REDACTED"
@@ -186,6 +192,15 @@ func redactText(text, hostname string, gitConfig bool) (string, map[string]int) 
 		}
 		counts[RedactRuleUserPath]++
 		return groups[1] + redactedUser
+	})
+
+	text = homePathPattern.ReplaceAllStringFunc(text, func(match string) string {
+		groups := homePathPattern.FindStringSubmatch(match)
+		if groups[3] == redactedUser || notAPerson[groups[3]] {
+			return match
+		}
+		counts[RedactRuleUserPath]++
+		return groups[1] + groups[2] + redactedUser
 	})
 
 	text = emailPattern.ReplaceAllStringFunc(text, func(match string) string {
