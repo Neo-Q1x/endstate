@@ -15,7 +15,7 @@ half-way then looks finished, and every later run fails.
 
 ## What Changes
 
-The automatic step covers package-based Fedora. Other distributions keep the
+The automatic step covers package-based Fedora and openSUSE Tumbleweed and Slowroll. Other distributions keep the
 official installer in a terminal, and the app shows its command.
 
 - **Say it once, before anything runs.** `plan`, `apply --dry-run` and `verify`
@@ -29,6 +29,27 @@ official installer in a terminal, and the app shows its command.
 - **Use Fedora's own Nix.** The step installs the signed `nix` and `nix-daemon`
   packages from Fedora's own repositories and enables `nix-daemon.service`. It
   does not enable `nix-daemon.socket`, which SELinux stops from listening.
+- **Use openSUSE's own Nix.** SELinux 3.12, which Tumbleweed has, accepts no
+  policy module as old as the one in the official installer, so the installer
+  stops before its daemon. openSUSE has a signed `nix` package. Its daemon answers
+  only the group `nix-users`, so the step adds the person to it. A new group
+  counts from the next sign-in on, so the step also gives the person an access
+  entry on the folder of the socket, which counts at once. Both rights last. The
+  person reads that before the password, with the two commands that take them back.
+- **Take over from a stopped installer.** Its client can stay first on the `PATH`.
+  After a setup from the distribution's packages, the engine uses the client of the
+  package in this run and in later ones.
+- **Say when SELinux stops the official installer** on another system, once, and
+  that a repetition does not help, with the installer's own command that takes its
+  unfinished Nix away.
+- **Give the line for the terminal.** A terminal that has no `~/.local/bin` in
+  `PATH`, as on Arch, finds neither `endstate` nor the programs from Nix. Bootstrap
+  and `apply` give the line to type for the person's shell. Endstate edits no file
+  of a shell. The line can be typed again without harm, and it is not given again
+  when the files of the shell have it.
+- **Print text for a person.** `apply`, `rebuild`, `restore` and `bootstrap` print
+  text without `--json`, as `plan` does. Each command in it can be copied and typed, and repeats the options
+  of the run that still apply. A command that undoes the run stands there only when Endstate can undo it.
 - **Ask for the password once, with the system's own window.** The engine runs
   the step in one privileged call: directly as root, through `sudo` with a
   terminal, and through `pkexec` without one.
@@ -59,6 +80,9 @@ restore-flow design.
   answer and its own proof, in a later change.
 - **Only the official installer, through `pkexec`.** It runs a downloaded script
   as root on a distribution that ships the same thing signed.
+- **Give no access entry on openSUSE, and run Nix through `sg nix-users`.** The new
+  group then counts at once. Each call of Nix, also from Home Manager and from a
+  terminal opened later, would need the wrapper until the next sign-in.
 - **Reuse the distribution package lane** (`endstate native`). It previews
   through PackageKit but installs only as root, and it cannot enable a service.
 - **Install every program without Nix.** The command-line tools have no other

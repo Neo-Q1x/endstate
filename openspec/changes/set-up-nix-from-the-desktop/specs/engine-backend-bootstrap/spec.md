@@ -9,7 +9,7 @@ The engine SHALL set up a backend only through its official installer: the Deter
 - **AND** it SHALL NOT use a vendored, forked, or reimplemented installer
 
 #### Scenario: Nix bootstrap runs the official installer
-- **WHEN** the engine bootstraps Nix on macOS, or on a Linux distribution other than package-based Fedora
+- **WHEN** the engine bootstraps Nix on macOS, or on a Linux distribution other than package-based Fedora and openSUSE Tumbleweed or Slowroll
 - **THEN** it SHALL run the official Determinate installer
 - **AND** it SHALL NOT use a vendored, forked, or reimplemented installer
 
@@ -29,8 +29,13 @@ The engine SHALL set up a backend only through its official installer: the Deter
 - **THEN** it SHALL install the signed Nix and daemon packages from Fedora's own repositories and enable the daemon service
 - **AND** it SHALL NOT download or run an installer script
 
-#### Scenario: An image-based Fedora keeps the official installer
-- **WHEN** the engine bootstraps Nix on a Fedora system that boots from an image
+#### Scenario: openSUSE's package is preferred
+- **WHEN** the engine bootstraps Nix on an openSUSE Tumbleweed or Slowroll that installs packages
+- **THEN** it SHALL install the signed Nix package of openSUSE and enable the daemon service
+- **AND** it SHALL NOT download or run an installer script
+
+#### Scenario: A read-only system keeps the official installer
+- **WHEN** the engine bootstraps Nix on a Fedora system that boots from an image, or on an openSUSE system that updates by transaction
 - **THEN** it SHALL use the official Determinate installer
 
 ### Requirement: The Nix backend bootstrap accounts for its heavier footprint and is never silently removed
@@ -94,6 +99,51 @@ On package-based Fedora, with consent, the engine SHALL install and start Nix in
 - **AND** it SHALL report `backend_setup_failed` for the repositories and `backend_setup_blocked` for the update
 - **AND** the message SHALL say to restart only when a restart installs the update, and otherwise give the commands that install or discard it
 
+### Requirement: openSUSE sets up Nix in one privileged call
+On an openSUSE Tumbleweed or Slowroll that installs packages, with consent, the engine SHALL install and start Nix in one privileged call, as on Fedora. openSUSE lets only one group reach the daemon, so the call SHALL add the person to that group and SHALL give the same person an access entry on the folder of the daemon's socket, so that the same run can install programs. Both rights last. It SHALL give access to nobody else.
+
+#### Scenario: A new openSUSE system
+- **WHEN** an apply with `--bootstrap-backends` needs Nix on openSUSE Tumbleweed
+- **THEN** the person enters the administrator password in one step
+- **AND** the same run installs the Nix programs
+
+#### Scenario: The package is installed, and the person cannot reach the daemon
+- **WHEN** Nix came from openSUSE's package, and the person is not in its group
+- **THEN** the engine reports that a setup is required
+- **AND** the setup gives the person access and installs no package, unless the program that sets the access entry is missing
+
+#### Scenario: The rights last
+- **WHEN** a preview or an apply names this setup
+- **THEN** the message SHALL say that the account gets a lasting right
+- **AND** `undoCommands` of the warning SHALL list the two commands that take the group and the access entry back
+- **AND** a consented run in a terminal SHALL print, before the password, the two commands that take the group and the access entry back
+
+#### Scenario: The account name
+- **WHEN** the setup needs the name of the account
+- **THEN** it SHALL take the name from the user ID and not from the environment
+- **AND** when the user ID has no name, it SHALL stop before the password with one sentence and the code `backend_setup_failed`
+
+#### Scenario: The package manager reports a problem after the installation
+- **WHEN** `zypper` ends with a failure and the client of the package is there
+- **THEN** the setup SHALL continue
+
+#### Scenario: The official installer stopped before
+- **WHEN** the official installer left its client without a daemon service, because SELinux refused its rules
+- **THEN** the setup installs openSUSE's package
+
+### Requirement: The packaged client serves the engine after a packaged setup
+On a Linux distribution whose packaged Nix the engine supports, the engine SHALL use the client of the package for each call of Nix when that client is there and no finished installation of the official installer is. It SHALL do so whatever `PATH` says, in the run of the setup and in later runs. `ENDSTATE_NIX_BIN` SHALL go before it.
+
+#### Scenario: The client of a stopped installer is first on the PATH
+- **WHEN** the official installer stopped before, its client is first on the `PATH`, and a consented apply sets Nix up from packages
+- **THEN** the check after the setup SHALL ask the client of the package
+- **AND** a later run SHALL find Nix present and ask for no password
+
+#### Scenario: A stopped installer on Fedora
+- **WHEN** the official installer stopped before on package-based Fedora
+- **THEN** the setup SHALL install Fedora's packages
+- **AND** a failure of that step SHALL NOT be reported as a refusal of SELinux
+
 ### Requirement: A setup that did not succeed says how it ended
 When a consented setup on Linux does not end with a working backend, apply SHALL skip the programs that depend on it, continue the other lanes, and add one warning whose code names the outcome.
 
@@ -110,6 +160,16 @@ When a consented setup on Linux does not end with a working backend, apply SHALL
 #### Scenario: The step or its verification fails
 - **WHEN** the authorized step fails, or the daemon does not answer after it
 - **THEN** the code SHALL be `backend_setup_failed`
+
+#### Scenario: The password for the official installer is refused
+- **WHEN** a person with a terminal does not give the administrator password for the official installer
+- **THEN** the code SHALL be `backend_setup_not_authorized`, and the installer SHALL NOT start
+
+#### Scenario: SELinux refuses the rules of the official installer
+- **WHEN** the official installer leaves its client without a daemon service on a system with SELinux
+- **THEN** the code SHALL be `backend_setup_failed`, and one message SHALL say that the setup does not work with the SELinux of this system yet, that a repetition does not help, and which command of the installer takes its unfinished Nix away
+- **AND** the engine SHALL remove nothing by itself
+- **AND** apps from Flathub, settings and packages of the system SHALL still be handled
 
 ### Requirement: Nix counts as present on Linux only when its store answers
 On Linux the engine SHALL treat Nix as present only when a request succeeds to the store that its own installs use, through the daemon or directly, both before a run and after a setup. A host without the system store directory SHALL count as having no Nix. A request that fails only because the daemon is still starting SHALL be retried for a short bounded time after a setup.
