@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "inventory": {
-    "moduleCount": 400,
-    "scenarioCount": 404,
-    "sha256": "75fc55396094f001ec6f88e4801641d2686a35b000fff09957fab3ecf3e39e0b",
+    "moduleCount": 399,
+    "scenarioCount": 411,
+    "sha256": "33479d5951dd5b9f01854faeea851df05492546258e49497a08793fef8f36331",
     "rows": [
       {
         "moduleId": "apps.3ds-max",
@@ -32,8 +32,8 @@
       },
       {
         "moduleId": "apps.after-effects",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c90982cfec29",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.aida64",
@@ -57,8 +57,8 @@
       },
       {
         "moduleId": "apps.android-studio",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.anki",
@@ -212,8 +212,48 @@
       },
       {
         "moduleId": "apps.cinema-4d",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-layouts-r21-0f5294729cb2",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-r23-eb45d5d68c5b",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-r25-3b54bdcb92b3",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-r26-d5d20a6e10eb",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-y2023-6f0557f43824",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-y2024-b376bcb81161",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-y2025-7c6830e815db",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-layouts-y2026-7dd7dccf909b",
+        "kind": "config-generation-v2"
+      },
+      {
+        "moduleId": "apps.cinema-4d",
+        "scenarioId": "generation-scripts-g1-8d5cff53243e",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.claude-code",
@@ -242,8 +282,8 @@
       },
       {
         "moduleId": "apps.clion",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.cloudflared",
@@ -312,8 +352,8 @@
       },
       {
         "moduleId": "apps.datagrip",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.davinci-resolve",
@@ -327,8 +367,8 @@
       },
       {
         "moduleId": "apps.dbgate",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.dbpoweramp",
@@ -402,8 +442,8 @@
       },
       {
         "moduleId": "apps.dxo-photolab",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.electronic-id",
@@ -617,8 +657,8 @@
       },
       {
         "moduleId": "apps.goland",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.goodsync",
@@ -722,13 +762,8 @@
       },
       {
         "moduleId": "apps.intellij-idea",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      {
-        "moduleId": "apps.intellij-idea-ultimate",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.internet-download-manager",
@@ -1237,8 +1272,8 @@
       },
       {
         "moduleId": "apps.phpstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.picgo",
@@ -1267,8 +1302,8 @@
       },
       {
         "moduleId": "apps.plex",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.pnpm",
@@ -1317,8 +1352,8 @@
       },
       {
         "moduleId": "apps.premiere-pro",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.process-lasso",
@@ -1337,13 +1372,13 @@
       },
       {
         "moduleId": "apps.pycharm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.pycharm-professional",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-93175f74993b",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.python-3-14",
@@ -1402,8 +1437,8 @@
       },
       {
         "moduleId": "apps.redisinsight",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.rekordbox",
@@ -1447,8 +1482,8 @@
       },
       {
         "moduleId": "apps.rider",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.ripgrep",
@@ -1477,8 +1512,8 @@
       },
       {
         "moduleId": "apps.rubymine",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.rufus",
@@ -1492,8 +1527,8 @@
       },
       {
         "moduleId": "apps.rustrover",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.rustup-cargo",
@@ -1717,8 +1752,8 @@
       },
       {
         "moduleId": "apps.thunderbird",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "install-v1",
+        "kind": "install-contract"
       },
       {
         "moduleId": "apps.tigervnc",
@@ -1832,8 +1867,8 @@
       },
       {
         "moduleId": "apps.webstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
+        "scenarioId": "generation-preferences-g1-c74464326a15",
+        "kind": "config-generation-v2"
       },
       {
         "moduleId": "apps.weechat",
@@ -2030,93 +2065,6 @@
   "knownFailures": [
     {
       "identity": {
-        "moduleId": "apps.ableton-live",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.ableton-live",
-          "moduleRevision": "8adf2d8f96041e348603174b3f961924cdbda5b6eb21cc0a83333ab7b03808a7",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "21d3e2ead062fca853af56ea9dbf1d8523b45fee905c480c9efff34f1adbed4d"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.after-effects",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.after-effects",
-          "moduleRevision": "da058f07328ea7c072f8d45a399ed68d153298e40627fe17b6fb703cb454c523",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 5,
-          "rowSha256": "4f0865f7fa159a85946faa2130e033132a0bcff43b5d51dec382b85766d49915"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.android-studio",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.android-studio",
-          "moduleRevision": "f5d2597a9db30421f2aaf2099e1f8b20632ba6168feca9850692820dd696b8dc",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "c86ac7f719ff728c1cf38f9959ba074c7235a88ab08faec4958d731489c1ce7c"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.ccleaner",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -2141,64 +2089,6 @@
         "phase": "fixture",
         "coordinate": "capture.registryKeys[0].key",
         "sha256": "5b2a718f41d32237ea8ab0a60d64493cddf6c7687ed2e7a83646113f03f54457"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.cinema-4d",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.cinema-4d",
-          "moduleRevision": "d043c7816c58b3b14bfbd06e3a61655c9b0933fb8fb6221f3851176bb50e5675",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 7,
-          "rowSha256": "97bdfd8e13e06f85365d4e49341f31aa0c854ae256b77efe1815548dd809aff5"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.clion",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.clion",
-          "moduleRevision": "159b27673320e9f8e18abf9ad3f3acd3320d6a4bc348266ab8bb8cba8f49a972",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 5,
-          "rowSha256": "21b4e564690dd8f40621f9db8f60283c5d0fe07b63b6a7d35be34dc9c211a400"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -2233,35 +2123,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.cubase",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.cubase",
-          "moduleRevision": "58a9d046281efb09bed24678cceea505658d0f2c9442d90c7b34db17b95043fd",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 7,
-          "rowSha256": "43b3927ab01ead07001932793e0e359d386ea3074e081a76c56b9581cdbeadb9"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[6].dest",
-        "sha256": "88cdccb50b437accd15516ddf8459dd85a2cd400f42a2eb3b2f58b37ce6238d8"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.cursor",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -2291,64 +2152,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.datagrip",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.datagrip",
-          "moduleRevision": "c37c27cc2f8c12ff028d6d98f68770970524f61f26ae48c368a253568d22b0d9",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "078676330a21be2783188243da5a11675854791467c6ab0d72c8fa2a557445d0"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.dbgate",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.dbgate",
-          "moduleRevision": "34caf1c082bd866e0234378d38e2e4e45f4960435656438e098c2fdd384f21c8",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "31f934dd710a938de1053d16cef5ae5639afb9f4f004bec4c67a27ea72da7fc5",
-          "shard": 5,
-          "rowSha256": "21912767d4a8810ece52b823aad250c398da15023814bc77714901a239c23336"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[0].source",
-        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.dbpoweramp",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -2373,35 +2176,6 @@
         "phase": "fixture",
         "coordinate": "operations",
         "sha256": "b665deee01231ac0881163c2c0669bad825fc791f83e539f757741055bc82e9e"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.dxo-photolab",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.dxo-photolab",
-          "moduleRevision": "d1e2ce8a0e50d06dc0c31d58f78b52d8dfe76364e53ff957c174914bb91663e7",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "e52cf11b48fc59aaaa4fd382fc33fb632db91c466f840381a3e608c654d09c95"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -2460,35 +2234,6 @@
         "phase": "capture",
         "coordinate": "configs",
         "sha256": "5571acd8d85bed142b71464291a9138cd8f0ab50c5774b9a667ce2e388bd5017"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.goland",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.goland",
-          "moduleRevision": "70cbc709f76013da41f516721ad843f9c069e21b6d5c5512fab740de0b8e9fe4",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 7,
-          "rowSha256": "0d14ab61550075c53ccf19278982132a1abfbbfdbd82b2fd0408fb8b683d75fa"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -2576,93 +2321,6 @@
         "phase": "fixture",
         "coordinate": "capture.excludeGlobs",
         "sha256": "57e99dc2d3e15aa83de6e242a189f480baf415c566eb0459fb7f205dff95dece"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.intellij-idea",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.intellij-idea",
-          "moduleRevision": "8fa0ec8391a3171426faf8f09f0f74f9720567a751dd6d436011609897af2c34",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "5b6cfbea919cf6e29f8d2d7b55cc594da2ebd9b5dc8579e525e1a537c2b03f35"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.intellij-idea-ultimate",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.intellij-idea-ultimate",
-          "moduleRevision": "348c92971d34088cf16a335b188fa5c2fcb96e5c3acb4030b38d2c65181be879",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 3,
-          "rowSha256": "d1cf78a11c0ab5bd1d31be9cb1d18529980df77b03e409ec2fe17655b91554fc"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.kleopatra",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.kleopatra",
-          "moduleRevision": "74925ac329185c2f35e74ecdebec65d48fe091dfa4b053cf14fb8359c530612d",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 1,
-          "rowSha256": "2bb428279389a234bbad1d3470fa93e001b71bc3a4468d4a377d70dc19d0fde2"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[4].dest",
-        "sha256": "6df881eb177ec6e5595b1bf81c0d752b334da8ea9df23fd4af7c7a9ee939bd42"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -2958,35 +2616,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.phpstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.phpstorm",
-          "moduleRevision": "60388104a769c1739f5a281460d5f30b4d375b32c2c9c3057d5f748dd3b54d1d",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "30af670b4a38eb5c6e4c5e65b2043d38e6b39c936ce3fbee12e605d5112db02a"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.picpick",
         "scenarioId": "default-v1",
         "kind": "config-roundtrip-v1"
@@ -3045,93 +2674,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.plex",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.plex",
-          "moduleRevision": "881c644b26292dd319039b442f49fa46185eed820ea267cab817a079784b00f4",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 0,
-          "rowSha256": "9ecd772a1008c0a61ba07cab6f953526977fd1037157513b81de24dc26e55018"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "artifact_contract",
-        "phase": "capture",
-        "coordinate": "configs",
-        "sha256": "5571acd8d85bed142b71464291a9138cd8f0ab50c5774b9a667ce2e388bd5017"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.premiere-pro",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.premiere-pro",
-          "moduleRevision": "846e5702227ec225b0a423a3b7187bffc0bb8e4b16eb520488efcc7bacd4d262",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 1,
-          "rowSha256": "10abb6618adfae64ede7c402645d49bef1dbe6e79ef63b31576fb283c8fb1cc1"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.pycharm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.pycharm",
-          "moduleRevision": "d3a04936fef17e13c2dff6ecb457a6db3a268ae2705c8d36f80d2a59529777e5",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 5,
-          "rowSha256": "d9049b642ead92378db4de915a97de2144fc571d2a1ac481f124a833e60ede4d"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.qownnotes",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -3185,180 +2727,6 @@
         "phase": "fixture",
         "coordinate": "operations",
         "sha256": "b665deee01231ac0881163c2c0669bad825fc791f83e539f757741055bc82e9e"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.redisinsight",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.redisinsight",
-          "moduleRevision": "3de4f32b1eb23598fd5ea4470e81ee0bfc7d7d9cde60006cefac7c82e53f8a42",
-          "scenarioId": "reviewed-capture-v1",
-          "scenarioKind": "capture-contract",
-          "scenarioDigest": "8dd213d5b38850896517de0bc2a8393dd7fafbea7b2d2b9fc9d7b1817a08692a",
-          "shard": 1,
-          "rowSha256": "5271a9c0c5923f3119f69de9e6bc3900eafa667d21cce9813fc04a1141446e58"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[0].source",
-        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.renoise",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.renoise",
-          "moduleRevision": "5634fdb6a8a364f4b42426e877e4613ccdbb15fe24a779072f1c4b6f476872bd",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 5,
-          "rowSha256": "744917eb0376d53ee315c84c7c9586ffe5ba715764ffe2430bf0e146d7fca916"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[4].dest",
-        "sha256": "6df881eb177ec6e5595b1bf81c0d752b334da8ea9df23fd4af7c7a9ee939bd42"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rhinoceros",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.rhinoceros",
-          "moduleRevision": "55e4b297907cfc2fe63eefc11740215a9929adf457fe6c60224ce3730fbc4668",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 1,
-          "rowSha256": "b3d20f8db0c2df4542e44746f25cdc783e6c9bffe0a4d1f5d0eb41c66f8740d3"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[3].dest",
-        "sha256": "7a36b062c923a1916ec99bca58e0dd4157e32d89abc463ce67053b63ce077cf6"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rider",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.rider",
-          "moduleRevision": "ac33f6da73ddb3fdf41c7e7571a2c0c188e7819b1788a4fd298726d2ade6c15a",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 2,
-          "rowSha256": "7bfeeea380f15a6f9f8409e989f2d791c603d7ce0e95e85d3392c7cd0de80410"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rubymine",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.rubymine",
-          "moduleRevision": "68a2e2ee01b85e4e9d9487208f1fec9dc46320a87e60727ffd3ceb25928d32a8",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 0,
-          "rowSha256": "21b58b4e3dff8cded910fdc6dfc5c1b0f6b5e8876169ba14bda0eb5362d247f1"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rustrover",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.rustrover",
-          "moduleRevision": "289e58b4cd282e202c2aec5849757724c8c2b5310ff0fd8ab4b38e441dc8280a",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 3,
-          "rowSha256": "d4d3a8df1d6718aefc668d59201660fa9dddc97bb1fd0febb1fd81e6fb50fd0b"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3444,8 +2812,8 @@
         "schemaVersion": 1,
         "code": "unsupported_fixture",
         "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3502,8 +2870,8 @@
         "schemaVersion": 1,
         "code": "unsupported_fixture",
         "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3596,35 +2964,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.thunderbird",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.thunderbird",
-          "moduleRevision": "7eb0bb45b80705f323f8f038908347fad77dd76d11e140c0c0e44b6a60dc5956",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 0,
-          "rowSha256": "d091e490582452fba84dbb3c6ca113bb0e94768f81d6207bb22c09f1c8aaef6d"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.tigervnc",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -3705,8 +3044,8 @@
         "schemaVersion": 1,
         "code": "unsupported_fixture",
         "phase": "fixture",
-        "coordinate": "capture.files[0].source",
-        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
+        "coordinate": "matches",
+        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
       },
       "detail": "Recorded from protected-main run 30770992696."
     },
@@ -3770,35 +3109,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.webstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "previousEvidence": {
-        "commit": "e91c49c42c04d217aeeef5dbbaadb191a90f1bcb",
-        "engineSha256": "78f6c40230e460f9db3995efe76866e363db575b4733af085d72a8fe97a79866",
-        "repositoryHash": "5bc7fb5675fc80c57d4c4cd3cf8427258a4a2ddb9a8a5ee2d5bc6f1636c8235f",
-        "row": {
-          "moduleId": "apps.webstorm",
-          "moduleRevision": "55a72d3d384b2608308df24829b94a405502f26501c6b080ca76744b86ca8ec9",
-          "scenarioId": "default-v1",
-          "scenarioKind": "config-roundtrip-v1",
-          "scenarioDigest": "86a1cda35790008f90f4cb808dc07deb224a2bdab8d605f69845b2633b56a8d5",
-          "shard": 6,
-          "rowSha256": "59dd5b1852cc97e12dff0460a9f6f898bdd42d5920d6cf9750b7a976b0778ef1"
-        }
-      },
-      "failure": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "restore[0].target",
-        "sha256": "f511ef5a611028a2563e69dc7b51683a1e0db75e87c7b445ad53e52c104d4163"
-      },
-      "detail": "Recorded from protected-main run 30770992696."
-    },
-    {
-      "identity": {
         "moduleId": "apps.windsurf",
         "scenarioId": "reviewed-capture-v1",
         "kind": "capture-contract"
@@ -3856,91 +3166,8 @@
       "detail": "Recorded from protected-main run 30770992696."
     }
   ],
-  "failureTransitions": [
-    {
-      "identity": {
-        "moduleId": "apps.serato-dj",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "from": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
-      },
-      "to": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "matches",
-        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "reason": "apps.serato-dj no longer names a Winget package, because Winget has none for Serato DJ Pro. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.staxrip",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "from": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "fixture.type",
-        "sha256": "7e3925e1ed53cbe8f62d1cb1fd86c2a5d386f97ee563417c76ab12f944c72514"
-      },
-      "to": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "matches",
-        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "reason": "apps.staxrip names its Chocolatey package instead of a Winget package, because Winget has none for StaxRip. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.vorta",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "from": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "capture.files[0].source",
-        "sha256": "cc984b47b25cba656890d51c196596c6c13d14715975b0f1a2e54e195beadc6a"
-      },
-      "to": {
-        "schemaVersion": 1,
-        "code": "unsupported_fixture",
-        "phase": "fixture",
-        "coordinate": "matches",
-        "sha256": "c982b856769edb35f40320caf8b22a9598aa764704d77c160151517d51d81891"
-      },
-      "reason": "apps.vorta no longer names a Winget package, because Vorta has no Windows version. The capture contract needs exactly one Winget package, so it now stops at the package names, before it reaches the earlier cause."
-    }
-  ],
+  "failureTransitions": [],
   "inventoryRemovals": [
-    {
-      "identity": {
-        "moduleId": "apps.after-effects",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.after-effects keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.android-studio",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.android-studio keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
     {
       "identity": {
         "moduleId": "apps.aria2",
@@ -3967,51 +3194,11 @@
     },
     {
       "identity": {
-        "moduleId": "apps.cinema-4d",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.cinema-4d keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.clion",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.clion keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.datagrip",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.datagrip keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.dbgate",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.dbgate becomes install-only: the file that it captures is not where DbGate keeps its data on Windows, and the real folder holds the saved connections with their passwords. With no capture entries there is no capture contract to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
         "moduleId": "apps.digikam",
         "scenarioId": "install-v1",
         "kind": "install-contract"
       },
       "reason": "apps.digikam captures its two settings files without their logins. With a capture entry the module needs a config round trip, which replaces the install contract."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.dxo-photolab",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.dxo-photolab becomes install-only: the folder has the version in its name, and no public source says which files are in it or what they hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
     },
     {
       "identity": {
@@ -4031,70 +3218,6 @@
     },
     {
       "identity": {
-        "moduleId": "apps.goland",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.goland keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.intellij-idea",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.intellij-idea keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.intellij-idea-ultimate",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.intellij-idea has the folders of both editions now. The module apps.intellij-idea-ultimate goes away with its row, and its name keeps working."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.phpstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.phpstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.plex",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.plex becomes install-only: on Windows the server keeps its settings in a registry key together with the token of the account, and the file that the module captures does not exist there. With no capture entries there is no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.premiere-pro",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.premiere-pro becomes install-only: two folder names of the path change, the version and the profile, and no public source says what the other files of the profile hold. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.pycharm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.pycharm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.pycharm-professional",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.pycharm-professional keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
         "moduleId": "apps.rancher-desktop",
         "scenarioId": "install-v1",
         "kind": "install-contract"
@@ -4103,59 +3226,11 @@
     },
     {
       "identity": {
-        "moduleId": "apps.redisinsight",
-        "scenarioId": "reviewed-capture-v1",
-        "kind": "capture-contract"
-      },
-      "reason": "apps.redisinsight becomes install-only: the file that it captures is not where Redis Insight keeps its data on Windows, and the real file holds connections with their passwords. With no capture entries there is no capture contract to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rider",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.rider keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rubymine",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.rubymine keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.rustrover",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.rustrover keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.thunderbird",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.thunderbird becomes install-only: its settings are in a profile folder with a random name, several can be there, and Endstate does not guess which one is in use. With no capture entries the module has no config round trip to prove, and an install-contract scenario replaces it."
-    },
-    {
-      "identity": {
         "moduleId": "apps.vlc",
         "scenarioId": "install-v1",
         "kind": "install-contract"
       },
       "reason": "apps.vlc captures vlcrc without its passwords. With a capture entry the module needs a config round trip, which replaces the install contract."
-    },
-    {
-      "identity": {
-        "moduleId": "apps.webstorm",
-        "scenarioId": "default-v1",
-        "kind": "config-roundtrip-v1"
-      },
-      "reason": "apps.webstorm keeps its settings in folders with a changing name, such as one per version. With config sets the module finds and saves each of these folders, and config-generation-v2 scenarios replace the single config round trip."
     }
   ]
 }

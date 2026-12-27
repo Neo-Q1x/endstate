@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,7 +73,11 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 	visited[absPath] = true
 	defer func() { delete(visited, absPath) }()
 
-	data, err := os.ReadFile(absPath)
+	read := readManifestFile
+	if !root {
+		read = func(path string) ([]byte, error) { return safepath.ReadOrdinaryFile(path, MaxManifestBytes) }
+	}
+	data, err := read(absPath)
 	if err != nil {
 		return nil, fmt.Errorf("manifest: cannot read %q: %w", absPath, err)
 	}
@@ -85,6 +88,13 @@ func loadManifestInternal(absPath string, visited map[string]bool, inheritedVers
 // Captures are self-contained. Never resolve a bundle include against the recipient's filesystem.
 func parseManifest(data []byte, absPath string, visited map[string]bool, inheritedVersion int, root bool, validationCapture *App, allowValidationProjection bool, bundleOS *string) (*Manifest, error) {
 	clean := StripJsoncComments(data)
+	tooLarge := ErrValidation
+	if bundleOS != nil {
+		tooLarge = ErrBundleDamaged
+	}
+	if err := checkJSONSize(clean, tooLarge); err != nil {
+		return nil, fmt.Errorf("manifest: %q: %w", absPath, err)
+	}
 
 	// Dispatch on the raw version before unmarshalling into the typed Manifest.
 	// This prevents malformed or future manifests from silently taking a legacy
@@ -108,8 +118,14 @@ func parseManifest(data []byte, absPath string, visited map[string]bool, inherit
 	if err := json.Unmarshal(clean, &m); err != nil {
 		return nil, fmt.Errorf("manifest: JSON parse error in %q: %w", absPath, err)
 	}
-	m.Version = version
+	if err := m.countTexts(tooLarge); err != nil {
+		return nil, fmt.Errorf("manifest: %q: %w", absPath, err)
+	}
+	m.Version, m.Form = version, nil
 	if bundleOS != nil {
+		if err := checkBundleLists(&m); err != nil {
+			return nil, err
+		}
 		if len(m.Includes) != 0 {
 			return nil, fmt.Errorf("%w: a capture bundle cannot include external manifests", ErrValidation)
 		}
@@ -227,6 +243,9 @@ func resolveIncludes(m *Manifest, basePath string, visited map[string]bool, pare
 			return fmt.Errorf("manifest: failed to load include %q: %w", inc, err)
 		}
 
+		if m.texts += included.texts; m.texts > maxManifestTexts {
+			return fmt.Errorf("manifest: %q: %w: its texts are too long together", inclPath, ErrValidation)
+		}
 		if included.CaptureOS != "" && included.CaptureOS != m.CaptureOS {
 			return fmt.Errorf("%w: use a different system capture as its own input", ErrValidation)
 		}
@@ -299,6 +318,12 @@ func appCarriesExcludedRef(app App, excluded map[string]struct{}) bool {
 		}
 	}
 	return false
+}
+
+// HashOf gives Manifest.Hash of a file without includes, such as the one that a bundle has.
+func HashOf(path string) (string, error) {
+	data, err := readManifestFile(path)
+	return hashManifest(data, ""), err
 }
 
 // hashManifest is Manifest.Hash of a file with these bytes, whose includes have the

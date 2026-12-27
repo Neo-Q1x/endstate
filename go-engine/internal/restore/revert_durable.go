@@ -530,7 +530,7 @@ func (boundary legacyValidationBoundary) whyKept(identity string, err error) str
 	if err == nil {
 		return ""
 	}
-	target, resolveErr := boundary.resolveHost(identity)
+	target, resolveErr := boundary.resolveRecorded(identity)
 	if resolveErr != nil {
 		return ""
 	}
@@ -699,7 +699,7 @@ func (boundary legacyValidationBoundary) holdsUnsupported(identity string, err e
 	if !errors.As(err, &unsupported) {
 		return false
 	}
-	path, err := boundary.resolveHost(identity)
+	path, err := boundary.resolveRecorded(identity)
 	if err != nil {
 		return false
 	}
@@ -727,7 +727,7 @@ func ensureDurableLegacyStage(prepared durableLegacyRevertPrepared, boundary leg
 	if err != nil {
 		return err
 	}
-	stagePath, err := boundary.resolveHost(prepared.StagePath)
+	stagePath, err := boundary.resolveRecorded(prepared.StagePath)
 	if err != nil {
 		return err
 	}
@@ -789,11 +789,11 @@ func copyLegacyStageFile(source, stage string, mode os.FileMode) error {
 }
 
 func renameDurableLegacyPath(sourceIdentity, destinationIdentity string, boundary legacyValidationBoundary) error {
-	source, err := boundary.resolveHost(sourceIdentity)
+	source, err := boundary.resolveRecorded(sourceIdentity)
 	if err != nil {
 		return err
 	}
-	destination, err := boundary.resolveHost(destinationIdentity)
+	destination, err := boundary.resolveRecorded(destinationIdentity)
 	if err != nil {
 		return err
 	}
@@ -830,7 +830,7 @@ func removeDurableLegacyScratch(identity string, boundary legacyValidationBounda
 	if identity == "" {
 		return nil
 	}
-	path, err := boundary.resolveHost(identity)
+	path, err := boundary.resolveRecorded(identity)
 	if err != nil {
 		return err
 	}
@@ -914,7 +914,10 @@ func scanOptionalDurableLegacyState(identity string, boundary legacyValidationBo
 }
 
 func scanDurableLegacyFilesystemState(identity string, boundary legacyValidationBoundary) (durableLegacyRevertState, error) {
-	target, err := boundary.resolveHost(identity)
+	if boundary.context == nil && !filepath.IsAbs(identity) {
+		return durableLegacyRevertState{}, fmt.Errorf("%q is no full path on this computer", identity)
+	}
+	target, err := boundary.resolveRecorded(identity)
 	if err != nil {
 		return durableLegacyRevertState{}, err
 	}

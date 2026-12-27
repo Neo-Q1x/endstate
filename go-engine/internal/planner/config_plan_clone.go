@@ -36,6 +36,9 @@ func cloneConfigResolution(resolution ConfigResolution) ConfigResolution {
 	cloned.TargetCandidates = append([]TargetInstance(nil), resolution.TargetCandidates...)
 	cloned.MigrationPath = append([]string(nil), resolution.MigrationPath...)
 	cloned.ResolvedTargets = append([]string(nil), resolution.ResolvedTargets...)
+	cloned.SavedVersions = append([]string(nil), resolution.SavedVersions...)
+	cloned.UnfilledFolders = append([]VersionFolder(nil), resolution.UnfilledFolders...)
+	cloned.FolderChoices = append([]VersionFolder(nil), resolution.FolderChoices...)
 	if resolution.Reason != nil {
 		reason := *resolution.Reason
 		cloned.Reason = &reason

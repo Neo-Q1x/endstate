@@ -9,7 +9,7 @@
   "sensitivity": "high",
 
   "matches": {
-    "winget": ["MikroTik.WinBox"],
+    "winget": ["Mikrotik.Winbox"],
     "exe": ["WinBox.exe", "winbox64.exe"],
     "uninstallDisplayName": ["^WinBox\\b", "^MikroTik WinBox"],
     "pathExists": [
@@ -20,6 +20,13 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\MikroTik\\WinBox" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.mikrotik.WinBox", "driver": "flatpak" }
+    }
+  },
 
   // Install-only: nothing is safely capturable. See notes + sensitive block.
   "restore": [],

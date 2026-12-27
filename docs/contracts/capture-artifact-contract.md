@@ -18,7 +18,7 @@ This document defines the invariants for capture operations and their artifact o
   "error": {
     "code": "ENGINE_CLI_NOT_FOUND",
     "message": "Engine CLI not found. Repo root not configured.",
-    "hint": "Run 'endstate bootstrap -RepoRoot <path>' or configure Engine path in Settings."
+    "hint": "Run 'endstate bootstrap' or configure Engine path in Settings."
   }
 }
 ```
@@ -65,24 +65,15 @@ This document defines the invariants for capture operations and their artifact o
 
 | Code | Cause | Remediation |
 |------|-------|-------------|
-| `ENGINE_CLI_NOT_FOUND` | Repo root not configured or CLI path invalid | Run `endstate bootstrap -RepoRoot <path>` or configure in Settings |
+| `ENGINE_CLI_NOT_FOUND` | Repo root not configured or CLI path invalid | Run `endstate bootstrap` or configure in Settings |
 | `MANIFEST_WRITE_FAILED` | Disk full, permissions, or capture subprocess failure | Check disk space and permissions |
 | `CAPTURE_BLOCKED` | Guardrail blocked operation (e.g., non-sanitized write to examples) | Use correct flags or output path |
 | `CAPTURE_FAILED` | Generic capture failure | Check engine logs |
 
 ## Verification
 
-To verify these invariants:
-
-```powershell
-# Test INV-CAPTURE-1: CLI not found
-$env:ENDSTATE_PROVISIONING_CLI = "C:\nonexistent\cli.ps1"
-.\bin\endstate.ps1 capture --json
-# Expected: success=false, error.code=ENGINE_CLI_NOT_FOUND
-
-# Test INV-CAPTURE-2: Manifest existence
-# (Requires mocking Invoke-ProvisioningCli to not create file)
-```
+- INV-CAPTURE-1, INV-CAPTURE-3 and INV-CAPTURE-4 are rules for a client, because an engine that is not there cannot answer. Check them in the client.
+- INV-CAPTURE-2 is a rule for the engine. `endstate capture` looks at the manifest after it has written it, and gives the error when the file is missing or empty. No automatic test covers this error.
 
 ### INV-CAPTURE-5: Bundle Output
 
@@ -92,8 +83,14 @@ $env:ENDSTATE_PROVISIONING_CLI = "C:\nonexistent\cli.ps1"
 - `.endstate` is the same zip container under a first-class extension — renaming it to `.zip` and opening it in any archiver is supported and deliberate. The legacy `.zip` extension is accepted as input forever.
 - An explicit `--out` that already names a bundle (`.endstate` or `.zip`, case-insensitive) is honoured exactly as given
 - Zip contains at minimum: `manifest.jsonc` + `metadata.json`
+- Before a new save gets its place, the engine prepares a restore of it, as `restore` and `apply` do before they change anything, for the system of the save. This changes nothing on the computer. When they would refuse the save as a whole, the command fails with the reason, the new save is not written, and an earlier one at that place stays byte for byte. When the engine cannot make the check, for example because the disk is full, the result is the same, and the error names that cause and no refusal. This holds for each command that writes a save: every form of `capture`, `saves refresh`, the daily run, and `saves keep`, which checks the file of the person before it keeps it, also when the kept copy is that file unchanged. A run of the module validation does not do this, because it restores its save itself
 - Config payloads are automatically bundled when config modules match captured apps
-- Sensitive files (listed in `module.secrets.files`) are NEVER included in the zip, except through a link: when a person put a link to such a file into a folder that the module captures or in place of a file that it captures, the content behind the link can be in the zip
+- The makers and the icons of the apps are in `app-looks/`, when this computer or the earlier save of `--update` has any (`profile-contract.md`). A missing icon is no failure
+- Sensitive files (listed in `module.secrets.files`) are NEVER included in the zip. The engine opens a file, asks the system which file that is and where it lies, and copies from that same open file. So a link counts as the file that it leads to, in a folder that the module captures and in place of a file that it captures. A listed file stays out under each of its names: also when the listed name is itself a link, under a hard link, and when a pattern matches a name that only a link to a folder reaches. For a listed link that leads to no file at that moment, the place that it names stays out. When a listed link leads to another folder that the module captures, that folder stays out and a warning names it. A copy of its content under a name that nothing lists is a file of its own. A file that the system cannot tell from others is left out, and a warning names it. In a pattern, `**` stands for any number of folders, also for none, and `*` for a part of one name. A pattern with `**` and no other wildcard also withholds a copy whose longer name has the name of the pattern in it, such as `login.json.old`. A `*` elsewhere in the pattern turns that off, so an author writes the name with a `*` on both sides. A pattern that matches a folder withholds all that lies below it, with a wildcard and without one
+- For a pattern with `**` or without a root, the engine looks through the folders that the module captures, or through the folder that the pattern names before the `**`, once per module and capture. So such a pattern should name a folder of the app and not a whole home folder. The search goes through links to folders too, and behind such links it ends for each module after 300,000 names or 30 seconds. Then the engine cannot say what is private, so it leaves out the settings that it cannot judge, and a warning names them and the link. On Windows the search looks at a network share only when captured settings of the module lie on that share, with the same limit, and it looks at no other share that a link leads to
+- A pattern can use the variables of the engine, such as `${home}` and `${xdg.config}`, and those of an app that was found, such as `${instance.root}`. The value counts letter by letter, also when it has a `[` or a `*`. A pattern with an app variable without a value, or with a `${name}` that neither the engine nor the environment knows, refuses the settings of the module or of the config set. An engine variable of another system names nothing here
+- For what `capture --update` takes over from an earlier save, names and places count, with the patterns of now. Which file it is on this computer, and which other names lead to it, do not count there. An update with `--only` keeps a listed file of an app that it does not name, and a warning names the file; see **Updating a Save (`capture --update`)** in `cli-json-contract.md`
+- A file that a pattern in `capture.excludeGlobs` matches below a captured folder is not in the zip. A pattern of several names can begin with the last names of the captured folder itself. Only names without a wildcard can stand for that folder. For a link, `excludeGlobs` and `includeGlobs` count at the place that it leads to as well
 - A capture containing any schema-v2 config set uses bundle metadata schema `2.0` and embedded manifest version `2`
 - Generation-aware payloads exist only under `configs/<captureId>/` and are referenced only by `configCaptures[]`; they never receive a flat restore entry
 

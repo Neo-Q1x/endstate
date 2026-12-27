@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.after-effects",
-  "moduleRevision": "da058f07328ea7c072f8d45a399ed68d153298e40627fe17b6fb703cb454c523",
+  "moduleRevision": "47efe258fb7e35ae7bbe077e6519970bb352694382939df011638fe9649e94c7",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c90982cfec29",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/after-effects/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "4d82e8cd2efb860c0013de07cc5d29e583fd6942fd2709e021a7e331524d9777"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c90982cfec292098a7282e69ffc1286ec7e5ddb7ac05bc8b239cab45e38ed7eb"
+        }
       }
     ]
   },

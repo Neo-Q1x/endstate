@@ -1,15 +1,16 @@
 {
   // Config Module: Gradle
-  // Provides verify/restore/capture configuration for the Gradle build tool
-  // Curated module - captures user-level build configuration from the Gradle User Home
-  // (~/.gradle), excludes all caches, daemon logs, downloaded JDKs and wrapper dists.
+  // Build tool. Its options and init scripts can hold a login, so "secrets" keeps them out
+  // of a save. The restore serves saves of earlier versions.
 
   "id": "apps.gradle",
   "displayName": "Gradle",
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Gradle.Gradle"],
+    // Winget has no package of it
+    "winget": [],
+    "chocolatey": ["gradle"],
     "exe": ["gradle.bat", "gradle.exe"],
     "pathExists": ["%USERPROFILE%\\.gradle"]
   },
@@ -19,6 +20,22 @@
     // Note: ~/.gradle is created on first build; user-level config files are optional.
     // Verify only checks that Gradle is installed, not that config exists.
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "gradle", "driver": "chocolatey" }
+    },
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "gradle" },
+      "equivalents": { "apt": ["gradle"], "pacman": ["gradle"] },
+      "verify": [
+        { "type": "command-exists", "command": "gradle" }
+      ]
+    }
+  },
 
   "restore": [
     {
@@ -84,9 +101,9 @@
       "%USERPROFILE%\\.gradle\\init.gradle.kts",
       "%USERPROFILE%\\.gradle\\init.d"
     ],
-    "warning": "The Gradle User Home is the conventional place to store plaintext repository credentials (e.g. repoUser/repoPassword) and signing-key passwords in gradle.properties, and init scripts may inject credentials. Review these files before auto-restore and prefer environment variables for secrets.",
+    "warning": "gradle.properties is the usual place for the login of a repository and the password of a signing key, in plain text, and an init script can hold a login too. None of them is captured. Copy them yourself after a rebuild and keep them private.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures user-level Gradle build configuration from the Gradle User Home (~/.gradle): gradle.properties (JVM args, parallel/caching/daemon tuning) and global init scripts (init.gradle, init.gradle.kts, init.d/). Excludes all transient data - caches, daemon registry/logs, downloaded JDKs, and wrapper distributions. gradle.properties and init scripts may contain plaintext repository/signing credentials, so they are flagged as sensitive (warn-only) and should be reviewed before restore. Honors GRADLE_USER_HOME override; default location is %USERPROFILE%\\.gradle. Confidence: high - locations confirmed by official Gradle docs (directory_layout, build_environment, init_scripts)."
+  "notes": "Nothing is saved. Gradle keeps the options of a person in gradle.properties and in the init scripts (init.gradle, init.gradle.kts, init.d) of %USERPROFILE%\\.gradle. They often hold the login of a repository or the password of a signing key in plain text, so a save leaves them out. A save of an earlier version that has them still brings them back. Copy the files yourself to a new PC and keep them private. The caches, the downloaded JDKs and the wrappers come back with the first build. Confidence: high - locations confirmed by official Gradle docs (directory_layout, build_environment, init_scripts)."
 }

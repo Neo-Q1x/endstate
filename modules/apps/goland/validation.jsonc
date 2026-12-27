@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.goland",
-  "moduleRevision": "41d471d995954895d66e44c00a59c7aedcffb59c8195570bceaeb9cb2e1674b4",
+  "moduleRevision": "4e06c74486e5fa608080e0be3f217785e8e807977d276ff514c4382be2c6d020",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/goland/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "2bc8a69851f2926c9524a901ae75cf99548309b4fcfc1a2ffabf1758d00d3f9b"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

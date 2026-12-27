@@ -20,6 +20,15 @@
     { "type": "file-exists", "path": "%APPDATA%\\copyq\\copyq.ini" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "lossy",
+      "note": "In a Wayland session some features may not work. On GNOME with Wayland, the Flatpak of CopyQ 17.0.0 does not record what you copy: run `flatpak override --user --nosocket=wayland --env=QT_QPA_PLATFORM=xcb com.github.hluk.copyq` and restart CopyQ, or install CopyQ from your distribution and use its GNOME Shell extension.",
+      "install": { "ref": "com.github.hluk.copyq", "driver": "flatpak" },
+      "equivalents": { "apt": ["copyq"], "dnf": ["copyq"], "pacman": ["copyq"] }
+    }
+  },
+
   "restore": [
     {
       // Main settings file: general preferences, custom commands, shortcuts, tab layout
@@ -44,7 +53,7 @@
       // Primary settings: preferences, custom commands, keyboard shortcuts, tab configuration
       { "source": "%APPDATA%\\copyq\\copyq.ini", "dest": "apps/copyq/copyq.ini", "optional": true },
       // Custom theme files
-      { "source": "%APPDATA%\\copyq\\themes", "dest": "apps/copyq/themes", "optional": true }
+      { "source": "%APPDATA%\\copyq\\themes", "dest": "apps/copyq/themes", "optional": true, "across": { "linux": "~/.var/app/com.github.hluk.copyq/config/copyq/themes" } }
     ],
     "excludeGlobs": [
       // Clipboard history / tab data is session content (may contain copied passwords) - never capture
@@ -69,5 +78,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures CopyQ settings from %APPDATA%\\copyq: copyq.ini (preferences, custom commands, keyboard shortcuts, tab layout) and the themes folder. Clipboard history tab data (.dat files, items directory) is excluded because it may contain copied secrets. copyq.ini is restored via merge-ini to preserve any machine-local entries. Confidence: high - config directory (%APPDATA%\\copyq), copyq.ini, and themes confirmed by official CopyQ docs (FAQ/Backup) and multiple independent sources."
+  "notes": "Captures CopyQ settings from %APPDATA%\\copyq: copyq.ini (preferences, custom commands, keyboard shortcuts, tab layout) and the themes folder. Clipboard history tab data (.dat files, items directory) is excluded because it may contain copied secrets. copyq.ini is restored via merge-ini to preserve any machine-local entries. A save from Windows brings the themes to Linux, to ~/.var/app/com.github.hluk.copyq/config/copyq (https://github.com/hluk/CopyQ/blob/d2f24b4082/docs/faq.rst#L420-L422, https://github.com/hluk/CopyQ/blob/d2f24b4082/src/gui/theme.cpp#L751). copyq.ini stays. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: high - config directory (%APPDATA%\\copyq), copyq.ini, and themes confirmed by official CopyQ docs (FAQ/Backup) and multiple independent sources."
 }

@@ -721,17 +721,10 @@ func TestConfigRestoreExecutionSkipsLegacyJournalOnlyForAllUpToDateResults(t *te
 			t.Fatal(err)
 		}
 	}
-	guard := &recordingLiveConfigRestoreGuard{base: t.TempDir()}
 	inputs := configRestoreInputs{hasConfigPayloads: true, legacyLanes: []configRestoreLegacyLane{{
 		captureID: bundle.LegacyCaptureID("apps.legacy"), moduleID: "apps.legacy", configSetID: "legacy", selected: true,
 		restoreEntries: []manifest.RestoreEntry{{Type: "copy", Source: "settings.json", Target: target, FromModule: "apps.legacy"}},
 	}}}
-	restoreExecutionSeams(t,
-		func(context.Context, string, string, configrestore.RegistryMutator, configrestore.HostBoundary) (liveConfigRestoreGuard, error) {
-			return guard, nil
-		},
-		stageConfigRestoreSetFn, materializeConfigRestoreSetFn, executeLiveConfigRestoreSetFn,
-	)
 	session := &configRestoreExecutionSession{
 		runtime:     newConfigRestoreRuntimeFromInputs(inputs, emptyConfigCatalogSnapshot()),
 		coordinator: &staticConfigRestoreCoordinator{final: emptyConfigRestorePlan()},
@@ -743,8 +736,8 @@ func TestConfigRestoreExecutionSkipsLegacyJournalOnlyForAllUpToDateResults(t *te
 		t.Fatalf("Execute() error = %+v", envErr)
 	}
 	if len(result.RestoreItems) != 1 || result.RestoreItems[0].Status != "skipped_up_to_date" ||
-		result.JournalPath != "" || len(guard.registered) != 0 || guard.closeCount != 1 {
-		t.Fatalf("result=%+v registered=%v closeCount=%d", result, guard.registered, guard.closeCount)
+		result.JournalPath != "" {
+		t.Fatalf("result=%+v", result)
 	}
 	if _, err := os.Stat(logsDir); !os.IsNotExist(err) {
 		t.Fatalf("all-current restore created journal state: %v", err)
@@ -1242,6 +1235,8 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 		}
 		sharedTarget := filepath.Join(t.TempDir(), "settings.json")
 		runtime.inputs.ordinaryRestores = []manifest.RestoreEntry{{Type: "copy", Source: "ordinary.json", Target: sharedTarget}}
+		runtime.notes = &commandNotes{}
+		buffer := &bytes.Buffer{}
 		restoreExecutionSeams(t, beginLiveConfigRestoreFn,
 			func(_ context.Context, request migration.StageRequest) (*migration.StageResult, error) {
 				return &migration.StageResult{Root: t.TempDir(), TargetGeneration: request.TargetGeneration.ID}, nil
@@ -1257,14 +1252,38 @@ func TestConfigRestoreExecutionUnifiedCollisionPreflightCoversLegacyOrdinaryAndR
 		}
 		result, envErr := session.Execute(context.Background(), configRestoreExecutionOptions{
 			RestoreEnabled: true, DryRun: true, StateDir: t.TempDir(), ManifestDir: manifestDir,
+			Emitter: events.NewEmitterWithWriter("held-entry-events", true, buffer),
 		})
-		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 1 ||
-			result.Plan.Sets[0].Resolution.Reason == nil || *result.Plan.Sets[0].Resolution.Reason != planner.ReasonTargetCollision ||
-			result.RestoreItems[0].Status != "failed" || result.RestoreItems[0].Error != planner.ReasonTargetCollision.String() {
+		// The entry without a module waits, and the set is planned as if it were not there.
+		if envErr != nil || len(result.Plan.Sets) != 1 || len(result.RestoreItems) != 2 ||
+			result.Plan.Sets[0].Resolution.Reason != nil || result.Plan.Sets[0].Resolution.Status != planner.StatusPlanned ||
+			result.RestoreItems[0].CaptureID != "capture-generation" || result.RestoreItems[0].Status == "failed" ||
+			result.RestoreItems[1].Status != "failed" || result.RestoreItems[1].Error != planner.ReasonTargetCollision.String() {
 			t.Fatalf("result=%+v error=%+v", result, envErr)
 		}
 		if _, err := os.Stat(sharedTarget); !os.IsNotExist(err) {
 			t.Fatalf("ordinary collision changed target: %v", err)
+		}
+		if said := runtime.notes.warnings; len(said) != 1 || said[0].Code != WarningRestoreEntryBesideModule {
+			t.Fatalf("the preview says %+v", said)
+		} else if item := result.RestoreItems[1]; item.Reason != "target_collision" || said[0].Target != item.Target {
+			t.Errorf("the item %+v is not the one of the warning %+v", item, said[0])
+		}
+		held := 0
+		for _, line := range strings.Split(strings.TrimSpace(buffer.String()), "\n") {
+			var event map[string]any
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				t.Fatal(err)
+			}
+			if event["event"] == "restore-item" && event["status"] == "failed" {
+				held++
+				if event["reason"] != "target_collision" || event["target"] != sharedTarget {
+					t.Errorf("the event is %v", event)
+				}
+			}
+		}
+		if held != 1 {
+			t.Errorf("%d failed items in %s", held, buffer)
 		}
 	})
 

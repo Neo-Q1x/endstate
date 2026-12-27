@@ -92,7 +92,7 @@ func New() *Bootstrapper {
 		return realInstallWithIO(b, bs.InstallerStdin, bs.InstallerStdout, bs.InstallerStderr)
 	}
 	if runtime.GOOS == "linux" {
-		bs.useLinuxNix(newLinuxNixHost())
+		bs.useLinuxNix(linuxNixHostFn())
 	}
 	return bs
 }
@@ -254,7 +254,7 @@ func knownBinPaths(b Backend) []string {
 			"/home/linuxbrew/.linuxbrew/bin/brew", // Linuxbrew
 		}
 	case BackendNix:
-		return []string{"/nix/var/nix/profiles/default/bin/nix"} // Determinate default
+		return []string{installerNixPath}
 	case BackendChocolatey:
 		if programData := os.Getenv("ProgramData"); programData != "" {
 			return []string{filepath.Join(programData, "chocolatey", "bin", "choco.exe")}
@@ -310,7 +310,12 @@ func realVerify(b Backend) (bool, error) {
 
 // NixBinary returns the Nix client that the engine runs, or "" without one. The
 // presence check and the package backend share it, so they cannot disagree.
-func NixBinary() string { return resolveBin(BackendNix) }
+func NixBinary() string {
+	if runtime.GOOS == "linux" {
+		return linuxNixHostFn().client()
+	}
+	return resolveBin(BackendNix)
+}
 
 // resolveBin returns a runnable path for a backend's binary: PATH first, then the
 // known default locations (a just-installed backend may not be on PATH yet).

@@ -102,6 +102,19 @@ Canonical capture-time module snapshots live under `provenance/modules/` and are
 ### INV-BUNDLE-10: Mixed bundles keep lanes separate
 A manifest-v2 bundle may include explicitly identified schema-v1 flat payloads. Those remain `legacy_unverified` and may use the legacy consent/safety path, but cannot fill missing data or provide fallback for any `configCaptures[]` record.
 
+### INV-BUNDLE-11: A zip is unpacked within limits
+A zip can come from somebody else. The work, the memory, the number of files and folders and the disk space that it can cause are limited before they happen, whatever the zip says, and every zip that a capture can write passes.
+
+- Opening a zip refuses it when it has too many files and folders, too many unpacked bytes, a path that is too long, too deep or outside the zip, two files of one path, or a file where another entry needs a folder. Folders that only a path names count too. All commands give the same error for it.
+- The manifest and the metadata have a limit for their bytes and for their rows, which is checked before they are decoded. What all settings write together has the limits of the zip, because several can have one source. The folders on the way to their targets count too. Each path that a run expands has a limit for the expanded text.
+- A file for Home Manager that is not in the zip is left out with a warning, and the rest of the zip runs.
+- An extraction counts the bytes that come out and one block for each file and folder, stops before the disk is full, and removes what it unpacked when it fails.
+- A file that a restore reads into memory has a limit. One over it fails its entry or its config set and leaves the target as it was.
+- Capture refuses to write a zip that these limits refuse.
+- `profile validate` and `profile inspect` take the zip itself and give the errors of the other commands for it. `profile inspect` unpacks it below the state folder and removes the unpacked files.
+
+The list **Limits of a save** in `docs/contracts/cli-json-contract.md` has the numbers, and says which of them capture does not check.
+
 ## Metadata Schema
 
 Schema-v1-only bundle:

@@ -123,6 +123,9 @@ func RunBootstrap(flags BootstrapFlags) (interface{}, *envelope.Error) {
 	}, nil
 }
 
+// pathLine has no line for Windows, where bootstrap adds the folder to PATH itself.
+func pathLine(_, _, _ string) (string, bool) { return "", false }
+
 // isInUserPath checks whether dir is present in the current PATH environment
 // variable (case-insensitive on Windows).
 func isInUserPath(dir string) bool {

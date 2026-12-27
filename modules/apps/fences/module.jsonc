@@ -8,12 +8,19 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Stardock.Fences"],
+    "winget": ["Stardock.Fences.5", "Stardock.Fences.4"],
     "exe": ["Fences.exe"],
     "uninstallDisplayName": ["^Fences\\b", "^Stardock Fences"],
     "pathExists": [
       "%APPDATA%\\Stardock\\Fences"
     ]
+  },
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "Stardock.Fences.5", "driver": "winget" }
+    }
   },
 
   "verify": [

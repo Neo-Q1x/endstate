@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -401,10 +402,11 @@ var shippedCredentialRows = []shippedCredentialRow{
 	{
 		module: "cinema-4d",
 		credentialFiles: []credentialFile{
-			{`%APPDATA%\Maxon\Maxon Cinema 4D 2025_EXAMPLE\prefs\Cinema 4D.prf`, "help.maxon.net/c4d/en-us/Content/html/NETPREFS-PREF_TEAMRENDERGROUP.html.md: the security token of Team Render is a preference"},
+			{`%APPDATA%\Maxon\Maxon Cinema 4D 2025_1A2B3C4D\prefs\Cinema 4D.prf`, "help.maxon.net/c4d/en-us/Content/html/NETPREFS-PREF_TEAMRENDERGROUP.html.md: the security token of Team Render is a preference"},
 		},
 		portableFiles: []portableFile{
-			{`%APPDATA%\Maxon\Maxon Cinema 4D 2025_EXAMPLE\library\layout\example.l4d`, "Maxon help, layouts: the places of the windows"},
+			{`%APPDATA%\Maxon\Maxon Cinema 4D 2025_1A2B3C4D\library\layout\example.l4d`, "Maxon help, layouts: the places of the windows"},
+			{`%APPDATA%\Maxon\Maxon Cinema 4D 2025_1A2B3C4D\library\scripts\example.py`, "Cinema 4D Python SDK, Script Manager: .py"},
 		},
 	},
 	{
@@ -590,6 +592,14 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		portableValues: []portableValue{
 			{registryValue{`HKCU\Software\Illustrate\dBpoweramp\dMCCodec\FLAC`, "DMCUserFolderStr"}, "Winapp2 D.ini lists this value as the last output folder of the converter"},
+		},
+	},
+	{
+		module: "dbgate",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\.dbgate\connections.jsonl`, "dbgate/dbgate packages/api/src/controllers/connections.js:189: the connections with their passwords"},
+			{`%USERPROFILE%\.dbgate\settings.json`, "dbgate/dbgate packages/api/src/controllers/config.js: the options, and no source says that they never hold a login"},
+			{`%USERPROFILE%\.dbgate\license.key`, "dbgate/dbgate packages/api/src/controllers/config.js: the licence"},
 		},
 	},
 	{
@@ -886,6 +896,13 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "freefilesync",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\FreeFileSync\GlobalSettings.xml`, "FreeFileSync manual, FTP setup: a login that the person saved, encoded and not encrypted"},
+			{`%APPDATA%\FreeFileSync\LastRun.ffs_gui`, "FreeFileSync manual, FTP setup: a login that the person saved, encoded and not encrypted"},
+		},
+	},
+	{
 		module: "frostwire",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\.frostwire5\frostwire.props`, "frostwire/frostwire desktop/src/main/java/com/limegroup/gnutella/settings/ConnectionSettings.java:85 (proxy password), LimeProps.java:42 (file)"},
@@ -995,6 +1012,15 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 		namedKeys: []string{
 			`HKCU\Software\techPowerUp\GPU-Z`,
+		},
+	},
+	{
+		module: "gradle",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\.gradle\gradle.properties`, "Gradle user manual, declaring repositories: the user name and the password of a repository"},
+			{`%USERPROFILE%\.gradle\init.gradle`, "Gradle user manual, initialization scripts: a script can hold the login of a repository"},
+			{`%USERPROFILE%\.gradle\init.gradle.kts`, "Gradle user manual, initialization scripts: a script can hold the login of a repository"},
+			{`%USERPROFILE%\.gradle\init.d\example.gradle`, "Gradle user manual, initialization scripts: a script can hold the login of a repository"},
 		},
 	},
 	{
@@ -1108,7 +1134,7 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
-		module: "intellij-idea-ultimate",
+		module: "intellij-idea",
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\JetBrains\IntelliJIdea2026.1\options\proxy.settings.pwd`, "JetBrains/intellij-community platform/platform-api/src/com/intellij/util/net/HttpConfigurable.java:60"},
 			{`%APPDATA%\JetBrains\IntelliJIdea2026.1\options\security.xml`, "JetBrains/intellij-community@145 platform/platform-impl/src/com/intellij/ide/passwordSafe/impl/providers/masterKey/PasswordDatabase.java:38: the passwords of versions before 2016.2"},
@@ -1342,6 +1368,20 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "marktext",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\marktext\dataCenter.json`, "marktext/marktext src/main/dataCenter: the options of the picture upload; the token is in the store of the system"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\marktext\preferences.json`, "marktext/marktext src/main/preferences/schema.json: the options, with no field for a login"},
+			{`%APPDATA%\marktext\keybindings.json`, "marktext/marktext docs/KEYBINDINGS.md: the shortcuts"},
+			{`%APPDATA%\marktext\themes\export\example.css`, "marktext/marktext docs/EXPORT_THEMES.md: a theme for the export"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\marktext`,
+		},
+	},
+	{
 		module: "maven",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\.m2\settings.xml`, "apache/maven-site guide-deployment-security-settings.md:37"},
@@ -1352,6 +1392,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 		module: "maya",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\Documents\maya\2026\prefs\userPrefs.mel`, "byu-animation/byu-pipeline-tools maya-tools/shelf/scripts/sketchFab/Sketchfab_Uploader.py: sfApiToken as an option variable"},
+			{`%USERPROFILE%\Documents\maya\2026\ja_JP\prefs\userPrefs.mel`, noSource},
+			{`%USERPROFILE%\Documents\maya\2024-x64\prefs\userPrefs.mel`, noSource},
+			{`%USERPROFILE%\Documents\maya\8.5\prefs\userPrefs.mel`, noSource},
+			{`%USERPROFILE%\Documents\maya\2026\scripts\example\userPrefs.mel`, noSource},
+			{`%USERPROFILE%\Documents\maya\2026\scripts\backup\2025_userPrefs.mel`, noSource},
+			{`%USERPROFILE%\Documents\maya\2026\prefs\hotkeys\userPrefs.mel.old`, noSource},
 		},
 		portableFiles: []portableFile{
 			{`%USERPROFILE%\Documents\maya\2026\prefs\userHotkeys.mel`, "Maya help, preference files: the shortcuts"},
@@ -1565,11 +1611,21 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%APPDATA%\mpv\scripts\mpv-anilist-updater\anilistToken.txt`, "AzuredBlue/mpv-anilist-updater README.md"},
 			{`%APPDATA%\mpv\scripts\scrobble\lastfm_session.json`, "leaveret/mpv_scrobbler README.md, scrobble/main.lua"},
 			{`%APPDATA%\mpv\script-opts\trakt_config.json`, "dyphire/mpv-config archive/scripts/trakt-scrobble/main.lua:23, :380"},
+			{`%APPDATA%\mpv.net\mpv.conf`, "mpv.net manual, Config Folder: the options of mpv, with the same logins"},
+			{`%APPDATA%\mpv.net\settings.xml`, "mpv.net Settings.cs:16: the last files played"},
+			{`%APPDATA%\mpv.net\scripts\sponsorblock_shared\sponsorblock.txt`, "po5/mpv_sponsorblock sponsorblock.lua:97: the private user ID"},
+			{`%APPDATA%\mpv.net\scripts\mpv-anilist-updater\anilistToken.txt`, "AzuredBlue/mpv-anilist-updater README.md"},
+			{`%APPDATA%\mpv.net\script-opts\trakt_config.json`, "dyphire/mpv-config archive/scripts/trakt-scrobble/main.lua:23, :380"},
 		},
 		portableFiles: []portableFile{
 			{`%APPDATA%\mpv\input.conf`, "mpv manual, input.conf: a key and its command on each line"},
 			{`%APPDATA%\mpv\scripts\example.lua`, "mpv manual, Lua scripting: a script of the person"},
 			{`%APPDATA%\mpv\script-opts\osc.conf`, "mpv manual, script options: the options of one script"},
+			{`%APPDATA%\mpv.net\input.conf`, "mpv.net manual, Config Folder: the keys"},
+			{`%APPDATA%\mpv.net\global-input.conf`, "mpv.net manual, Input and context menu: the keys for the whole computer"},
+			{`%APPDATA%\mpv.net\mpvnet.conf`, "mpv.net App.cs:134: a fixed list of options of the player"},
+			{`%APPDATA%\mpv.net\scripts\example.lua`, "mpv.net manual, Config Folder: a script of the person"},
+			{`%APPDATA%\mpv.net\script-opts\osc.conf`, "mpv.net manual, Config Folder: the options of one script"},
 		},
 	},
 	{
@@ -1928,6 +1984,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "plex",
+		credentialValues: []credentialValue{
+			{registryValue{`HKCU\Software\Plex, Inc.\Plex Media Server`, "PlexOnlineToken"}, "Plex support, advanced hidden server settings: the key of the settings, with the token of the account"},
+		},
+	},
+	{
 		module: "pnpm",
 		credentialFiles: []credentialFile{
 			{`%LOCALAPPDATA%\pnpm\config\config.yaml`, "pnpm.io/npmrc: _auth with authToken"},
@@ -2049,18 +2111,18 @@ var shippedCredentialRows = []shippedCredentialRow{
 	{
 		module: "pycharm",
 		credentialFiles: []credentialFile{
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\proxy.settings.pwd`, "JetBrains/intellij-community platform/platform-api/src/com/intellij/util/net/HttpConfigurable.java:60"},
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\security.xml`, "JetBrains/intellij-community@145 platform/platform-impl/src/com/intellij/ide/passwordSafe/impl/providers/masterKey/PasswordDatabase.java:38: the passwords of versions before 2016.2"},
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\github.xml`, noSource},
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\llm.mcpServers.xml`, "PrismorSec/prismor prismor/runtime/inventory/collectors/mcp_files.py:51: env and headers of a server"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\proxy.settings.pwd`, "JetBrains/intellij-community platform/platform-api/src/com/intellij/util/net/HttpConfigurable.java:60"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\security.xml`, "JetBrains/intellij-community@145 platform/platform-impl/src/com/intellij/ide/passwordSafe/impl/providers/masterKey/PasswordDatabase.java:38: the passwords of versions before 2016.2"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\github.xml`, noSource},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\llm.mcpServers.xml`, "PrismorSec/prismor prismor/runtime/inventory/collectors/mcp_files.py:51: env and headers of a server"},
 		},
 		portableFiles: []portableFile{
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\editor.xml`, "JetBrains intellij-community EditorSettingsExternalizable: editor behaviour"},
-			{`%APPDATA%\JetBrains\PyCharm2026.1\options\windows\keymap.xml`, "JetBrains intellij-community KeymapManagerImpl: the chosen keymap, in the folder of the system"},
-			{`%APPDATA%\JetBrains\PyCharm2026.1\keymaps\example.xml`, "JetBrains intellij-community KeymapManagerImpl: a keymap of the person"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\editor.xml`, "JetBrains intellij-community EditorSettingsExternalizable: editor behaviour"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\options\windows\keymap.xml`, "JetBrains intellij-community KeymapManagerImpl: the chosen keymap, in the folder of the system"},
+			{`%APPDATA%\JetBrains\PyCharmCE2025.2\keymaps\example.xml`, "JetBrains intellij-community KeymapManagerImpl: a keymap of the person"},
 		},
 		namedFolders: []string{
-			`%APPDATA%\JetBrains\PyCharm2026.1\options`,
+			`%APPDATA%\JetBrains\PyCharmCE2025.2\options`,
 		},
 	},
 	{
@@ -2086,6 +2148,12 @@ var shippedCredentialRows = []shippedCredentialRow{
 			{`%LOCALAPPDATA%\qBittorrent\qBittorrent.ini`, "qbittorrent/qBittorrent src/base/net/proxyconfigurationmanager.cpp:44, src/base/preferences.cpp:638: the proxy password and the web password"},
 			{`%LOCALAPPDATA%\qBittorrent\rss\feeds.json`, "qbittorrent/qBittorrent src/base/rss/rss_session.cpp:58: a feed address can hold a passkey"},
 			{`%APPDATA%\qBittorrent\qBittorrent.ini`, "qbittorrent/qBittorrent src/base/net/proxyconfigurationmanager.cpp:44, src/base/preferences.cpp:638: the proxy password and the web password"},
+		},
+	},
+	{
+		module: "qownnotes",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\PBE\QOwnNotes\QOwnNotes.ini`, "pbek/QOwnNotes src/entities/cloudconnection.cpp: the login of the Nextcloud connection"},
 		},
 	},
 	{
@@ -2146,6 +2214,14 @@ var shippedCredentialRows = []shippedCredentialRow{
 			`%APPDATA%\REAPER`,
 			`%APPDATA%\REAPER\Effects`,
 			`%APPDATA%\REAPER\Scripts`,
+		},
+	},
+	{
+		module: "redisinsight",
+		credentialFiles: []credentialFile{
+			{`%USERPROFILE%\.redis-insight\redisinsight.db`, "redis/RedisInsight redisinsight/api/config/production.ts: the database of the connections, with their passwords and keys"},
+			{`%USERPROFILE%\.redis-insight\client_certificates\example.key`, "redis/RedisInsight redisinsight/api/config/production.ts: the private keys of the connections"},
+			{`%USERPROFILE%\.redisinsight-app\redisinsight.db`, "redis/RedisInsight redisinsight/api/config/production.ts: the folder of earlier versions"},
 		},
 	},
 	{
@@ -2353,6 +2429,24 @@ var shippedCredentialRows = []shippedCredentialRow{
 		},
 	},
 	{
+		module: "sigma-file-manager",
+		credentialFiles: []credentialFile{
+			{`%APPDATA%\com.sigma-file-manager.app\user-data\user-extensions.json`, "aleksey-hoffman/sigma-file-manager v2.3.0 src/modules/extensions/api/create-storage-api.ts: the values that an extension keeps"},
+			{`%APPDATA%\com.sigma-file-manager.app\user-data\extensions.json`, "aleksey-hoffman/sigma-file-manager v2.3.0 src-shared/user-storage-files.json: the earlier name of user-extensions.json"},
+			{`%APPDATA%\com.sigma-file-manager.app\user-data\user-extensions.json.backup`, "aleksey-hoffman/sigma-file-manager v2.3.0 src-tauri/src/startup_storage_bootstrap.rs: the copy of each file that loads"},
+		},
+		portableFiles: []portableFile{
+			{`%APPDATA%\com.sigma-file-manager.app\user-data\user-settings.json`, "aleksey-hoffman/sigma-file-manager v2.3.0 src/types/user-settings.ts: the options, with no field for a login"},
+			{`%APPDATA%\com.sigma-file-manager.app\user-data\user-workspaces.json`, "aleksey-hoffman/sigma-file-manager v2.3.0 src/types/workspaces.ts: the names, tabs and actions of the workspaces"},
+			{`%APPDATA%\Sigma file manager\app storage\settings.json`, "aleksey-hoffman/sigma-file-manager v1.7.0 src/store.js: the options of version 1"},
+			{`%APPDATA%\Sigma file manager\app storage\notes.json`, "aleksey-hoffman/sigma-file-manager v1.7.0 src/store.js: the notes of the person"},
+		},
+		namedFolders: []string{
+			`%APPDATA%\com.sigma-file-manager.app\user-data`,
+			`%APPDATA%\Sigma file manager\app storage`,
+		},
+	},
+	{
 		module: "smplayer",
 		credentialFiles: []credentialFile{
 			{`%USERPROFILE%\.smplayer\smplayer.ini`, "smplayer-dev/smplayer src/preferences.cpp:1145, src/findsubtitles/findsubtitlesconfigdialog.cpp:41: the proxy password and the login of the subtitle service"},
@@ -2371,7 +2465,6 @@ var shippedCredentialRows = []shippedCredentialRow{
 	{
 		module: "snipaste",
 		portableFiles: []portableFile{
-			{`%LOCALAPPDATA%\Snipaste\config.ini`, "moonfruit/macOSenv preferences/snipaste/config.ini: the options, the shortcuts and the commands of the person"},
 			{`%LOCALAPPDATA%\Packages\45479liulios.17062D84F7C46_p7pnf6hceqser\LocalState\config.ini`, "moonfruit/macOSenv preferences/snipaste/config.ini: the options, the shortcuts and the commands of the person"},
 		},
 	},
@@ -2516,6 +2609,8 @@ var shippedCredentialRows = []shippedCredentialRow{
 		credentialFiles: []credentialFile{
 			{`%APPDATA%\Thunderbird\Profiles\example.default-release\logins.json`, "Mozilla Support, profiles in Thunderbird: the saved logins"},
 			{`%APPDATA%\Thunderbird\Profiles\example.default-release\key4.db`, "Mozilla Support, profiles in Thunderbird: the key of the saved logins"},
+			{`%APPDATA%\Thunderbird\Profiles\example.default-release\prefs.js`, "Thunderbird calendar documentation: calendar.registry.<id>.uri, also a secret address"},
+			{`%APPDATA%\Thunderbird\Profiles\example.default-release\user.js`, "it takes each option of prefs.js"},
 		},
 	},
 	{
@@ -3248,10 +3343,16 @@ func captureInventedMachine(t *testing.T, shipped *modules.Module, row shippedCr
 // behind in each.
 func plansOfEveryGeneration(module *modules.Module, machine string) []ConfigSetCapturePlan {
 	instance := modules.ConfigInstance{ID: "installed", ModuleID: module.ID, DetectorID: "installed", Version: modules.NewVersionEvidence("1.0")}
-	if detector := module.Config.InstanceDetectors[0]; detector.Type == "path" {
+	if module.Config.InstanceDetectors[0].Type == "path" {
 		// The app has a folder for each version, and the invented machine has one.
-		if folders, _ := filepath.Glob(pathOnMachine(detector.Glob, machine)); len(folders) == 1 {
-			instance.Root = folders[0]
+		for _, detector := range module.Config.InstanceDetectors {
+			folders, _ := filepath.Glob(pathOnMachine(detector.Glob, machine))
+			folders = slices.DeleteFunc(folders, func(folder string) bool {
+				return detector.VersionPattern != "" && !regexp.MustCompile(detector.VersionPattern).MatchString(filepath.Base(folder))
+			})
+			if len(folders) == 1 {
+				instance.Root = folders[0]
+			}
 		}
 		instance.Evidence = modules.InstanceEvidence{Type: "path", Path: instance.Root}
 	} else {
@@ -3284,10 +3385,6 @@ func matchingMarkers(kind string, values []registryValue, wanted registryValue) 
 // moduleOnMachine gives the file declarations of a shipped module the folders
 // of an invented machine. The engine expands %NAME% only on Windows; with the
 // expansion done here, one collector run is the same on every platform.
-//
-// The engine takes nothing from a source with a wildcard today. Here a wildcard
-// follows the one folder that it matches, so a module that names too much fails
-// before the engine learns to follow it.
 func moduleOnMachine(shipped *modules.Module, machine string) *modules.Module {
 	module := *shipped
 	module.Capture = captureOnMachine(shipped.Capture, machine)
@@ -3322,8 +3419,9 @@ func captureOnMachine(shipped *modules.CaptureDef, machine string) *modules.Capt
 	capture.Files = slices.Clone(shipped.Files)
 	for index := range capture.Files {
 		source := pathOnMachine(capture.Files[index].Source, machine)
-		if matches, _ := filepath.Glob(source); len(matches) == 1 {
-			source = matches[0]
+		if below, inInstance := strings.CutPrefix(source, "${instance.root}"); inInstance {
+			// The folder that the module finds on the machine.
+			source = "${instance.root}" + strings.ReplaceAll(below, `\`, "/")
 		}
 		capture.Files[index].Source = source
 	}

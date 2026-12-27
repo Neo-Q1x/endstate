@@ -40,7 +40,7 @@ func TestPlanNamesWindowsSettingsThatAreNotCarried(t *testing.T) {
 			if only == "" && len(want) == 0 {
 				t.Fatal("the dry run names nothing")
 			}
-			if !slices.Equal(got, want) {
+			if !slices.EqualFunc(got, want, sameWarning) {
 				t.Errorf("--only %q: plan = %+v, dry run = %+v", only, got, want)
 			}
 			if rows := plan.(*PlanResult).RestoreEntries; len(rows) != 1 {

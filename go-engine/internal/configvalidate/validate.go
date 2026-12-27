@@ -98,17 +98,16 @@ func validateOne(target string, definition modules.ValidationDef) error {
 		}
 		return nil
 	case "file-exists":
-		_, err := readRegularFile(target)
-		return err
+		return checkRegularFile(target)
 	case "json-parse":
-		data, err := readRegularFile(target)
+		data, err := readRegularFile(target, configdoc.OwnJSON)
 		if err != nil {
 			return err
 		}
 		_, err = configdoc.ParseJSON(data)
 		return mapDocumentError(err)
 	case "json-path-exists":
-		data, err := readRegularFile(target)
+		data, err := readRegularFile(target, configdoc.OwnJSON)
 		if err != nil {
 			return err
 		}
@@ -125,14 +124,14 @@ func validateOne(target string, definition modules.ValidationDef) error {
 		}
 		return nil
 	case "ini-parse":
-		data, err := readRegularFile(target)
+		data, err := readRegularFile(target, configdoc.OwnLines)
 		if err != nil {
 			return err
 		}
 		_, err = configdoc.ParseINI(data)
 		return mapDocumentError(err)
 	case "ini-key-exists":
-		data, err := readRegularFile(target)
+		data, err := readRegularFile(target, configdoc.OwnLines)
 		if err != nil {
 			return err
 		}
@@ -183,18 +182,25 @@ func validateDefinition(definition modules.ValidationDef) error {
 	}
 }
 
-func readRegularFile(target string) ([]byte, error) {
+func checkRegularFile(target string) error {
 	info, err := os.Lstat(target)
 	if os.IsNotExist(err) {
-		return nil, fail(CodePathNotFound, err)
+		return fail(CodePathNotFound, err)
 	}
 	if err != nil {
-		return nil, fail(CodeIO, err)
+		return fail(CodeIO, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fail(CodeUnsupportedFileType, fmt.Errorf("validation target is not a regular file"))
+		return fail(CodeUnsupportedFileType, fmt.Errorf("validation target is not a regular file"))
 	}
-	data, _, err := safepath.ReadRegularFile(target)
+	return nil
+}
+
+func readRegularFile(target string, limit configdoc.Limit) ([]byte, error) {
+	if err := checkRegularFile(target); err != nil {
+		return nil, err
+	}
+	data, _, err := limit.Read(target)
 	if err != nil {
 		code, mapped := mapPathError(err)
 		return nil, fail(code, mapped)

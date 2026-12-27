@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.intellij-idea",
-  "moduleRevision": "deb70f2cb042a61224f87adcb674c05f50c2d139c5405b603a7e99fbe42ba191",
+  "moduleRevision": "625f553966270c31951f21f85005877c7d8f0d82f46ceb6e6e6de0f3729e72c2",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/intellij-idea/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "a4d5865a99fac19c4a1bc39a016dff84315e4c925a7cf8ebad3c03fc0d8232b5"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

@@ -21,7 +21,7 @@ import (
 // same bytes in the three releases, of every module that saved a config set there.
 const releasedModules = "testdata/released-modules"
 
-var windowsPlace = regexp.MustCompile(`"%([A-Z]+)%[^"]*"`)
+var windowsPlace = regexp.MustCompile(`"(?:%([A-Z]+)%|\$\{instance\.root\})[^"]*"`)
 
 // releasedModule reads a module whose paths this system can open. The save and the
 // catalogue name its definitions by the fingerprints of the file itself.

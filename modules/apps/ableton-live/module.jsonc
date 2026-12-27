@@ -1,7 +1,7 @@
 {
   // Config Module: Ableton Live
   // Provides verify/restore/capture configuration for Ableton Live (DAW)
-  // Curated module - captures preferences and User Library presets
+  // Curated module - captures the presets and the defaults of the User Library
 
   "id": "apps.ableton-live",
   "displayName": "Ableton Live",
@@ -17,18 +17,12 @@
     ]
   },
 
+  // The one folder that the settings of this module go to
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Ableton\\Live*\\Preferences.cfg" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Ableton\\User Library" }
   ],
 
   "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/ableton-live/Preferences.cfg",
-      "target": "%APPDATA%\\Ableton\\Live*\\Preferences.cfg",
-      "backup": true,
-      "optional": true
-    },
     {
       "type": "copy",
       "source": "./payload/apps/ableton-live/User Library/Presets",
@@ -47,7 +41,6 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Ableton\\Live*\\Preferences.cfg", "dest": "apps/ableton-live/Preferences.cfg", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Ableton\\User Library\\Presets", "dest": "apps/ableton-live/User Library/Presets", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Ableton\\User Library\\Defaults", "dest": "apps/ableton-live/User Library/Defaults", "optional": true }
     ],
@@ -70,7 +63,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Ableton Live preferences and User Library presets/defaults. Config folder is version-specific (%APPDATA%\\Ableton\\Live<version>\\). Samples directory excluded (large audio files). Undo data and crash recovery excluded. Installed manually (no winget ID).",
+  "notes": "Captures the presets and the defaults of the User Library from %USERPROFILE%\\Documents\\Ableton\\User Library. The options of Live are not captured: their folder has the version in its name (%APPDATA%\\Ableton\\Live <version>), the file Preferences.cfg is binary, and no public page of Ableton that could be read says what it holds. Set the options, the audio device and the folders again on a new PC. A User Library that you moved to another folder is not found. Samples are excluded (large audio files), and so are undo data and crash recovery. The authorization is not captured; authorize Live again. Installed manually (no winget ID).",
 
   "curation": {
     "seed": {

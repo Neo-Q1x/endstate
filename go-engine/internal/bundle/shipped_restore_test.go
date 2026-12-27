@@ -47,10 +47,17 @@ func TestEarlierCapturesRestoreTheSame(t *testing.T) {
 	if len(captures) == 0 {
 		t.Fatal("the record holds no capture")
 	}
+	// A run reads the catalogue, which also holds the places that a module had
+	// in an earlier release.
+	shipped, err := modules.GetCatalog(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, capture := range captures {
-		catalog := map[string]*modules.Module{
-			capture.Module: loadShippedApp(t, strings.TrimPrefix(capture.Module, "apps.")),
+		if shipped[capture.Module] == nil {
+			t.Fatalf("the catalogue has no %s", capture.Module)
 		}
+		catalog := map[string]*modules.Module{capture.Module: shipped[capture.Module]}
 		for _, host := range []string{"windows", "linux", "darwin"} {
 			t.Run(capture.Module+"/from "+capture.CapturedOn+"/on "+host, func(t *testing.T) {
 				wantRestore, wantVerify := capture.RestoredOn[host], capture.VerifiedOn[host]
@@ -64,10 +71,12 @@ func TestEarlierCapturesRestoreTheSame(t *testing.T) {
 					Verify:  slices.Clone(capture.Verify),
 				}
 
+				takeAcross(mf, catalog[capture.Module], capture.CapturedOn, host)
 				ProjectConfigForHost(mf, catalog, host)
 
 				for _, want := range wantRestore {
 					if !slices.ContainsFunc(mf.Restore, func(got manifest.RestoreEntry) bool {
+						got.Place = "" // where the entry came from, and not in the record
 						return reflect.DeepEqual(got, want)
 					}) {
 						t.Errorf("this entry is not restored any more: %+v\nentries now: %+v", want, mf.Restore)
@@ -77,6 +86,22 @@ func TestEarlierCapturesRestoreTheSame(t *testing.T) {
 					t.Errorf("checks are %+v, and were %+v", mf.Verify, wantVerify)
 				}
 			})
+		}
+	}
+}
+
+// takeAcross gives mf the entries that a run on host makes from the across places of module
+// before the projection. The tests of the commands show that a run makes them.
+func takeAcross(mf *manifest.Manifest, module *modules.Module, from, host string) {
+	if from != modules.PlatformWindows || host == modules.PlatformWindows {
+		return // such a save names no system, and only its entries for Windows say where they are from
+	}
+	for _, crossing := range module.CrossingsBetween(from, host) {
+		for i, entry := range mf.Restore {
+			if modules.SameTargetText(from, crossing.On(from), targetOf(entry)) {
+				to := crossing.On(host)
+				mf.Restore[i].Type, mf.Restore[i].Target, mf.Restore[i].Place = to.Type, to.Target, to.Target
+			}
 		}
 	}
 }
@@ -123,6 +148,7 @@ var commandsOnPath = map[string][]string{
 	"cursor":             {"cursor"},
 	"bash-profile":       {"bash"},
 	"gpg4win":            {"gpg"},
+	"gradle":             {"gradle"},
 	"helix":              {"hx"},
 	"npm":                {"npm"},
 	"powershell-profile": {"pwsh"},
@@ -192,7 +218,10 @@ var checksKeptForEarlierSaves = map[string]string{
 // at its first use. The default install puts the program in the folder of one
 // person or of all, so no path of the program is sure.
 var fileThatTheAppWrites = map[string]string{
-	"okular": `%LOCALAPPDATA%\okularrc`,
+	"okular":             `%LOCALAPPDATA%\okularrc`,
+	"freefilesync":       `%APPDATA%\FreeFileSync\GlobalSettings.xml`,
+	"marktext":           `%APPDATA%\marktext\preferences.json`,
+	"sigma-file-manager": `%APPDATA%\com.sigma-file-manager.app\user-data\user-settings.json`,
 }
 
 func holdsOnMachine(t *testing.T, verify modules.VerifyDef, restore modules.RestoreDef, machine string) bool {

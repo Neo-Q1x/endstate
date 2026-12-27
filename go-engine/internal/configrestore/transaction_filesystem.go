@@ -440,8 +440,9 @@ func runAfterTransactionMutation(afterMutation func() error) error {
 // and removes the parents the restore created. A created parent that now holds
 // entries the restore did not write stays in place; it is returned as
 // keptParent so the caller can report it. replaceAny also replaces a file, folder or registry
-// value whose state neither the restore nor its undo is known to have written.
-func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator, replaceAny bool) (keptParent string, err error) {
+// value whose state neither the restore nor its undo is known to have written. leaveSame does not
+// write the files of a folder that already are as recorded, since another program can hold one open.
+func rollbackTransactionAction(ctx context.Context, action JournalAction, registry RegistryMutator, replaceAny, leaveSame bool) (keptParent string, err error) {
 	if action.Kind == ActionDesktopValue {
 		return "", rollbackDesktopAction(ctx, action)
 	}
@@ -457,7 +458,7 @@ func rollbackTransactionAction(ctx context.Context, action JournalAction, regist
 		return "", err
 	}
 	if classification != rollbackStatePrior {
-		if err := restoreFilesystemPrior(ctx, action.Target, action.Prior.BackupPath, prior, current); err != nil {
+		if err := restoreFilesystemPrior(ctx, action.Target, action.Prior.BackupPath, prior, current, leaveSame); err != nil {
 			return "", err
 		}
 	}
@@ -470,6 +471,7 @@ func restoreFilesystemPrior(
 	backupPath string,
 	prior filesystemState,
 	current filesystemState,
+	leaveSame bool,
 ) error {
 	switch prior.Kind {
 	case StateAbsent:
@@ -509,7 +511,10 @@ func restoreFilesystemPrior(
 		if err := removeDesiredOnlyFilesystemEntries(ctx, target, current, prior); err != nil {
 			return err
 		}
-		return restoreRecordedDirectory(ctx, backupPath, target, prior)
+		if !leaveSame {
+			current = filesystemState{}
+		}
+		return restoreRecordedDirectory(ctx, backupPath, target, prior, current)
 	default:
 		return fmt.Errorf("unsupported prior filesystem state %q", prior.Kind)
 	}
@@ -552,10 +557,14 @@ func restoreRecordedDirectory(
 	backupRoot string,
 	targetRoot string,
 	prior filesystemState,
+	current filesystemState,
 ) error {
 	paths := sortedFilesystemPaths(prior.Entries)
 	for _, relative := range paths {
 		entry := prior.Entries[relative]
+		if entry.Kind == StateFile && current.Entries[relative] == entry {
+			continue
+		}
 		target := targetRoot
 		backup := backupRoot
 		if relative != "." {

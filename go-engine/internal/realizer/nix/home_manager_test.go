@@ -5,6 +5,7 @@ package nix
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -88,6 +89,29 @@ func TestActivateHome_UnresolvedInput(t *testing.T) {
 	}
 	if !strings.Contains(rerr.Raw, "does not provide attribute") {
 		t.Errorf("raw text not retained in Err.Raw: %q", rerr.Raw)
+	}
+}
+
+// A name with a dot is one name of the configuration, for the activation and for its files.
+func TestPrepareHomeAsksForANameWithADotAsOneName(t *testing.T) {
+	for name, want := range map[string]string{"a.person": `"a.person"`, "person": "person"} {
+		if got := homeAttribute(name); got != want {
+			t.Errorf("%s: %s", name, got)
+		}
+		var asked [][]string
+		b := &Backend{Profile: filepath.Join(t.TempDir(), "profile"), Run: func(args ...string) ([]byte, []byte, int, error) {
+			asked = append(asked, args)
+			data, _ := nativeResolutionFixture(args)
+			return data, nil, 0, nil
+		}}
+		_, _ = b.PrepareHome("github:example/config#"+name, false)
+		b.FinalizePreparation(false)
+		text := fmt.Sprint(asked)
+		for _, part := range []string{"#homeConfigurations." + want + ".activationPackage", "#homeConfigurations." + want + "]"} {
+			if !strings.Contains(text, part) {
+				t.Errorf("%s: nothing asks for %s: %s", name, part, text)
+			}
+		}
 	}
 }
 

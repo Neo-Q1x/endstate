@@ -18,8 +18,16 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Autodesk\\3dsMax","last":"2.38.1"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Autodesk","last":"2.38.1"}
     ],
+    "apps.ableton-live": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Ableton\\Live*\\Preferences.cfg","last":"2.39.0"}
+    ],
     "apps.acrobat-reader": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Acrobat\\DC","last":"2.36.0"}
+    ],
+    "apps.after-effects": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\After Effects*\\aeks","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\After Effects*\\Presets","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\After Effects*\\Workspaces","last":"2.39.0"}
     ],
     "apps.aida64": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\FinalWire\\AIDA64 Extreme\\aida64.assetprofile.ini","last":"2.36.0"},
@@ -39,7 +47,21 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\AIMP\\AIMP.ini","last":"2.38.1"}
     ],
     "apps.android-studio": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Google\\AndroidStudio*\\templates","last":"2.39.0"}
     ],
     "apps.anki": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Anki2\\addons21","last":"2.36.0"}
@@ -70,10 +92,10 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\azuredatastudio\\User\\settings.json","last":"2.38.1"}
     ],
     "apps.betterbird": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions","last":"2.27.3","now":"apps.thunderbird"},
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat","last":"2.27.3","now":"apps.thunderbird"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions","last":"2.27.3"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat","last":"2.27.3"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\prefs.js","last":"2.38.1"},
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js","last":"2.27.3","now":"apps.thunderbird"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js","last":"2.27.3"}
     ],
     "apps.biglybt": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\BiglyBT","last":"2.36.0"}
@@ -100,6 +122,8 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\cherrytree\\config.cfg","last":"2.38.1"}
     ],
     "apps.cinema-4d": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\layout","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Maxon\\Maxon Cinema 4D*\\library\\scripts","last":"2.39.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Maxon\\Maxon Cinema 4D*\\prefs","last":"2.38.1"}
     ],
     "apps.claude-code": [
@@ -121,7 +145,21 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\clink\\clink_start.cmd","last":"2.30.0"}
     ],
     "apps.clion": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\CLion*\\templates","last":"2.39.0"}
     ],
     "apps.cmder": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\cmder_config\\config\\user-ConEmu.xml","last":"2.38.1"}
@@ -148,7 +186,21 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\darktable\\darktablerc","last":"2.38.1"}
     ],
     "apps.datagrip": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\DataGrip*\\templates","last":"2.39.0"}
     ],
     "apps.dbeaver": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\DBeaverData\\workspace6\\General\\.dbeaver\\data-sources.json","last":"2.38.1"}
@@ -180,6 +232,10 @@
     "apps.duckstation": [
       {"on":["windows"],"type":"merge-ini","target":"%LOCALAPPDATA%\\DuckStation\\settings.ini","last":"2.36.0"},
       {"on":["windows"],"type":"merge-ini","target":"%USERPROFILE%\\Documents\\DuckStation\\settings.ini","last":"2.36.0"}
+    ],
+    "apps.dxo-photolab": [
+      {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Presets","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Workspaces","last":"2.39.0"}
     ],
     "apps.em-client": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\eM Client\\settings.dat","last":"2.38.1"},
@@ -262,7 +318,21 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Godot","last":"2.36.0"}
     ],
     "apps.goland": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\GoLand*\\templates","last":"2.39.0"}
     ],
     "apps.goodsync": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\GoodSync\\jobs.tic","last":"2.38.1"},
@@ -317,14 +387,41 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Insomnia\\insomnia.WorkspaceMeta.db","last":"2.36.0"}
     ],
     "apps.intellij-idea": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\keymaps","last":"2.39.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options","last":"2.38.1"},
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\codestyles","last":"2.27.3","now":"apps.intellij-idea-ultimate"},
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\keymaps","last":"2.27.3","now":"apps.intellij-idea-ultimate"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IdeaIC*\\templates","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\codestyles","last":"2.27.3"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\keymaps","last":"2.27.3"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options","last":"2.27.3"},
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\templates","last":"2.27.3","now":"apps.intellij-idea-ultimate"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\templates","last":"2.27.3"}
     ],
     "apps.intellij-idea-ultimate": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\codestyles","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\colors","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\keymaps","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options","last":"2.38.1","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\code.style.schemes.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\colors.scheme.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\console-font.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\customization.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor-font.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\editor.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\laf.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\postfixTemplates.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\ui.lnf.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\options\\windows\\keymap.xml","last":"2.39.0","now":"apps.intellij-idea"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\IntelliJIdea*\\templates","last":"2.39.0","now":"apps.intellij-idea"}
     ],
     "apps.irfanview": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\IrfanView\\i_view32.ini","last":"2.38.1"},
@@ -388,6 +485,10 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Lightroom\\Preferences","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Lightroom\\Web Templates","last":"2.36.0"}
     ],
+    "apps.logseq": [
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.logseq\\config.edn","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.logseq\\custom.css","last":"2.39.0"}
+    ],
     "apps.macrium-reflect": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\Reflect","last":"2.36.0"}
     ],
@@ -421,9 +522,6 @@
     ],
     "apps.mpc-hc": [
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\MPC-HC","last":"2.36.0"}
-    ],
-    "apps.mpv": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\mpv\\mpv.conf","last":"2.38.1"}
     ],
     "apps.musicbee": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\MusicBee\\MusicBeeSettings.ini","last":"2.36.0"},
@@ -488,7 +586,21 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\pgadmin\\pgadmin4.db","last":"2.36.0"}
     ],
     "apps.phpstorm": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PhpStorm*\\templates","last":"2.39.0"}
     ],
     "apps.pidgin": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\.purple\\blist.xml","last":"2.36.0"},
@@ -496,6 +608,9 @@
     ],
     "apps.pip": [
       {"on":["linux"],"type":"merge-ini","target":"~/pip/pip.ini","last":"2.33.0"}
+    ],
+    "apps.plex": [
+      {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml","last":"2.39.0"}
     ],
     "apps.pnpm": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\pnpm\\config\\config.yaml","last":"2.38.1"}
@@ -511,14 +626,49 @@
     "apps.ppsspp": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\Documents\\PPSSPP\\PSP\\SYSTEM\\ppsspp.ini","last":"2.38.1"}
     ],
+    "apps.premiere-pro": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Effect Presets and Custom Items.prfpset","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Layouts","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Win","last":"2.39.0"}
+    ],
     "apps.process-lasso": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\ProcessLasso","last":"2.38.1"}
     ],
     "apps.pycharm": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm*\\templates","last":"2.39.0"}
     ],
     "apps.pycharm-professional": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\disabled_plugins.txt","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\fileTemplates","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\inspection","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\PyCharm2026.1\\templates","last":"2.39.0"}
     ],
     "apps.qbittorrent": [
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\qBittorrent\\qBittorrent.ini","last":"2.36.0"},
@@ -547,7 +697,21 @@
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\VS Revo Group","last":"2.38.1"}
     ],
     "apps.rider": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\Rider*\\templates","last":"2.39.0"}
     ],
     "apps.ripgrep": [
       {"on":["darwin"],"type":"copy","target":"~/.ripgreprc","last":"2.34.0"}
@@ -557,13 +721,41 @@
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\code4ward\\initial.settings.json","last":"2.38.1"}
     ],
     "apps.rubymine": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RubyMine*\\templates","last":"2.39.0"}
     ],
     "apps.rustdesk": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\RustDesk\\config\\RustDesk2.toml","last":"2.36.0"}
     ],
     "apps.rustrover": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\colors","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\RustRover*\\templates","last":"2.39.0"}
     ],
     "apps.rustup-cargo": [
       {"on":["windows","darwin"],"type":"copy","target":"~/.cargo/config","last":"2.36.0"},
@@ -590,6 +782,10 @@
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\radio.m3u8","last":"2.36.0"},
       {"on":["windows"],"type":"merge-ini","target":"%USERPROFILE%\\.smplayer\\smplayer.ini","last":"2.36.0"},
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.smplayer\\tv.m3u8","last":"2.36.0"}
+    ],
+    "apps.snipaste": [
+      {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Snipaste\\config.ini","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Snipaste\\config.ini","last":"2.39.0"}
     ],
     "apps.ssms": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\Microsoft\\SQL Server Management Studio\\18.0\\UserSettings.xml","last":"2.38.1"},
@@ -631,6 +827,11 @@
     "apps.terraform": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\terraform.rc","last":"2.36.0"}
     ],
+    "apps.thunderbird": [
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js","last":"2.39.0"}
+    ],
     "apps.tixati": [
       {"on":["windows"],"type":"copy","target":"%APPDATA%\\tixati","last":"2.36.0"}
     ],
@@ -665,7 +866,20 @@
       {"on":["windows"],"type":"copy","target":"%LOCALAPPDATA%\\Packages\\Elgato.WaveLink_g54w8ztgkx496\\LocalState\\Settings.json","last":"2.38.1"}
     ],
     "apps.webstorm": [
-      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options","last":"2.38.1"}
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\codestyles","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\keymaps","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options","last":"2.38.1"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\code.style.schemes.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\colors.scheme.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\console-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\customization.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\editor-font.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\editor.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\laf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\postfixTemplates.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\ui.lnf.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\options\\windows\\keymap.xml","last":"2.39.0"},
+      {"on":["windows"],"type":"copy","target":"%APPDATA%\\JetBrains\\WebStorm*\\templates","last":"2.39.0"}
     ],
     "apps.weechat": [
       {"on":["windows","linux","darwin"],"type":"copy","target":"~/.config/weechat/irc.conf","last":"2.36.0"},
@@ -687,7 +901,8 @@
     ],
     "apps.windsurf": [
       {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json","last":"2.36.0"},
-      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.codeium\\windsurf\\memories","last":"2.36.0"}
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.codeium\\windsurf\\memories","last":"2.36.0"},
+      {"on":["windows"],"type":"copy","target":"%USERPROFILE%\\.codeium\\windsurf\\windsurf\\workflows","last":"2.39.0"}
     ],
     "apps.winrar": [
       {"on":["windows"],"type":"registry-import","target":"HKCU\\Software\\WinRAR","last":"2.36.0"}

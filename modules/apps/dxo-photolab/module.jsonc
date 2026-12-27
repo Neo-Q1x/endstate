@@ -1,7 +1,7 @@
 {
   // Config Module: DxO PhotoLab
-  // Provides verify/restore/capture configuration for DxO PhotoLab (RAW photo editor)
-  // Curated module - captures presets, workspaces, and preferences
+  // RAW photo editor
+  // Install-only: the notes say why nothing is captured
 
   "id": "apps.dxo-photolab",
   "displayName": "DxO PhotoLab",
@@ -17,41 +17,15 @@
     ]
   },
 
+  // The folder of the program has the version in its name, and a check follows no wildcard: this is the folder of the programs of DxO
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Presets" }
+    { "type": "file-exists", "path": "%ProgramFiles%\\DxO" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/dxo-photolab/Presets",
-      "target": "%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Presets",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/dxo-photolab/Workspaces",
-      "target": "%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Workspaces",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Presets", "dest": "apps/dxo-photolab/Presets", "optional": true },
-      { "source": "%LOCALAPPDATA%\\DxO\\DxO PhotoLab*\\Workspaces", "dest": "apps/dxo-photolab/Workspaces", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Logs\\**",
-      "**\\Temp\\**",
-      "**\\*.log",
-      "**\\*.lock",
-      "**\\DxO.PhotoLab*.db",
-      "**\\Modules\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
@@ -62,7 +36,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures DxO PhotoLab presets and workspaces. Config folder is version-specific (%LOCALAPPDATA%\\DxO\\DxO PhotoLab<version>\\). Database files (.db) excluded - they contain image processing state. Optics Modules excluded (large, downloadable). Installed manually (no winget ID).",
+  "notes": "Install-only. The folder of DxO PhotoLab has the version in its name, and no public page of DxO that could be read says which files are in it or what they hold. So nothing is captured. Export your presets in DxO PhotoLab and import them on the new PC, and set up the workspaces again. The licence is not captured; activate it again. Installed manually (no winget ID). Confidence: low - no source of the vendor for the folder.",
 
   "curation": {
     "seed": {

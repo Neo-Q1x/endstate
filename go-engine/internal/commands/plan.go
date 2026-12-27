@@ -28,6 +28,8 @@ type PlanFlags struct {
 	Target string
 	// Only limits the plan to the rows with these IDs, separated by commas.
 	Only string
+	// Icons adds the icons that the save holds to the rows.
+	Icons bool
 	// RestoreFilter limits what a restore writes, as in ApplyFlags.
 	RestoreFilter string
 	// ShowLeftOut lists what Only and RestoreFilter leave out too, and says of each row
@@ -57,6 +59,8 @@ type PlanResult struct {
 	// NetworkPaths lists the paths on a network share that a verify of this manifest
 	// checks and a plan does not.
 	NetworkPaths []string `json:"networkPaths,omitempty"`
+	// Staying has what the save holds of the settings and an apply does not write there.
+	Staying []manifest.Staying `json:"staying"`
 	// Modules says what happens to the saved files, with Target only.
 	Modules []PlanModule `json:"modules,omitempty"`
 	// Unmapped holds the source packages that the catalogue does not know.
@@ -65,8 +69,10 @@ type PlanResult struct {
 	Dependencies []string         `json:"dependencies,omitempty"`
 	Warnings     []CommandWarning `json:"warnings,omitempty"`
 	// fileApps has the IDs of the apps in the file, in its order.
-	fileApps  []string
-	selection *restoreSelection
+	fileApps   []string
+	selection  *restoreSelection
+	afterSetup map[string]bool // the preferences whose app comes after the setup, by settingName
+	flags      *PlanFlags      // as the person gave them, for the commands of the text
 }
 
 // PlanModule is what happens to the saved files, registry values or desktop
@@ -76,8 +82,10 @@ type PlanModule struct {
 	DisplayName string `json:"displayName"`
 	// AppIDs holds the IDs of the rows in actions[] of the module's apps.
 	AppIDs []string `json:"appIds"`
-	// Files is restored, by_hand, stays or unknown.
+	// Files is restored, partly, by_hand, stays or unknown.
 	Files string `json:"files"`
+	// Staying has the items of PlanResult.Staying of this module.
+	Staying []manifest.Staying `json:"staying,omitempty"`
 }
 
 // PlanManifestRef identifies the manifest used for the plan.
@@ -93,10 +101,16 @@ type PlanManifestRef struct {
 // state and reports what actions would be taken by apply, without making any
 // changes. This is equivalent to a read-only dry-run.
 func RunPlan(flags PlanFlags) (interface{}, *envelope.Error) {
+	run := runPlan
 	if flags.ShowLeftOut {
-		return planEveryRow(flags)
+		run = planEveryRow
 	}
-	return runPlan(flags)
+	result, err := run(flags)
+	if p, ok := result.(*PlanResult); ok && p != nil {
+		p.showLooks(flags)
+		p.flags = &flags
+	}
+	return result, err
 }
 
 func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
@@ -118,7 +132,12 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
 		return nil, validationErr
 	}
-	fileApps, outside := appIDs(mf.Apps), outsideIncludes(mf)
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
+	fileApps, outside := appIDs(mf.Apps), aboutTheSave(mf)
 	defer func() {
 		describePackages(result, mf.Apps, hostOSFn())
 		appendCommandWarnings(result, outside)
@@ -128,24 +147,25 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}()
 	declaredHome := mf.HomeManager
 	leaveOutHomeManager(mf, flags.RestoreFilter)
+	defer func() { appendCommandWarnings(result, outsideHomeFiles(mf, placementGOOS())) }()
 	ownEntries := func(runs []manifest.RestoreEntry) []CommandWarning {
 		if leavesOutManifestEntries(flags.RestoreFilter) {
 			return nil // and the filter says so
 		}
 		return restoreWithoutModule(runs)
 	}
+	var catalog map[string]*modules.Module
 	unattributed := ownEntries(restoreOn(mf, nil, placementGOOS()))
 	defer func() {
 		appendCommandWarnings(result, unattributed)
 		if mf.DroppedConfig {
-			appendCommandWarnings(result, projectHostConfig(mf, nil))
+			appendCommandWarnings(result, projectHostConfig(mf, catalog))
 		}
 		if p, ok := result.(*PlanResult); ok && p != nil {
 			p.NetworkPaths = verifySharePaths(mf.Verify)
 			appendCommandWarnings(p, verifyShareWarning(p.NetworkPaths))
 		}
 	}()
-	var catalog map[string]*modules.Module
 	// The list has everything that a restore of the file can write, and says with --only
 	// and --restore-filter what these select.
 	whole := mf
@@ -166,10 +186,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 		rows, warnings := restoreEntryRows(&listed, by, selection)
 		p.RestoreEntries, p.selection = rows, selection
 		appendCommandWarnings(p, warnings)
+		p.Staying = chosenStaying(stayingOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)
 		if selection != nil {
 			appendCommandWarnings(p, selection.entries.leftOutWarnings(restoreOn(whole, owners, placementGOOS()), whole.ConfigCaptures))
 		}
 	}()
+	var crossing []configRestoreLegacyLane
+	var setup *restoreEntryOwners
 	defer func() { // after the preferences below are in the result
 		p, ok := result.(*PlanResult)
 		if !ok {
@@ -181,12 +204,23 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			if a.PlannedAction == "install" {
 				status = "to_install"
 			}
-			actions = append(actions, ApplyAction{ID: a.ID, Driver: a.Driver, Status: status})
+			actions = append(actions, ApplyAction{ID: a.ID, Ref: &a.Ref, Driver: a.Driver, Copy: a.Copy, Status: status})
 		}
-		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrotePreferences(catalog, p.Settings, nil, true), true)...)
+		wrote := wrotePreferences(catalog, p.Settings, nil, true)
+		flags.sideLanes.placeFiles(crossing, actions, true)
+		for _, lane := range crossing {
+			if lane.selected {
+				wrote[lane.moduleID] = true
+			}
+		}
+		p.Warnings = append(p.Warnings, waitingFiles(crossing, catalog)...)
+		p.Warnings = append(p.Warnings, setup.foreignPlaces(crossing, programsThere(placementGOOS(), true, actions, mf.Apps, catalog))...)
+		p.Warnings = append(p.Warnings, flags.sideLanes.copyWarnings(actions, wrote, true)...)
 	}()
 	placed := flags.Choices != "" || needsHostResolution(mf, placementGOOS()) || len(mf.Settings) > 0
 	catalog = placementCatalogOf(mf, flags.Choices, resolveRepoRootFn(), placementGOOS())
+	setup = newRestoreEntryOwners(catalog, flags.Manifest, "")
+	takeSaved(mf, catalog, placementGOOS(), setup)
 	if len(mf.ConfigModules) > 0 {
 		addModuleRows(mf, catalog, nil, resolveRepoRootFn(), captureGOOSFn())
 	}
@@ -205,9 +239,11 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	}
 	notCarried := notCarriedOn(mf, catalog, placementGOOS())
 	defer func() { appendCommandWarnings(result, notCarried) }()
+	crossing = crossingLanes(restoreOn(whole, catalog, placementGOOS()), flags.RestoreFilter, only)
+	var placement *hostPlacement
 	if placed {
-		placement, choiceErr := placeOnHost(mf, catalog, flags.Choices, true)
-		if choiceErr != nil {
+		var choiceErr *envelope.Error
+		if placement, choiceErr = placeOnHost(mf, catalog, flags.Choices, true); choiceErr != nil {
 			return nil, choiceErr
 		}
 		placement.emit(emitter, "plan")
@@ -215,10 +251,13 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 			placement.decorate(result)
 			if p, ok := result.(*PlanResult); ok {
 				markInstalledSuggestions(p, catalog)
-				available := settingPackages{}
+				available, waiting := settingPackages{}, settingPackages{}
 				for _, a := range p.Actions {
 					if a.Type == "app" && (a.CurrentStatus == "present" || a.PlannedAction == "install") {
 						available.add(a.ID, a.Driver, a.Copy, "", a.CurrentStatus != "present")
+					}
+					if a.Reason == "backend_unavailable" {
+						waiting.add(a.ID, a.Driver, a.Copy, "", true)
 					}
 				}
 				running := runningApps{}
@@ -230,6 +269,9 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 					p.Settings = append(p.Settings, r)
 				}
 				p.Warnings = append(p.Warnings, available.writeWarnings(catalog, running, p.Settings, "apply")...)
+				if p.waitsFor() != "" {
+					p.afterSetup = waiting.owned(mf, catalog, flags.RestoreFilter)
+				}
 			}
 		}()
 	}
@@ -240,7 +282,8 @@ func runPlan(flags PlanFlags) (result interface{}, envErr *envelope.Error) {
 	if rz, rerr := newRealizerFn(); rerr == nil {
 		var laneApps []manifest.App
 		flags.byHand, laneApps = partitionManualApps(mf.Apps, hostOSFn())
-		side, laneApps, warnings := resolveLinuxSideLanes(laneApps, nil, catalog)
+		outside := filesOutsideRun(crossing, mf.Apps, placement, catalog)
+		side, laneApps, warnings := resolveLinuxSideLanes(laneApps, outside, catalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps, hostOSFn())
 		brewDrv := resolveReadOnlyBrewDriver(len(brewApps) > 0, emitter)

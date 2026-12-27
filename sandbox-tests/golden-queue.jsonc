@@ -25,17 +25,16 @@
     { "appId": "audacity", "wingetId": "Audacity.Audacity" },
     { "appId": "autohotkey", "wingetId": "AutoHotkey.AutoHotkey" },
     { "appId": "hwinfo", "wingetId": "REALiX.HWiNFO" },
-    { "appId": "mpv", "wingetId": "mpv.net" },
+    { "appId": "mpv", "wingetId": "mpv-player.mpv-CI.MSVC" },
     { "appId": "openrgb", "wingetId": "OpenRGB.OpenRGB" },
     { "appId": "foobar2000", "wingetId": "PeterPawlowski.foobar2000" },
     { "appId": "wireguard", "wingetId": "WireGuard.WireGuard" },
 
     // --- Editors / IDEs ---
     { "appId": "vscode", "wingetId": "Microsoft.VisualStudioCode" },
-    { "appId": "cursor", "wingetId": "Cursor.Cursor", "sandboxSupported": false },
-    { "appId": "windsurf", "wingetId": "Codeium.Windsurf" },
+    { "appId": "cursor", "wingetId": "Anysphere.Cursor", "sandboxSupported": false },
     { "appId": "sublime-text", "wingetId": "SublimeHQ.SublimeText.4" },
-    { "appId": "intellij-idea", "wingetId": "JetBrains.IntelliJIDEA.Community" },
+    { "appId": "intellij-idea", "wingetId": "JetBrains.IntelliJIDEA" },
     { "appId": "pycharm", "wingetId": "JetBrains.PyCharm.Community" },
     { "appId": "webstorm", "wingetId": "JetBrains.WebStorm" },
 
@@ -47,15 +46,13 @@
     // --- Media / creative ---
     { "appId": "kodi", "wingetId": "XBMCFoundation.Kodi" },
     { "appId": "reaper", "wingetId": "Cockos.REAPER" },
-    { "appId": "fl-studio", "wingetId": "ImageLine.FLStudio", "sandboxSupported": false },
-    { "appId": "plex", "wingetId": "Plex.Plex" },
+    { "appId": "plex", "wingetId": "Plex.PlexMediaServer" },
 
     // --- File managers ---
     { "appId": "totalcommander", "wingetId": "Ghisler.TotalCommander" },
     { "appId": "directory-opus", "wingetId": "GPSoftware.DirectoryOpus" },
 
     // --- Specialty ---
-    { "appId": "affinity-photo", "wingetId": "Serif.AffinityPhoto2", "sandboxSupported": false },
     { "appId": "fastrawviewer", "wingetId": "FastRawViewer.FastRawViewer", "installer": { "path": "sandbox-tests/installers/FastRawViewer-2.0.10.2058-x64-Setup.exe", "silentArgs": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "exePath": "%ProgramFiles%\\FastRawViewer\\FastRawViewer.exe" } },
 
     // --- Utilities ---
@@ -63,7 +60,6 @@
     { "appId": "everything", "wingetId": "voidtools.Everything" },
 
     // --- Network / transfer ---
-    { "appId": "filezilla", "wingetId": "TimKosse.FileZilla.Client", "sandboxSupported": false },
 
     // --- Creative ---
     { "appId": "gimp", "wingetId": "GIMP.GIMP", "sandboxSupported": false },
@@ -85,11 +81,10 @@
     // --- High-value config apps ---
     { "appId": "thunderbird", "wingetId": "Mozilla.Thunderbird" },
     { "appId": "neovim", "wingetId": "Neovim.Neovim" },
-    { "appId": "putty", "wingetId": "SimonTatham.PuTTY", "sandboxSupported": false },
+    { "appId": "putty", "wingetId": "PuTTY.PuTTY", "sandboxSupported": false },
     { "appId": "espanso", "wingetId": "Espanso.Espanso" },
     { "appId": "calibre", "wingetId": "calibre.calibre" },
-    { "appId": "paint-net", "wingetId": "dotPDNLLC.paintdotnet", "sandboxSupported": false },
-    { "appId": "musicbee", "wingetId": "MusicBee.MusicBee", "sandboxSupported": false },
+    { "appId": "paint-net", "wingetId": "dotPDN.PaintDotNet", "sandboxSupported": false },
     { "appId": "rainmeter", "wingetId": "Rainmeter.Rainmeter" },
     { "appId": "flow-launcher", "wingetId": "Flow-Launcher.Flow-Launcher" },
     { "appId": "imageglass", "wingetId": "DuongDieuPhap.ImageGlass" }

@@ -272,7 +272,8 @@ func TestRunApply_BrewFactoryErrorDrivesFinalConfigDiagnosticWithoutFallback(t *
 		t.Fatalf("Brew resolution = %+v", brewResolution)
 	}
 	unrelatedResolution := resolutions["capture-unrelated"]
-	if unrelatedResolution.Reason == nil || *unrelatedResolution.Reason != planner.ReasonTargetNotDetected {
+	// Its module names no package, so only a first start can make the folder.
+	if unrelatedResolution.Reason == nil || *unrelatedResolution.Reason != planner.ReasonFirstStartNeeded {
 		t.Fatalf("unrelated path resolution was poisoned: %+v", unrelatedResolution)
 	}
 

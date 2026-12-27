@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
@@ -24,6 +25,8 @@ type ProfileFlags struct {
 	Args []string
 	// Events controls streaming event output. "jsonl" enables it; "" disables.
 	Events string
+	// Icons adds the icons that the save holds to the apps of "inspect".
+	Icons bool
 }
 
 // ---------------------------------------------------------------------------
@@ -94,9 +97,13 @@ func RunProfile(flags ProfileFlags) (interface{}, *envelope.Error) {
 	case "inspect":
 		if len(flags.Args) != 1 {
 			return nil, envelope.NewError(envelope.ErrManifestValidationError, "profile inspect requires exactly one manifest path").
-				WithRemediation("Provide one extracted .json, .jsonc, or .json5 manifest path.")
+				WithRemediation("Provide one save (.endstate or .zip) or one .json, .jsonc, or .json5 manifest path.")
 		}
-		return runProfileInspect(flags.Args[0])
+		result, err := runProfileInspect(flags.Args[0])
+		if inspected, ok := result.(*ProfileInspectResult); ok {
+			inspected.showLooks(flags.Args[0], flags.Icons)
+		}
+		return result, err
 	default:
 		return nil, envelope.NewError(envelope.ErrInternalError, "unknown profile subcommand: "+flags.Subcommand)
 	}
@@ -271,7 +278,15 @@ func runProfilePathFromDir(dir, name string) (interface{}, *envelope.Error) {
 // ---------------------------------------------------------------------------
 
 // runProfileValidate validates a manifest file and returns detailed results.
+// An archive is valid when the commands that run a setup read it.
 func runProfileValidate(path string) (interface{}, *envelope.Error) {
+	if bundle.IsBundle(path) {
+		mf, refused := loadManifestFor(path, "")
+		if refused != nil {
+			return &ProfileValidateResult{Errors: []manifest.ValidationError{{Code: string(refused.Code), Message: refused.Message}}}, nil
+		}
+		return &ProfileValidateResult{Valid: true, Errors: []manifest.ValidationError{}, Summary: profileSummary(mf)}, nil
+	}
 	vResult := manifest.ValidateProfile(path)
 
 	result := &ProfileValidateResult{
@@ -287,11 +302,13 @@ func runProfileValidate(path string) (interface{}, *envelope.Error) {
 	// If valid, load the manifest to get summary info.
 	if vResult.Valid {
 		if mf, err := manifest.LoadManifest(path); err == nil {
-			result.Summary.AppCount = len(mf.Apps)
-			result.Summary.HasRestore = len(mf.Restore) > 0
-			result.Summary.HasVerify = len(mf.Verify) > 0
+			result.Summary = profileSummary(mf)
 		}
 	}
 
 	return result, nil
+}
+
+func profileSummary(mf *manifest.Manifest) ProfileValidateSummary {
+	return ProfileValidateSummary{AppCount: len(mf.Apps), HasRestore: len(mf.Restore) > 0, HasVerify: len(mf.Verify) > 0}
 }

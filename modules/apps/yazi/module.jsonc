@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "yazi" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "yazi" },
+      "equivalents": { "pacman": ["yazi"], "zypper": ["yazi"] },
+      "verify": [
+        { "type": "command-exists", "command": "yazi" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Main config: layout, sorting, opener rules, preview settings
@@ -54,9 +65,9 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\yazi\\config\\yazi.toml", "dest": "apps/yazi/yazi.toml", "optional": true },
-      { "source": "%APPDATA%\\yazi\\config\\keymap.toml", "dest": "apps/yazi/keymap.toml", "optional": true },
-      { "source": "%APPDATA%\\yazi\\config\\theme.toml", "dest": "apps/yazi/theme.toml", "optional": true },
+      { "source": "%APPDATA%\\yazi\\config\\yazi.toml", "dest": "apps/yazi/yazi.toml", "optional": true, "across": { "linux": "${xdg.config}/yazi/yazi.toml" } },
+      { "source": "%APPDATA%\\yazi\\config\\keymap.toml", "dest": "apps/yazi/keymap.toml", "optional": true, "across": { "linux": "${xdg.config}/yazi/keymap.toml" } },
+      { "source": "%APPDATA%\\yazi\\config\\theme.toml", "dest": "apps/yazi/theme.toml", "optional": true, "across": { "linux": "${xdg.config}/yazi/theme.toml" } },
       { "source": "%APPDATA%\\yazi\\config\\init.lua", "dest": "apps/yazi/init.lua", "optional": true }
     ],
     "excludeGlobs": [
@@ -69,5 +80,5 @@
     ]
   },
 
-  "notes": "Captures Yazi's hand-edited TOML configs (yazi.toml, keymap.toml, theme.toml) and init.lua from %APPDATA%\\yazi\\config\\. Installed plugins/ and flavors/ are excluded — they are re-fetched with `ya pkg` after restore. Runtime state and DDS data are excluded. A login that you type into init.lua is saved as it is. Confidence: high - %APPDATA%\\yazi\\config\\ location and config filenames confirmed by official Yazi documentation."
+  "notes": "Captures Yazi's hand-edited TOML configs (yazi.toml, keymap.toml, theme.toml) and init.lua from %APPDATA%\\yazi\\config\\. Installed plugins/ and flavors/ are excluded — they are re-fetched with `ya pkg` after restore. Runtime state and DDS data are excluded. A login that you type into init.lua is saved as it is. A save from Windows brings yazi.toml, keymap.toml and theme.toml to Linux, to ${xdg.config}/yazi (https://yazi-rs.github.io/docs/configuration/overview/). init.lua stays, because it loads plugins that a save does not hold, and Yazi does not start when one of them is missing. Install the plugins with `ya pkg`, and then copy init.lua yourself. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - %APPDATA%\\yazi\\config\\ location and config filenames confirmed by official Yazi documentation."
 }

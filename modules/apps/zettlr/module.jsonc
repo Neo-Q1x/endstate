@@ -18,6 +18,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Zettlr" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.zettlr.Zettlr", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -38,9 +45,9 @@
   "capture": {
     "files": [
       // User CSS overrides injected into the editor / preview pane
-      { "source": "%APPDATA%\\Zettlr\\custom.css", "dest": "apps/zettlr/custom.css", "optional": true },
+      { "source": "%APPDATA%\\Zettlr\\custom.css", "dest": "apps/zettlr/custom.css", "optional": true, "across": { "linux": "~/.var/app/com.zettlr.Zettlr/config/Zettlr/custom.css" } },
       // Bundled / user-added dictionary files (hunspell .dic / .aff pairs)
-      { "source": "%APPDATA%\\Zettlr\\dict", "dest": "apps/zettlr/dict", "optional": true }
+      { "source": "%APPDATA%\\Zettlr\\dict", "dest": "apps/zettlr/dict", "optional": true, "across": { "linux": "~/.var/app/com.zettlr.Zettlr/config/Zettlr/dict" } }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -64,5 +71,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the user CSS (custom.css) and the dictionaries (dict) from %APPDATA%\\Zettlr. The main settings (config.json) are not captured: Zettlr keeps the user name and the API key of a LanguageTool account in this file, together with an identifier of the installation and the workspaces and open files of the old PC. Set the options again on a new PC. Workspaces and documents are the work of the person and are not captured. Confidence: high - Zettlr source (LanguageTool provider, CSS provider and dictionary provider)."
+  "notes": "Captures and restores the user CSS (custom.css) and the dictionaries (dict) from %APPDATA%\\Zettlr. The main settings (config.json) are not captured: Zettlr keeps the user name and the API key of a LanguageTool account in this file, together with an identifier of the installation and the workspaces and open files of the old PC. Set the options again on a new PC. Workspaces and documents are the work of the person and are not captured. A save from Windows brings both to Linux, to ~/.var/app/com.zettlr.Zettlr/config/Zettlr (https://github.com/Zettlr/Zettlr/blob/661e6292c8/source/app/service-providers/css/index.ts#L30, https://github.com/Zettlr/Zettlr/blob/661e6292c8/source/app/service-providers/dictionary/index.ts#L59-L93). A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Zettlr source (LanguageTool provider, CSS provider and dictionary provider)."
 }

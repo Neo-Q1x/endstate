@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.podman-desktop",
-  "moduleRevision": "45c1d6b4ad7471f187c40a72916daf9a303ac2b04279a8fff2ca81110adfe592",
+  "moduleRevision": "f22fbb6f6a4f128a2db55d584270ef1428bdc048cdee10ffe0d9cf2e48a7bed1",
   "synthetic": {
     "scenarios": [
       {

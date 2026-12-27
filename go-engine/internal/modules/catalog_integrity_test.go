@@ -197,15 +197,11 @@ func overlapAllowlistKey(a, b string) [2]string {
 //
 // The three grandfathered overlaps from PR #180 have since been partitioned
 // (issue #181), so the allowlist is now empty:
-//   - betterbird/thunderbird: apps.thunderbird is the single owner of the shared
-//     Thunderbird-profile files (user.js, msgFilterRules.dat, extensions);
-//     apps.betterbird now owns only prefs.js, which Thunderbird does not manage.
+//   - betterbird/thunderbird: neither restores a file of the shared profile now.
 //   - gpg4win/kleopatra: apps.kleopatra is the canonical owner of all Kleopatra
 //     config; apps.gpg4win dropped its kleopatrarc/kleopatrastaterc targets and
 //     owns only the GnuPG home config.
-//   - intellij-idea/intellij-idea-ultimate: Community was pointing at the wrong
-//     glob; apps.intellij-idea now targets its real IdeaIC<version> folder,
-//     distinct from Ultimate's IntelliJIdea<version>.
+//   - intellij-idea/intellij-idea-ultimate: one module now, for the folders of both.
 var knownRestoreOverlapAllowlist = map[[2]string]string{}
 
 // restoreTargetKind distinguishes filesystem targets from registry targets so
@@ -316,10 +312,25 @@ func moduleRestoreClaims(mod *Module) []restoreTargetClaim {
 		add(r)
 	}
 	if mod.Config != nil {
+		roots := []string{"${instance.root}"}
+		for _, detector := range mod.Config.InstanceDetectors {
+			if detector.Type == "path" {
+				roots = append(roots, detector.Glob)
+			}
+		}
 		for _, set := range mod.Config.Sets {
 			for _, gen := range set.Generations {
 				for _, r := range gen.Restore {
-					add(r)
+					if !strings.HasPrefix(r.Target, "${instance.root}") || len(roots) == 1 {
+						add(r)
+						continue
+					}
+					// The target is in a folder that the detector finds.
+					below := strings.TrimPrefix(r.Target, "${instance.root}")
+					for _, root := range roots[1:] {
+						r.Target = root + below
+						add(r)
+					}
 				}
 			}
 		}
@@ -337,12 +348,64 @@ func restoreClaimsOverlap(a, b restoreTargetClaim) bool {
 	if a.kind == registryRestoreTarget {
 		return a.canonical == b.canonical
 	}
-	left := strings.TrimSuffix(a.canonical, "/")
-	right := strings.TrimSuffix(b.canonical, "/")
-	if left == right {
-		return true
+	left := strings.Split(strings.TrimSuffix(a.canonical, "/"), "/")
+	right := strings.Split(strings.TrimSuffix(b.canonical, "/"), "/")
+	for index := 0; index < len(left) && index < len(right); index++ {
+		if !namesOverlap(left[index], right[index]) {
+			return false
+		}
 	}
-	return strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
+	return true
+}
+
+// namesOverlap reports whether one folder can have both names. A detector puts a
+// wildcard into a name; two wildcards are held apart only by what stands before them.
+func namesOverlap(left, right string) bool {
+	leftStart, _, leftWild := strings.Cut(left, "*")
+	rightStart, _, rightWild := strings.Cut(right, "*")
+	switch {
+	case leftWild && rightWild:
+		return strings.HasPrefix(leftStart, rightStart) || strings.HasPrefix(rightStart, leftStart)
+	case leftWild:
+		matched, err := path.Match(left, right)
+		return matched || err != nil
+	case rightWild:
+		matched, err := path.Match(right, left)
+		return matched || err != nil
+	default:
+		return left == right
+	}
+}
+
+func TestRestoreClaimsOfFoundFoldersOverlap(t *testing.T) {
+	inFolder := func(glob string) []restoreTargetClaim {
+		return moduleRestoreClaims(&Module{Config: &ConfigDef{
+			InstanceDetectors: []InstanceDetectorDef{{Type: "path", Glob: glob}},
+			Sets:              []ConfigSetDef{{Generations: []GenerationDef{{Restore: []RestoreDef{{Type: "copy", Target: `${instance.root}\options\editor.xml`}}}}}},
+		}})
+	}
+	literal := func(target string) []restoreTargetClaim {
+		return moduleRestoreClaims(&Module{Restore: []RestoreDef{{Type: "copy", Target: target}}})
+	}
+	found := inFolder(`%APPDATA%\Example\Editor*`)
+	for _, row := range []struct {
+		name    string
+		other   []restoreTargetClaim
+		overlap bool
+	}{
+		{"the same folders", found, true},
+		{"a folder that the wildcard takes in", literal(`%APPDATA%\Example\Editor2026.1\options`), true},
+		{"a wider wildcard", inFolder(`%APPDATA%\Example\*`), true},
+		{"another app of the maker", inFolder(`%APPDATA%\Example\Viewer*`), false},
+		{"another file in the folder", literal(`%APPDATA%\Example\Editor2026.1\options\look.xml`), false},
+	} {
+		if len(found) != 1 || len(row.other) != 1 {
+			t.Fatalf("%s: the claims are %+v and %+v", row.name, found, row.other)
+		}
+		if restoreClaimsOverlap(found[0], row.other[0]) != row.overlap || restoreClaimsOverlap(row.other[0], found[0]) != row.overlap {
+			t.Errorf("%s: overlap is not %t", row.name, row.overlap)
+		}
+	}
 }
 
 // TestCatalogIntegrity_NoOverlappingRestoreTargets guards against two modules in

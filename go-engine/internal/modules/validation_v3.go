@@ -103,6 +103,11 @@ func validatePlatformHostPaths(platform string, variant PlatformVariant) error {
 				return fmt.Errorf("secrets.files[%d]: %w", index, err)
 			}
 		}
+		for index, path := range variant.Secrets.UnnamedFilesIn {
+			if err := config.ValidateEnginePath(path, platform); err != nil {
+				return fmt.Errorf("secrets.unnamedFilesIn[%d]: %w", index, err)
+			}
+		}
 	}
 	return nil
 }

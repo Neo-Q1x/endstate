@@ -79,7 +79,7 @@ func (runtime *scenarioRuntime) prepareGuardsAndTools() error {
 	}
 	var guardTargets []guardFixtureTarget
 	if runtime.Plan != nil {
-		for _, target := range runtime.Plan.Targets {
+		for _, target := range runtime.Plan.files() {
 			guardTargets = append(guardTargets, guardFixtureTarget{target.Authored, target.Coordinate, target.Directory, ""})
 		}
 	}
@@ -95,7 +95,7 @@ func (runtime *scenarioRuntime) prepareGuardsAndTools() error {
 	}
 	for _, target := range guardTargets {
 		if strings.HasPrefix(strings.ToLower(target.authored), "${instance.root}") {
-			if runtime.V2Plan == nil || !strings.EqualFold(target.authored, "${instance.root}") {
+			if runtime.V2Plan == nil || !withinV2InstanceRoot(target.authored) {
 				return fmt.Errorf("instance-root guard lacks exact detector authority")
 			}
 			detector := runtime.V2Plan.Compiled.Detector.Glob

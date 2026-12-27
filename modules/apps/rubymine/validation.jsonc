@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.rubymine",
-  "moduleRevision": "2f3882ada8df6082c7538e921f5b5dd6e402197883929711945efa9460d8fa9e",
+  "moduleRevision": "a08332fb9f6501b61aaa8f03d700ba4fad35605a2e024d653b2057944de0db19",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/rubymine/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "58041493768e740b29c61279e33b7bdf0cbdd98bd1cb0b02071c6df1281836b1"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

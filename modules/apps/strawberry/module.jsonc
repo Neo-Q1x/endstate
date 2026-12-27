@@ -15,7 +15,8 @@
   "sensitivity": "high",
 
   "matches": {
-    "winget": ["StrawberryMusicPlayer.Strawberry"],
+    // Winget has had no Strawberry since July 2024, and the one of Chocolatey is not from the maker
+    "winget": [],
     "exe": ["strawberry.exe"],
     "uninstallDisplayName": ["^Strawberry\\b"],
     "pathExists": [
@@ -86,10 +87,14 @@
   },
 
   "platforms": {
+    "windows": {
+      "class": "unsupported",
+      "note": "Winget has no Strawberry. The maker offers the Windows version to supporters on its website, strawberrymusicplayer.org."
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "org.strawberrymusicplayer.strawberry", "driver": "flatpak" },
-      "equivalents": { "dnf": ["strawberry"] }
+      "equivalents": { "dnf": ["strawberry"], "zypper": ["strawberry"] }
     }
   },
 

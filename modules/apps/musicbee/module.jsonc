@@ -8,14 +8,28 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["MusicBee.MusicBee"],
+    // Winget has had no MusicBee since December 2024. The one of the Store keeps its settings in another folder
+    "winget": [],
+    "chocolatey": ["musicbee"],
     "exe": ["MusicBee.exe"],
-    "uninstallDisplayName": ["^MusicBee"]
+    // Not a plug-in such as MusicBee Remote
+    "uninstallDisplayName": ["^MusicBee( \\d|$)"],
+    "pathExists": [
+      "%ProgramFiles(x86)%\\MusicBee\\MusicBee.exe"
+    ]
   },
 
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\MusicBee" }
   ],
+
+  "platforms": {
+    "windows": {
+      // The package of Chocolatey carries an installer of its own, and it is not always the one of the maker
+      "class": "unsupported",
+      "note": "Winget has no MusicBee. Download it from the MusicBee website, getmusicbee.com."
+    }
+  },
 
   "restore": [
     {

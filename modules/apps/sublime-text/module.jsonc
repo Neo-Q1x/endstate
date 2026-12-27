@@ -17,6 +17,13 @@
     { "type": "file-exists", "path": "%APPDATA%\\Sublime Text" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.sublimehq.SublimeText", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -43,9 +50,9 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Preferences.sublime-settings", "dest": "apps/sublime-text/Preferences.sublime-settings", "optional": true },
-      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap", "dest": "apps/sublime-text/Default (Windows).sublime-keymap", "optional": true },
-      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-mousemap", "dest": "apps/sublime-text/Default (Windows).sublime-mousemap", "optional": true }
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Preferences.sublime-settings", "dest": "apps/sublime-text/Preferences.sublime-settings", "optional": true, "across": { "linux": "~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Preferences.sublime-settings" } },
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap", "dest": "apps/sublime-text/Default (Windows).sublime-keymap", "optional": true, "across": { "linux": "~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-keymap" } },
+      { "source": "%APPDATA%\\Sublime Text\\Packages\\User\\Default (Windows).sublime-mousemap", "dest": "apps/sublime-text/Default (Windows).sublime-mousemap", "optional": true, "across": { "linux": "~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User/Default (Linux).sublime-mousemap" } }
     ]
   },
 
@@ -56,11 +63,15 @@
       "%APPDATA%\\Sublime Text\\Packages\\User\\SFTP.sublime-settings",
       "%APPDATA%\\Sublime Text\\Packages\\User\\sftp_servers"
     ],
+    // Every package keeps its settings here, and they can hold a login
+    "unnamedFilesIn": [
+      "%APPDATA%\\Sublime Text\\Packages\\User"
+    ],
     "warning": "Package Control settings can hold the login of a proxy or of a private repository, and the SFTP plugin keeps its servers with their passwords in Packages\\User. None of this is captured or restored. Install the packages and enter the servers again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the preferences (Preferences.sublime-settings) and the key and mouse bindings of Sublime Text from %APPDATA%\\Sublime Text\\Packages\\User. Every package keeps its own settings in that folder, and they can hold logins, so no other file is captured: install the packages, set them and add the snippets and macros again on a new PC.",
+  "notes": "Captures the preferences (Preferences.sublime-settings) and the key and mouse bindings of Sublime Text from %APPDATA%\\Sublime Text\\Packages\\User. Every package keeps its own settings in that folder, and they can hold logins, so no other file is captured: install the packages, set them and add the snippets and macros again on a new PC. A save from Windows brings the three files to Linux, to ~/.var/app/com.sublimehq.SublimeText/config/sublime-text/Packages/User (https://www.sublimetext.com/docs/side_by_side.html, https://www.sublimetext.com/docs/settings.html, https://www.sublimetext.com/docs/key_bindings.html). Both maps get the name for Linux there: Default (Linux). A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes no file at these places.",
 
   "curation": {
     "seed": {

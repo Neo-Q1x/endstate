@@ -5,6 +5,8 @@ name: Release
 #   - publish-artifacts        (windows-latest): endstate.exe and the Windows catalogue archive
 #   - publish-unix-artifacts   (ubuntu-latest):  endstate-{linux,darwin}-{amd64,arm64}
 #                                                and matching .tar.gz distributions
+# The archives hold the licence files. THIRD-PARTY-NOTICES is also an asset of its own,
+# for whoever takes a bare binary.
 # All artifacts share the same ldflags version-embedding scheme (version from
 # the release tag, schemaVersion from SCHEMA_VERSION).
 #
@@ -80,6 +82,7 @@ jobs:
             endstate.exe.sha256
             endstate-windows-amd64.zip
             endstate-windows-amd64.zip.sha256
+            THIRD-PARTY-NOTICES
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -94,7 +97,7 @@ jobs:
           $missing = @()
           if ('endstate.exe' -notin $names) { $missing += 'endstate.exe' }
           if ('endstate.exe.sha256' -notin $names) { $missing += 'endstate.exe.sha256' }
-          foreach ($asset in 'endstate-windows-amd64.zip', 'endstate-windows-amd64.zip.sha256') {
+          foreach ($asset in 'endstate-windows-amd64.zip', 'endstate-windows-amd64.zip.sha256', 'THIRD-PARTY-NOTICES') {
             if ($asset -notin $names) { $missing += $asset }
           }
           if ($missing.Count -gt 0) {

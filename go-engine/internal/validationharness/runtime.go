@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -400,11 +401,31 @@ func randomNonce() (string, error) {
 	return hex.EncodeToString(value[:]), nil
 }
 
+// windowsInstallAmong returns what mod installs on Windows, or nil if that is
+// not one of the package IDs that mod matches.
+func windowsInstallAmong(mod *modules.Module) *modules.PlatformInstall {
+	variant := mod.PlatformFor(modules.PlatformWindows)
+	if variant == nil || variant.Install == nil {
+		return nil
+	}
+	own := mod.Matches.Winget
+	if variant.Install.Driver == "chocolatey" {
+		own = mod.Matches.Chocolatey
+	}
+	if !slices.Contains(own, variant.Install.Ref) {
+		return nil
+	}
+	return variant.Install
+}
+
 func validationInventory(mod *modules.Module) validationmode.Inventory {
 	driver := "validation"
 	ref := strings.TrimPrefix(mod.ID, "apps.")
 	source := ""
-	if len(mod.Matches.Winget) > 0 {
+	install := windowsInstallAmong(mod)
+	if install != nil && install.Driver == "chocolatey" {
+		driver, ref = "chocolatey", install.Ref
+	} else if len(mod.Matches.Winget) > 0 {
 		driver, ref = "winget", mod.Matches.Winget[0]
 		source = packagesource.ResolveWinget(ref, "")
 	} else if len(mod.Matches.Chocolatey) > 0 {

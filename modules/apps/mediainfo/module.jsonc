@@ -73,7 +73,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "net.mediaarea.MediaInfo", "driver": "flatpak" },
-      "equivalents": { "dnf": ["mediainfo-gui"] }
+      "equivalents": { "dnf": ["mediainfo-gui"], "zypper": ["mediainfo-gui"] }
     }
   },
 

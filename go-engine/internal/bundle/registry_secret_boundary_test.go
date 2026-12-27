@@ -17,7 +17,7 @@ import (
 
 func TestResolveCaptureSecretPatternsKeepsRegistryCoordinatesOutOfFilesystemPaths(t *testing.T) {
 	context := activeBundleValidationContext(t, "apps.registry-secret")
-	patterns, err := resolveCaptureSecretPatterns(context, "apps.registry-secret", []string{`HKCU:\Software\App\Token`, `%APPDATA%\App\*.token`}, validationmode.HostPathPolicy{})
+	patterns, err := resolveCaptureSecretPatterns(context, "apps.registry-secret", []string{`HKCU:\Software\App\Token`, `%APPDATA%\App\*.token`}, modules.ConfigInstance{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func unsafeRegistryBoundaryModule(id string) *modules.Module {
 
 func TestResolveCaptureSecretPatternsRejectsInvalidRegistryCoordinatesAtSecretCoordinate(t *testing.T) {
 	context := activeBundleValidationContext(t, "apps.registry-secret")
-	_, err := resolveCaptureSecretPatterns(context, "apps.registry-secret", []string{`HKCU\Software\App\*`}, validationmode.HostPathPolicy{})
+	_, err := resolveCaptureSecretPatterns(context, "apps.registry-secret", []string{`HKCU\Software\App\*`}, modules.ConfigInstance{})
 	var isolation *CaptureIsolationError
 	if !errors.As(err, &isolation) || isolation.Coordinate != "secrets.files[0]" || !errors.Is(err, validationmode.ErrUnsafeRegistry) {
 		t.Fatalf("error = %T %v", err, err)

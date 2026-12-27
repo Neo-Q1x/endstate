@@ -390,6 +390,9 @@ func materializeOne(entry resolvedRestore, index int) ([]Action, error) {
 		}
 		return []Action{{Kind: ActionDesktopValue, Strategy: "desktop-value", Source: entry.sourceIdentity, Target: target.Identity(), DesktopTarget: &target, DesktopValue: &value, SnapshotRequired: true}}, nil
 	case "copy":
+		if err := checkCopySize(entry); err != nil {
+			return nil, newError(CodeMaterialization, index, entry.target, err)
+		}
 		return []Action{{
 			Kind: ActionCopy, Strategy: "copy", Source: entry.sourceIdentity, Target: entry.targetIdentity,
 			SourceMode: entry.sourceInfo.Mode(), SourceIsDirectory: entry.sourceInfo.IsDir(),
@@ -427,6 +430,22 @@ func materializeOne(entry resolvedRestore, index int) ([]Action, error) {
 	}
 }
 
+// maxCopiedFile limits a file that a transaction copies, because it reads each one into memory.
+var maxCopiedFile int64 = 1 << 30
+
+func checkCopySize(entry resolvedRestore) error {
+	return filepath.WalkDir(entry.source, func(path string, file os.DirEntry, err error) error {
+		if err != nil || !file.Type().IsRegular() {
+			return err
+		}
+		info, err := file.Info()
+		if err == nil && info.Size() > maxCopiedFile {
+			err = configdoc.TooLarge(path)
+		}
+		return err
+	})
+}
+
 func writeAction(entry resolvedRestore, content []byte) Action {
 	return Action{
 		Kind: ActionWriteFile, Strategy: entry.definition.Type, Source: entry.sourceIdentity, Target: entry.targetIdentity,
@@ -439,7 +458,7 @@ func materializeJSONMerge(source, target string, boundary HostBoundary) ([]byte,
 	if err := validateMaterializePath(boundary, source); err != nil {
 		return nil, err
 	}
-	sourceData, _, err := safepath.ReadRegularFile(source)
+	sourceData, _, err := configdoc.SavedJSON.Read(source)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +466,7 @@ func materializeJSONMerge(source, target string, boundary HostBoundary) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	targetData, exists, err := readOptionalRegularFile(target, boundary)
+	targetData, exists, err := readOptionalRegularFile(target, boundary, configdoc.OwnJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -465,29 +484,26 @@ func materializeINIMerge(source, target string, boundary HostBoundary) ([]byte, 
 	if err := validateMaterializePath(boundary, source); err != nil {
 		return nil, err
 	}
-	sourceData, _, err := safepath.ReadRegularFile(source)
+	sourceData, _, err := configdoc.SavedLines.Read(source)
 	if err != nil {
 		return nil, err
 	}
-	targetData, _, err := readOptionalRegularFile(target, boundary)
+	targetData, exists, err := readOptionalRegularFile(target, boundary, configdoc.OwnLines)
 	if err != nil {
 		return nil, err
 	}
-	return []byte(restore.FormatIni(restore.MergeIni(
-		restore.ParseIni(string(targetData)),
-		restore.ParseIni(string(sourceData)),
-	))), nil
+	return restore.MergeINI(targetData, exists, sourceData)
 }
 
 func materializeAppend(source, target string, boundary HostBoundary) ([]byte, error) {
 	if err := validateMaterializePath(boundary, source); err != nil {
 		return nil, err
 	}
-	sourceData, _, err := safepath.ReadRegularFile(source)
+	sourceData, _, err := configdoc.SavedLines.Read(source)
 	if err != nil {
 		return nil, err
 	}
-	targetData, targetExists, err := readOptionalRegularFile(target, boundary)
+	targetData, targetExists, err := readOptionalRegularFile(target, boundary, configdoc.OwnLines)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +550,7 @@ func splitNonEmpty(content string) []string {
 	return result
 }
 
-func readOptionalRegularFile(target string, boundary HostBoundary) ([]byte, bool, error) {
+func readOptionalRegularFile(target string, boundary HostBoundary, limit configdoc.Limit) ([]byte, bool, error) {
 	if err := validateMaterializePath(boundary, target); err != nil {
 		return nil, false, err
 	}
@@ -548,7 +564,7 @@ func readOptionalRegularFile(target string, boundary HostBoundary) ([]byte, bool
 	if !info.Mode().IsRegular() {
 		return nil, false, errTargetNotRegular
 	}
-	data, _, err := safepath.ReadRegularFile(target)
+	data, _, err := limit.Read(target)
 	return data, true, err
 }
 

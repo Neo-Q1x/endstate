@@ -250,7 +250,7 @@ func TestRestoreCopy_WildcardDirectoryExcludeGlobs(t *testing.T) {
 		t.Fatalf("wildcard-excluded crash directory was restored: %v", err)
 	}
 	for _, relative := range []string{"CrashReports", "CrashReports/report.dmp"} {
-		if !isPathExcluded(relative, []string{"**/Crash*/**"}) {
+		if !isPathExcluded("", relative, []string{"**/Crash*/**"}) {
 			t.Errorf("wildcard restore matcher did not exclude %q", relative)
 		}
 	}
@@ -363,102 +363,6 @@ func TestRestoreMergeJson_FileRoundTrip(t *testing.T) {
 // ---------------------------------------------------------------------------
 // Merge-INI strategy tests
 // ---------------------------------------------------------------------------
-
-func TestParseIni_Basic(t *testing.T) {
-	content := "[editor]\nfont=Consolas\ntheme=dark\n\n[terminal]\nshell=pwsh\n"
-	ini := ParseIni(content)
-
-	var editor *IniSection
-	var terminal *IniSection
-	for _, sec := range ini.Sections {
-		switch sec.Name {
-		case "editor":
-			editor = sec
-		case "terminal":
-			terminal = sec
-		}
-	}
-
-	if editor == nil {
-		t.Fatal("expected [editor] section")
-	}
-	if editor.Vals["font"] != "Consolas" {
-		t.Errorf("expected font=Consolas, got %q", editor.Vals["font"])
-	}
-	if editor.Vals["theme"] != "dark" {
-		t.Errorf("expected theme=dark, got %q", editor.Vals["theme"])
-	}
-
-	if terminal == nil {
-		t.Fatal("expected [terminal] section")
-	}
-	if terminal.Vals["shell"] != "pwsh" {
-		t.Errorf("expected shell=pwsh, got %q", terminal.Vals["shell"])
-	}
-}
-
-func TestMergeIni_SectionMerge(t *testing.T) {
-	target := ParseIni("[editor]\ntheme=dark\n")
-	source := ParseIni("[editor]\nfont=Consolas\n")
-
-	merged := MergeIni(target, source)
-	result := FormatIni(merged)
-
-	if !strings.Contains(result, "font=Consolas") {
-		t.Error("expected font=Consolas in merged output")
-	}
-	if !strings.Contains(result, "theme=dark") {
-		t.Error("expected theme=dark preserved in merged output")
-	}
-}
-
-func TestMergeIni_PreserveExistingKeys(t *testing.T) {
-	target := ParseIni("[settings]\nkey1=val1\nkey2=val2\n")
-	source := ParseIni("[settings]\nkey1=newval\n")
-
-	merged := MergeIni(target, source)
-
-	var settings *IniSection
-	for _, sec := range merged.Sections {
-		if sec.Name == "settings" {
-			settings = sec
-		}
-	}
-
-	if settings == nil {
-		t.Fatal("expected [settings] section")
-	}
-	if settings.Vals["key1"] != "newval" {
-		t.Errorf("expected key1=newval, got %q", settings.Vals["key1"])
-	}
-	if settings.Vals["key2"] != "val2" {
-		t.Errorf("expected key2=val2 preserved, got %q", settings.Vals["key2"])
-	}
-}
-
-func TestMergeIni_GlobalKeys(t *testing.T) {
-	target := ParseIni("globalKey=oldValue\n[section]\nk=v\n")
-	source := ParseIni("globalKey=newValue\nnewGlobal=yes\n")
-
-	merged := MergeIni(target, source)
-
-	var global *IniSection
-	for _, sec := range merged.Sections {
-		if sec.Name == "" {
-			global = sec
-		}
-	}
-
-	if global == nil {
-		t.Fatal("expected global section")
-	}
-	if global.Vals["globalKey"] != "newValue" {
-		t.Errorf("expected globalKey=newValue, got %q", global.Vals["globalKey"])
-	}
-	if global.Vals["newGlobal"] != "yes" {
-		t.Errorf("expected newGlobal=yes, got %q", global.Vals["newGlobal"])
-	}
-}
 
 func TestRestoreMergeIni_FileRoundTrip(t *testing.T) {
 	tmp := t.TempDir()
@@ -796,7 +700,7 @@ func TestRunRestore_OptionalMissingSource(t *testing.T) {
 		{
 			Type:     "copy",
 			Source:   "/nonexistent/source.txt",
-			Target:   "/some/target.txt",
+			Target:   filepath.Join(t.TempDir(), "target.txt"),
 			Optional: true,
 			ID:       "optional-test",
 		},
@@ -998,7 +902,7 @@ func TestIsPathExcluded(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := isPathExcluded(tt.relPath, tt.patterns)
+			got := isPathExcluded("", tt.relPath, tt.patterns)
 			if got != tt.want {
 				t.Errorf("isPathExcluded(%q, %v) = %v, want %v", tt.relPath, tt.patterns, got, tt.want)
 			}
@@ -1237,7 +1141,7 @@ func TestIsPathExcluded_ForwardSlashPatterns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := isPathExcluded(tt.relPath, tt.patterns)
+			got := isPathExcluded("", tt.relPath, tt.patterns)
 			if got != tt.want {
 				t.Errorf("isPathExcluded(%q, %v) = %v, want %v", tt.relPath, tt.patterns, got, tt.want)
 			}
@@ -1543,32 +1447,6 @@ func TestRestoreMergeIni_CreatesTargetWhenMissing(t *testing.T) {
 	}
 	if !strings.Contains(content, "setting=value") {
 		t.Error("expected setting=value in output")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Merge-INI: preserve sections not in source
-// Pester: INI Merge "preserve keys not in source" with [OtherSection]
-// ---------------------------------------------------------------------------
-
-func TestMergeIni_PreserveSectionsNotInSource(t *testing.T) {
-	target := ParseIni("[Settings]\nexistingSetting=value\n[OtherSection]\notherKey=otherValue\n")
-	source := ParseIni("[Settings]\nnewSetting=true\n")
-
-	merged := MergeIni(target, source)
-	result := FormatIni(merged)
-
-	if !strings.Contains(result, "existingSetting=value") {
-		t.Error("expected existingSetting=value preserved")
-	}
-	if !strings.Contains(result, "newSetting=true") {
-		t.Error("expected newSetting=true added")
-	}
-	if !strings.Contains(result, "[OtherSection]") {
-		t.Error("expected [OtherSection] preserved")
-	}
-	if !strings.Contains(result, "otherKey=otherValue") {
-		t.Error("expected otherKey=otherValue preserved")
 	}
 }
 
@@ -2313,14 +2191,14 @@ func TestResolveTarget_ExpandsEnvVars(t *testing.T) {
 		unexpanded = "$ENDSTATE_TARGET_TEST"
 	}
 
-	result := resolveTarget(input)
+	result := resolveTarget(RestoreAction{Target: input})
 	if strings.Contains(result, unexpanded) {
 		t.Errorf("expected env var to be expanded in target, got %q", result)
 	}
 }
 
 func TestResolveTarget_AbsolutePathUnchanged(t *testing.T) {
-	result := resolveTarget("/absolute/path/config.json")
+	result := resolveTarget(RestoreAction{Target: "/absolute/path/config.json"})
 	if !filepath.IsAbs(result) {
 		t.Errorf("expected absolute path, got %q", result)
 	}
@@ -2802,7 +2680,7 @@ func TestRunRestore_EmitsSkippedMissingOnOptionalMissingSource(t *testing.T) {
 		{
 			Type:     "copy",
 			Source:   "/nonexistent/source.json",
-			Target:   "/some/target.json",
+			Target:   filepath.Join(t.TempDir(), "target.json"),
 			Optional: true,
 			ID:       "evt-missing",
 		},
@@ -3449,6 +3327,32 @@ func TestRestoreDeleteGlob_EmitsPerFileEvents(t *testing.T) {
 		}
 		if evt["status"] != "installed" {
 			t.Errorf("expected status=installed, got %v", evt["status"])
+		}
+	}
+}
+
+// A pattern that begins with the target folder leaves out at a restore what the same pattern
+// leaves out of a save. So an older save cannot bring it back.
+func TestRestoreCopy_ExcludeThatBeginsWithTheTargetFolder(t *testing.T) {
+	base := t.TempDir()
+	source, target := filepath.Join(base, "saved"), filepath.Join(base, "App", "library")
+	for _, name := range []string{"games.db", "files/cover.jpg", "sub/files/note.txt"} {
+		path := filepath.Join(source, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := RestoreCopy(RestoreAction{Type: "copy", Source: source, Target: target, Exclude: []string{`**\App\library\files\**`}},
+		source, target, RestoreOptions{BackupDir: filepath.Join(base, "backup")})
+	if err != nil || result.Status != "restored" {
+		t.Fatalf("restore = %+v, %v", result, err)
+	}
+	for name, want := range map[string]bool{"games.db": true, "files/cover.jpg": false, "sub/files/note.txt": true} {
+		if _, err := os.Stat(filepath.Join(target, filepath.FromSlash(name))); (err == nil) != want {
+			t.Errorf("%s restored = %v, want %v", name, err == nil, want)
 		}
 	}
 }

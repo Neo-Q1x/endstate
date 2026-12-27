@@ -28,6 +28,7 @@ type configRestoreDetectionFailure struct {
 	Driver   string
 	Ref      string
 	Detail   string
+	NoNix    bool // Nix is missing, or it does not answer
 }
 
 // configRestorePlanningSession owns one command's latest plan. A preview
@@ -87,8 +88,15 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 	for _, failure := range evidence.Failures {
 		if failure.ModuleID != "" {
 			failedModules[failure.ModuleID] = struct{}{}
+			if failure.NoNix {
+				failures[failure.ModuleID] = configRestoreTargetFailure{
+					Cause:  "Endstate cannot use Nix on this computer, so it cannot look for the application.",
+					Remedy: "Set up Nix, or repair it if it is installed, then run the command again.",
+				}
+			}
 		}
 	}
+	packages, known := session.packagesOf(moduleIDs, evidence.PackagesByModule)
 	for _, moduleID := range moduleIDs {
 		if _, failed := failedModules[moduleID]; failed {
 			targetsByModule[moduleID] = []planner.TargetInstance{}
@@ -103,7 +111,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 		}
 		targets, err := session.runtime.catalog.resolver.DiscoverTargets(
 			moduleID,
-			evidence.PackagesByModule[moduleID],
+			packages[moduleID],
 			discovery,
 		)
 		if err != nil {
@@ -112,6 +120,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 			failures[moduleID] = classifyConfigRestoreTargetFailure(err)
 			continue
 		}
+		markInstalledVersion(targets, packages[moduleID])
 		targetsByModule[moduleID] = targets
 	}
 
@@ -120,6 +129,7 @@ func (session *configRestorePlanningSession) buildFreshPlan(evidence configResto
 		targetsByModule,
 		session.runtime.inputs.targetMappings,
 	)
+	session.sayWhyNoFolder(&plan, packages, known)
 	applyTargetDetectionFailures(&plan, failedModules, failures)
 	mergeFilteredConfigRestoreSources(&plan, session.runtime.inputs.generationSources)
 	return plan
@@ -149,10 +159,12 @@ func selectedConfigRestoreModuleIDs(sources []planner.SourceCapture) []string {
 }
 
 // configRestoreTargetFailure is why a module's targets could not be discovered: the
-// reason its sets report and the bounded cause for their resolution message.
+// reason its sets report, the bounded cause for their resolution message, and the remedy
+// when it is not the usual one of the reason.
 type configRestoreTargetFailure struct {
 	Reason planner.ResolutionReason
 	Cause  string
+	Remedy string
 }
 
 // classifyConfigRestoreTargetFailure reports a failed target discovery as a desktop
@@ -189,7 +201,8 @@ func applyTargetDetectionFailures(plan *planner.ConfigPlan, failedModules map[st
 		if failure.Reason != "" {
 			reason = failure.Reason
 		}
-		set.CauseDetail = failure.Cause
+		set.CauseDetail, set.ExecutionRemediation = failure.Cause, failure.Remedy
+		set.Resolution.InstalledVersion, set.Resolution.InstalledWithoutFolder = "", false
 		set.TargetInstances = []planner.TargetInstance{}
 		set.TargetGenerationDef = nil
 		set.MigrationEdges = nil

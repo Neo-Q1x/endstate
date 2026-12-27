@@ -38,7 +38,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "git" },
-      "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"] },
+      "equivalents": { "apt": ["git"], "dnf": ["git"], "pacman": ["git"], "zypper": ["git", "git-core"] },
       "verify": [
         { "type": "command-exists", "command": "git" }
       ]

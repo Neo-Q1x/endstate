@@ -16,6 +16,7 @@ Desktop session support and user scheduling each have their own acceptance check
 The engine captures and restores one reviewed desktop setting on GNOME and one on KDE Plasma. GNOME needs release 50 or later, and Plasma needs 6.6 or a later release before 7. The oldest releases with a full acceptance run are GNOME 50.1 and Plasma 6.6.7, both on Ubuntu 26.04.1 on 22 December 2026. Older Ubuntu releases and Debian 13 ship older desktops, so the engine skips these settings there. Apply, verify and a capture that names the module say why.
 Treat desktop settings and scheduling as unavailable unless the installed CLI advertises them and the session passes its runtime checks.
 A successful package change cannot guarantee successful restoration of preferences. Inspect both results before relying on a rebuild.
+Between operating systems, a save brings the packages, the declared preferences, and the settings files for which the catalogue names a place on both systems. Today a save from Windows brings such files to Linux. A save made on Linux or macOS brings none to another system, and no file goes to macOS. The answer names every file that stays behind.
 
 Windows capture includes both built-in WinGet community and Microsoft Store sources by default. Store access can be explicitly excluded; third-party configured WinGet sources are not swept automatically.
 
@@ -24,9 +25,9 @@ Windows capture includes both built-in WinGet community and Microsoft Store sour
 | Apply (packages) | ✅ | Nix generations, user Flatpaks and separate DNF5 transactions | ✅ atomic generation + best-effort brew lane |
 | Configuration (apply) | ✅ config modules | ✅ home-manager (`settings`/`config`/`flake`) | ✅ home-manager (`settings`/`config`/`flake`) |
 | Capture | ✅ | Native inventory, Flatpak, Nix and supported settings | ✅ packages, home-manager config, brew formulae/casks |
-| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (versions advisory) |
+| Verify | ✅ | ✅ packages + config presence/drift | ✅ + brew presence (any version) |
 | Rollback | ✅ best-effort uninstall | Nix generations, recorded additions and declared preferences | ✅ native + config + best-effort brew |
-| Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew advisory |
+| Version pinning | ✅ strict | ✅ pinned installables | ✅ Nix pinned; brew not held |
 | Secrets (boundary) | — | ✅ referenced, never embedded | ✅ referenced, never embedded |
 | Backend bootstrap | ✅ Winget ships with the OS; Chocolatey is consent-gated | ✅ consent-gated Nix install | ✅ consent-gated Nix / Homebrew install |
 
@@ -43,7 +44,8 @@ GitHub Releases also ship `endstate.exe` for Windows plus per-platform Unix bina
 each with a `.sha256` checksum. `endstate bootstrap` self-installs the running binary on all three
 platforms: on Windows it installs to `%LOCALAPPDATA%\Endstate\bin` with a `.cmd` shim and a PATH
 entry; on Linux/macOS it installs to `${XDG_DATA_HOME:-$HOME/.local/share}/endstate/bin` and creates
-a `$HOME/.local/bin/endstate` symlink (no shell PATH is edited).
+a `$HOME/.local/bin/endstate` symlink. No file of a shell is edited: when the folder is not on `PATH`,
+bootstrap prints the line to type for zsh, bash or fish. The line can be typed again without harm, and it is not printed once the files of the shell have it. The warning `user_bin_not_on_path` of `apply` has the same line.
 
 ## Engine CLI <-> Schema Version
 

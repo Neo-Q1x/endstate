@@ -10,7 +10,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Microsoft.AzureDataStudio"],
+    "winget": ["Microsoft.Azure.DataStudio"],
     "exe": ["azuredatastudio.exe"],
     "uninstallDisplayName": ["^Azure Data Studio"]
   },

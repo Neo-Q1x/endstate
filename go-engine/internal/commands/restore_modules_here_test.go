@@ -80,10 +80,13 @@ func oldForms(t *testing.T, catalog map[string]*modules.Module) map[string]strin
 	return paths
 }
 
-var savedFolder = regexp.MustCompile(`"source":"[^"]*configs/([^/"]+)/`)
+var (
+	savedFolder = regexp.MustCompile(`"source":"[^"]*configs/([^/"]+)/`)
+	savedPlace  = regexp.MustCompile(`"source":"[^"]*(configs/[^/"]+/[^"]+)"`)
+)
 
 // restoreModulesAvailable has exactly the modules of which the run restores something on
-// this system, for a save of every version, and a warning names each other module.
+// this system, for a save of every version. A warning or staying names each other module.
 func TestRestoreModulesAvailableAreThoseThatCanActHere(t *testing.T) {
 	for _, goos := range playedSystems() {
 		t.Run(goos, func(t *testing.T) {
@@ -114,6 +117,10 @@ func listsWhatActs(t *testing.T, path string, catalog map[string]*modules.Module
 	for _, m := range savedFolder.FindAllStringSubmatch(events, -1) {
 		acts["apps."+m[1]] = true
 	}
+	written := map[string]bool{} // by the place in the save: one file of an app can come while another stays
+	for _, m := range savedPlace.FindAllStringSubmatch(events, -1) {
+		written[m[1]] = true
+	}
 	if result.ConfigResultFields != nil {
 		for _, r := range result.ConfigResolutions {
 			if r.Reason != nil && *r.Reason == planner.ReasonTargetNotDetected {
@@ -127,11 +134,29 @@ func listsWhatActs(t *testing.T, path string, catalog map[string]*modules.Module
 	for _, m := range result.RestoreModulesAvailable {
 		listed[m.ID] = true
 	}
-	said := ""
+	said, byName := "", map[string]bool{}
 	for _, w := range result.Warnings {
 		said += " " + strings.ReplaceAll(w.Message, ",", " ") + " "
+		if apps, named := strings.CutPrefix(w.Message, "Endstate cannot bring the settings files of "); named {
+			apps, _, _ = strings.Cut(apps, " to "+systemName(captureGOOSFn())+",")
+			for _, app := range strings.Split(apps, ", ") {
+				byName[app] = true
+			}
+		}
 	}
-	wrong := map[string][]string{}
+	for id, module := range catalog {
+		if byName[appName(id, module)] {
+			said += " " + id + " "
+		}
+	}
+	wrong, stays := map[string][]string{}, map[string]bool{}
+	for _, item := range result.Staying { // one for each file, by its place in the save
+		name, _, _ := strings.Cut(strings.TrimPrefix(item.Path, "configs/"), "/")
+		stays["apps."+name] = true
+		if written[item.Path] {
+			wrong["restored and said to stay"] = append(wrong["restored and said to stay"], item.Path)
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(catalog)) {
 		switch {
 		case !strings.HasPrefix(id, "apps."):
@@ -139,7 +164,7 @@ func listsWhatActs(t *testing.T, path string, catalog map[string]*modules.Module
 			wrong["restored and not listed"] = append(wrong["restored and not listed"], id)
 		case !acts[id] && listed[id]:
 			wrong["listed and not restored"] = append(wrong["listed and not restored"], id)
-		case !acts[id] && !strings.Contains(said, " "+id+" "):
+		case !acts[id] && !stays[id] && !strings.Contains(said, " "+id+" "):
 			wrong["left out without a word"] = append(wrong["left out without a word"], id)
 		case listed[id] && strings.Contains(said, " "+id+" "):
 			wrong["listed and said to stay out"] = append(wrong["listed and said to stay out"], id)
@@ -182,7 +207,7 @@ func TestRestoreModulesAvailableOfOneOldSave(t *testing.T) {
 			}
 			result := raw.(*ApplyResult)
 			listed := slices.ContainsFunc(result.RestoreModulesAvailable, func(m RestoreModuleRef) bool { return m.ID == "apps.poetry" })
-			named := slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool { return strings.Contains(w.Message, "Settings of apps.poetry have") })
+			named := slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool { return strings.Contains(w.Message, "the settings files of Poetry to") })
 			if listed != c.listed || named == c.listed {
 				t.Errorf("listed: %v, named in a warning: %v; %+v %+v", listed, named, result.RestoreModulesAvailable, result.Warnings)
 			}

@@ -8,6 +8,8 @@ package manifest
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 )
 
 // Manifest represents a fully-loaded Endstate provisioning manifest. The
@@ -22,14 +24,31 @@ type Manifest struct {
 	// OutsideIncludes are the files that an include brought from outside the folder of the
 	// root manifest, also those that another include names. The loader sets it.
 	OutsideIncludes []string `json:"-"`
+	// HomeOutside are the files for Home Manager, by target and source, that a bundle names and does not
+	// hold. The loader of a bundle takes them out of HomeManager.
+	HomeOutside []RestoreEntry `json:"-"`
 	// included are the paths of all files that an include brought.
 	included []string
+	// texts is the length of all texts that countTexts has counted.
+	texts int
 	// DroppedModules are the modules whose settings do not come to this system.
-	DroppedModules []string    `json:"-"`
-	Version        interface{} `json:"version"`
-	Name           string      `json:"name,omitempty"`
-	Captured       string      `json:"captured,omitempty"`
-	Apps           []App       `json:"apps"`
+	DroppedModules []string `json:"-"`
+	// Elsewhere is the configuration of a save from another system. No command runs it: a run
+	// takes from it only what the catalogue of the engine proves, and Staying has the rest.
+	Elsewhere *SavedElsewhere `json:"-"`
+	Staying   []Staying       `json:"-"`
+	// DroppedChecks says that Elsewhere had checks of the setup's own or a Home Manager
+	// configuration.
+	DroppedChecks bool `json:"-"`
+	// UnknownRestores are the entries of a module that this version does not know on this
+	// system. They do not run, and other entries of the module do.
+	UnknownRestores []RestoreEntry `json:"-"`
+	Version         interface{}    `json:"version"`
+	// Form is only in the text of a save of version 3. A loaded save has its form in Version.
+	Form     interface{} `json:"form,omitempty"`
+	Name     string      `json:"name,omitempty"`
+	Captured string      `json:"captured,omitempty"`
+	Apps     []App       `json:"apps"`
 	// ExcludedApps holds the root apps that Exclude removed from Apps. It is
 	// never serialized; profile inspection reads it so that a setting for an
 	// excluded app still names its package and reads as not in the profile.
@@ -65,6 +84,152 @@ type Manifest struct {
 	SourceInventorySections map[string]map[string]string `json:"sourceInventorySections,omitempty"`
 	Settings                []PortableSetting            `json:"settings,omitempty"`
 	AdditiveOnly            bool                         `json:"additiveOnly,omitempty"`
+	CaptureRecord
+}
+
+// CaptureRecord is what a capture says about itself, so that a later comparison
+// knows which app is new and which one was left out. apply and verify ignore it.
+type CaptureRecord struct {
+	// LeftOut holds the apps that the capture found and that an option kept out.
+	LeftOut []LeftOutApp `json:"leftOut,omitempty"`
+	// ReadSources holds the sources that the capture knows all apps of.
+	ReadSources []string `json:"readSources,omitempty"`
+	// UnreadSettings holds the modules whose settings the capture could not read. AllSettings
+	// stands for all of them.
+	UnreadSettings []string `json:"unreadSettings,omitempty"`
+	// UnreadApps holds the apps that are on the computer and that the save has not, because their
+	// source could not read them, or because an app of a source that failed can own them. Only source and reference are known.
+	UnreadApps []LeftOutApp `json:"unreadApps,omitempty"`
+	// WaitingApps holds the apps that a save by hand has in no list: the person left out an entry of the
+	// uninstall list that can be the app, while the source of the app gave no answer. A later reading
+	// decides, or the person does.
+	WaitingApps []WaitingApp `json:"waitingApps,omitempty"`
+	// ComputerID is a random ID, the same in each save of one user on one computer.
+	ComputerID string `json:"computerId,omitempty"`
+}
+
+// WaitingApp is an app that waits outside apps and leftOut. App is its whole entry, as the save had it
+// when the person left out MayBe, with the fields that this engine does not know.
+type WaitingApp struct {
+	App   json.RawMessage `json:"app"`
+	MayBe LeftOutApp      `json:"mayBe"`
+}
+
+// Entry gives the entry of the app, or false for a text that is none.
+func (w WaitingApp) Entry() (app App, ok bool) {
+	if err := json.Unmarshal(w.App, &app); err != nil || app.ID == "" {
+		return App{}, false
+	}
+	return app, true
+}
+
+// ChoicesVersion is the version of a save that holds an app which is left out or which waits. Its member
+// form says which of the versions 1 and 2 the rest of the save follows. An engine that does not know these
+// lists refuses the number. It would drop them, and its next update would save the apps in them.
+const ChoicesVersion = 3
+
+// HasChoices says that the record has an app which is left out or which waits, so that its save needs
+// ChoicesVersion. UnreadApps needs none: it only names apps that the save does not have, and an engine that
+// drops it drops ReadSources too, so its save says of no source that it was read.
+func (r CaptureRecord) HasChoices() bool { return len(r.LeftOut)+len(r.WaitingApps) > 0 }
+
+// MarshalJSON writes a save with the version that its content needs: version 3 and its form while an
+// app is left out or waits, and else the version alone, which every engine reads.
+func (m Manifest) MarshalJSON() ([]byte, error) {
+	type plain Manifest
+	out := plain(m)
+	out.Form = nil
+	if m.HasChoices() {
+		out.Version, out.Form = ChoicesVersion, m.Version
+	}
+	return jsontext.Marshal(out)
+}
+
+// AllSettings in UnreadSettings says that the capture had no catalogue of settings.
+const AllSettings = "*"
+
+// LeftOutApp names an installed app by the source that it came from and its name
+// there. Name is what a person reads. Key and Publisher are its entry in the uninstall
+// list of Windows, so that a later reading finds the app under another name too.
+type LeftOutApp struct {
+	Source    string `json:"source"`
+	Ref       string `json:"ref"`
+	Name      string `json:"name,omitempty"`
+	Key       string `json:"key,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
+	// Version is there when it is a part of Name, so that a later version has the same name without it.
+	Version string `json:"version,omitempty"`
+	// Also are the other names of the same app: from an earlier reading, or its other uninstall entries.
+	Also []LeftOutApp `json:"also,omitempty"`
+	// By says who gave this name to the entry of leftOut: ByPerson or BySource. Without it, or with a word
+	// that this version does not know, the save does not say.
+	By string `json:"by,omitempty"`
+}
+
+// The words of LeftOutApp.By. There is no word for a name that only looks like the app: such a name is
+// never written.
+const (
+	ByPerson = "person" // the person took out the app that had this name
+	BySource = "source" // a package manager, the uninstall list or a row of a save gave it for that app
+)
+
+// JoinedBy gives the word for one name that two readings have with a and b. The choice of the person
+// stays one whatever was read later. A name that one reading has without a word stays without it: the
+// save does not say who gave it, and a later reading by a source does not change that.
+func JoinedBy(a, b string) string {
+	if a == ByPerson || b == ByPerson {
+		return ByPerson
+	}
+	if a == b {
+		return a
+	}
+	return ""
+}
+
+// Names gives the app under each of its names, the one of now first.
+func (app LeftOutApp) Names() []LeftOutApp {
+	names := append([]LeftOutApp{app}, app.Also...)
+	names[0].Also = nil
+	return names
+}
+
+// SavedElsewhere is what a save of another system has of its configuration.
+type SavedElsewhere struct {
+	Restore           []RestoreEntry
+	ConfigCaptures    []ConfigCapture
+	LegacyConfigLanes []LegacyConfigLane
+	Verify            []VerifyEntry
+	HomeManager       bool
+	Version           interface{}
+}
+
+// The reasons of Staying.
+const (
+	// StaysNoPlace is a decision: no module names a place for it on this system.
+	StaysNoPlace = "no_place_on_this_system"
+	// StaysNotSaved is a file that a save of today leaves out too, by the rules of its module.
+	StaysNotSaved = "not_saved"
+	// StaysSaveAgain is a file that a new save on the old computer would bring.
+	StaysSaveAgain = "save_again"
+	// StaysEarlierSave is a file of this system in a save that was last made on another one. The
+	// earlier save from this system has it.
+	StaysEarlierSave = "in_earlier_save"
+	// StaysNotCompared is a setting of a save that was read without a catalogue.
+	StaysNotCompared = "not_compared"
+	// StaysForAnother is an entry of the setup's own that can run only on another system.
+	StaysForAnother = "for_another_system"
+)
+
+// Staying is a saved file, registry setting or config set that a run does not write on this
+// system.
+type Staying struct {
+	// ModuleID is the module that the save names, or empty for an entry without one.
+	ModuleID string `json:"moduleId,omitempty"`
+	// Path is its name in the save: the file or folder, or the registry value.
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+	// Message is one sentence for the person.
+	Message string `json:"message"`
 }
 
 // LegacyConfigLane identifies one explicitly isolated schema-v1 payload in a
@@ -415,6 +580,11 @@ type App struct {
 	Manual      *ManualApp          `json:"manual,omitempty"`
 	DisplayName string              `json:"displayName,omitempty"`
 	Fingerprint *InstallFingerprint `json:"fingerprint,omitempty"`
+	// SeenVersion is the version that a capture found installed, and SeenSource
+	// the package manager that reported it. They record what a computer had, so
+	// apply and verify never act on them. Version is what a person asked for.
+	SeenVersion string `json:"seenVersion,omitempty"`
+	SeenSource  string `json:"seenSource,omitempty"`
 	// Equivalents names, per distribution manager, the host packages that
 	// already provide this app on Linux. Apply and verify check them
 	// read-only; a match makes the app present with reason host_provided.
@@ -480,6 +650,12 @@ type RestoreEntry struct {
 	// LegacyCaptureID binds a manifest-v2 flat restore action to exactly one
 	// LegacyConfigLane. It is intentionally absent from manifest v1.
 	LegacyCaptureID string `json:"legacyCaptureId,omitempty"`
+	// Place is the target as the module declares it, for a file from a save of another system.
+	// The engine sets it, and every other entry has none.
+	Place string `json:"-"`
+	// Files are the files of a folder that this entry writes, by their path in it, with the
+	// folders that hold them. The engine sets it with Place. Without it the entry writes all.
+	Files map[string]bool `json:"-"`
 
 	// registry-set fields (value-level Windows OS-settings ops). Key is an HKCU
 	// key path; ValueName/ValueType/Data describe the single named value to set.
@@ -491,6 +667,10 @@ type RestoreEntry struct {
 	// LeaveOut are registry keys that a registry-import does not write, although its file has
 	// them. The engine sets them for a run; a setup cannot.
 	LeaveOut []RegistryKeyLeftOut `json:"-"`
+
+	// TargetExpanded says that Target is a path of this computer that the engine found, in which
+	// nothing is a variable.
+	TargetExpanded bool `json:"-"`
 }
 
 // RegistryKeyLeftOut is a registry key that a restore leaves alone with everything below it,

@@ -4,19 +4,17 @@
 package restore
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 )
 
 // RestoreCopy implements the copy restore strategy. It handles both file and
-// directory copy, with exclude glob matching, up-to-date detection, backup,
-// and locked file handling.
+// directory copy, with exclude glob matching, up-to-date detection and backup.
 func RestoreCopy(entry RestoreAction, source, target string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source: source,
@@ -68,6 +66,11 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 		result.Error = fmt.Sprintf("copy failed: %v", err)
 		return result, nil
 	}
+	if errors.Is(err, safepath.ErrNotOrdinary) { // the target, because the source is one
+		result.Status = "failed"
+		result.Error = fmt.Sprintf("copy failed: %s %v", target, safepath.ErrNotOrdinary)
+		return result, nil
+	}
 
 	// Dry-run: report what would happen.
 	if opts.DryRun {
@@ -89,15 +92,8 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 
 	// Copy file.
 	if err := boundary.atomicCopy("target-atomic-copy", source, target); err != nil {
-		// Check for sharing violation (locked file).
-		if isSharingViolation(err) {
-			finished()
-			result.Status = "restored"
-			result.Warnings = append(result.Warnings, fmt.Sprintf("WARN: Skipped locked file (sharing violation): %s", target))
-			return result, nil
-		}
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("copy failed: %v", err)
+		result.Error = writeFailure("copy failed", err, target)
 		return result, nil
 	}
 	finished()
@@ -107,7 +103,8 @@ func restoreCopyFile(entry RestoreAction, source, target string, opts RestoreOpt
 }
 
 // restoreCopyDir copies a directory tree from source to target, supporting
-// exclude patterns and locked file handling.
+// exclude patterns. A file that a program holds open does not stop the others, but the
+// entry then failed and names it.
 func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOptions) (*RestoreResult, error) {
 	result := &RestoreResult{
 		Source: source,
@@ -116,11 +113,14 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 	boundary := targetBoundary(opts)
 	excludePatterns := entry.Exclude
 	excludeFunc := func(relPath string) bool {
-		return isPathExcluded(relPath, excludePatterns)
+		return isPathExcluded(target, relPath, excludePatterns) || entry.Files != nil && !entry.Files[filepath.ToSlash(relPath)]
 	}
 	if err := validateRestoreCopyTreeWithBoundary(source, target, excludeFunc, boundary); err != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("unsafe directory copy: %v", err)
+		if differs := otherKind(""); errors.As(err, &differs) {
+			result.Error = differs.Error()
+		}
 		return result, nil
 	}
 	upToDate, err := isCopyDirectoryUpToDate(source, target, excludeFunc, boundary)
@@ -131,6 +131,11 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 	if err != nil && opts.ValidationContext != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("target snapshot failed: %v", err)
+		return result, nil
+	}
+	if folder, err := os.Stat(source); err == nil && FolderHolds(folder, target) {
+		result.Status = "failed"
+		result.Error = "unsafe directory copy: the target is in the folder that is copied, so the copy would copy itself"
 		return result, nil
 	}
 
@@ -152,7 +157,8 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 	}
 
 	// Walk source and copy.
-	var warnings []string
+	var open []string
+	written := false
 	err = walkTreeWithBoundary(source, boundary, "copy", func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -174,7 +180,7 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 		}
 
 		// Check excludes.
-		if len(excludePatterns) > 0 && excludeFunc(relPath) {
+		if excludeFunc(relPath) {
 			if info.IsDir() {
 				return filepath.SkipDir
 			}
@@ -190,28 +196,36 @@ func restoreCopyDir(entry RestoreAction, source, target string, opts RestoreOpti
 			return boundary.mkdirAll("copy-target-member-mkdir", destPath, info.Mode())
 		}
 
-		// Copy file, handle locked files.
-		copyErr := boundary.atomicCopy("copy-target-member", path, destPath)
-		if copyErr != nil {
-			if isSharingViolation(copyErr) {
-				warnings = append(warnings, fmt.Sprintf("WARN: Skipped locked file (sharing violation): %s", relPath))
-				return nil
+		if err := boundary.atomicCopy("copy-target-member", path, destPath); err != nil {
+			if !heldOpen(err, destPath) {
+				return err
 			}
-			return copyErr
+			if same, err := isUpToDateWithBoundary(path, destPath, boundary); err != nil || !same {
+				open = append(open, filepath.ToSlash(relPath))
+			}
+			return nil
 		}
-
+		written = true
 		return nil
 	})
 
-	if err != nil {
+	if err != nil || len(open) > 0 {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("directory copy failed: %v", err)
+		switch {
+		case err == nil && written:
+			result.Error = openFiles(open) + othersStay
+		case err == nil:
+			result.Error = openFiles(open)
+		case len(open) > 0:
+			result.Error = fmt.Sprintf("directory copy failed: %v. %s", err, openFiles(open))
+		default:
+			result.Error = fmt.Sprintf("directory copy failed: %v", err)
+		}
 		return result, nil
 	}
 	finished()
 
 	result.Status = "restored"
-	result.Warnings = warnings
 	return result, nil
 }
 
@@ -270,15 +284,18 @@ func isCopyDirectoryUpToDate(source, target string, exclude func(string) bool, b
 		if !sourceInfo.Mode().IsRegular() || !targetInfo.Mode().IsRegular() {
 			return errCopyDirectoryNotUpToDate
 		}
-		sourceData, _, err := boundary.readRegularFile("copy-up-to-date-source-member-read", sourcePath)
+		if sourceInfo.Size() != targetInfo.Size() {
+			return errCopyDirectoryNotUpToDate
+		}
+		sourceHash, err := boundary.hashRegularFile("copy-up-to-date-source-member-read", sourcePath)
 		if err != nil {
 			return err
 		}
-		targetData, _, err := boundary.readRegularFile("copy-up-to-date-target-member-read", targetPath)
+		targetHash, err := boundary.hashRegularFile("copy-up-to-date-target-member-read", targetPath)
 		if err != nil {
 			return err
 		}
-		if !bytes.Equal(sourceData, targetData) {
+		if sourceHash != targetHash {
 			return errCopyDirectoryNotUpToDate
 		}
 		return nil
@@ -319,9 +336,24 @@ func validateRestoreCopyTree(source, target string, exclude func(string) bool) e
 		if !info.IsDir() && !info.Mode().IsRegular() {
 			return fmt.Errorf("source path component %q is not a regular file", sourcePath)
 		}
-		return ValidateFilesystemTarget(filepath.Join(target, relative))
+		member := filepath.Join(target, relative)
+		if err := ValidateFilesystemTarget(member); err != nil {
+			return err
+		}
+		if there, err := os.Lstat(member); err == nil && there.IsDir() != info.IsDir() && (there.IsDir() || there.Mode().IsRegular()) {
+			if there.IsDir() {
+				return otherKind(fmt.Sprintf("this computer has a folder at %s, and the setup has a file for it. Nothing was changed", member))
+			}
+			return otherKind(fmt.Sprintf("this computer has a file at %s, and the setup has a folder for it. Nothing was changed", member))
+		}
+		return nil
 	})
 }
+
+// otherKind says that a folder and a file have one place. A run could write only a part before it stops there.
+type otherKind string
+
+func (e otherKind) Error() string { return string(e) }
 
 func validateRestoreCopyTreeWithBoundary(source, target string, exclude func(string) bool, boundary legacyValidationBoundary) error {
 	if boundary.context == nil {
@@ -360,28 +392,15 @@ func validateRestoreCopyTreeWithBoundary(source, target string, exclude func(str
 	})
 }
 
-// isPathExcluded checks a restore member with the exact production matcher
+// isPathExcluded checks a member below the target folder with the exact production matcher
 // used by capture so wildcard directory semantics cannot drift by direction.
-func isPathExcluded(relPath string, patterns []string) bool {
+func isPathExcluded(folder, relPath string, patterns []string) bool {
 	for _, pattern := range patterns {
-		matched, err := bundle.ConfigPathMatchesExcludeGlob(relPath, pattern)
+		matched, err := bundle.ConfigPathMatchesExcludeGlob(folder, relPath, pattern)
 		if err == nil && matched {
 			return true
 		}
 	}
 
 	return false
-}
-
-// isSharingViolation checks if an error is a Windows sharing violation.
-// On non-Windows platforms this always returns false.
-func isSharingViolation(err error) bool {
-	if err == nil {
-		return false
-	}
-	// Windows sharing violation errors contain specific HRESULT text.
-	msg := err.Error()
-	return strings.Contains(msg, "sharing violation") ||
-		strings.Contains(msg, "being used by another process") ||
-		strings.Contains(msg, "locked")
 }

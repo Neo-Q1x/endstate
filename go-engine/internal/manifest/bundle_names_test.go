@@ -3,7 +3,11 @@
 
 package manifest
 
-import "testing"
+import (
+	"archive/zip"
+	"errors"
+	"testing"
+)
 
 func TestBundleEntryPath(t *testing.T) {
 	for _, tt := range []struct{ goos, name, want string }{
@@ -39,6 +43,19 @@ func TestHasNamelessPart(t *testing.T) {
 	} {
 		if got := hasNamelessPart(bundleEntryPath("windows", name)); got != want {
 			t.Errorf("%q: %t, want %t", name, got, want)
+		}
+	}
+}
+
+// A name of only dots and spaces makes an archive a damaged one on Windows, and only there.
+func TestANameOfOnlyDotsAndSpacesIsDamage(t *testing.T) {
+	for _, name := range []string{"configs/.../b", ".. /manifest.jsonc", "configs/ /b"} {
+		entry := &zip.File{FileHeader: zip.FileHeader{Name: name}}
+		if _, err := checkedEntryPath("windows", entry); !errors.Is(err, ErrBundleDamaged) {
+			t.Errorf("%q: %v, want ErrBundleDamaged", name, err)
+		}
+		if _, err := checkedEntryPath("linux", entry); err != nil {
+			t.Errorf("%q on Linux: %v", name, err)
 		}
 	}
 }

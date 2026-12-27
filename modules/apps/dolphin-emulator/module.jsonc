@@ -18,6 +18,14 @@
   // No check: the program can run from any folder, and the settings lie in one of two folders.
   "verify": [],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.DolphinEmu.dolphin-emu", "driver": "flatpak" },
+      "equivalents": { "apt": ["dolphin-emu"], "dnf": ["dolphin-emu"], "pacman": ["dolphin-emu"], "zypper": ["dolphin-emu"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -215,9 +223,13 @@
       { "source": "%APPDATA%\\Dolphin Emulator\\Config\\DSUClient.ini", "dest": "apps/dolphin-emulator/appdata-DSUClient.ini", "optional": true },
       { "source": "%APPDATA%\\Dolphin Emulator\\Config\\Logger.ini", "dest": "apps/dolphin-emulator/appdata-Logger.ini", "optional": true },
       { "source": "%APPDATA%\\Dolphin Emulator\\Config\\Profiles", "dest": "apps/dolphin-emulator/appdata-Profiles", "optional": true },
-      { "source": "%APPDATA%\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/appdata-GameSettings", "optional": true },
-      { "source": "%APPDATA%\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/appdata-Styles", "optional": true },
-      { "source": "%APPDATA%\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/appdata-Themes", "optional": true },
+      // Dolphin reads the folder in Documents first, so its files are the ones that go to Linux.
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/documents-GameSettings", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GameSettings" } },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/documents-Styles", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Styles" } },
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/documents-Themes", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Themes" } },
+      { "source": "%APPDATA%\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/appdata-GameSettings", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GameSettings" } },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/appdata-Styles", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Styles" } },
+      { "source": "%APPDATA%\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/appdata-Themes", "optional": true, "across": { "linux": "~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Themes" } },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GFX.ini", "dest": "apps/dolphin-emulator/documents-GFX.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCPadNew.ini", "dest": "apps/dolphin-emulator/documents-GCPadNew.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\GCKeyNew.ini", "dest": "apps/dolphin-emulator/documents-GCKeyNew.ini", "optional": true },
@@ -227,10 +239,7 @@
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\FreeLookController.ini", "dest": "apps/dolphin-emulator/documents-FreeLookController.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\DSUClient.ini", "dest": "apps/dolphin-emulator/documents-DSUClient.ini", "optional": true },
       { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Logger.ini", "dest": "apps/dolphin-emulator/documents-Logger.ini", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Profiles", "dest": "apps/dolphin-emulator/documents-Profiles", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\GameSettings", "dest": "apps/dolphin-emulator/documents-GameSettings", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Styles", "dest": "apps/dolphin-emulator/documents-Styles", "optional": true },
-      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Themes", "dest": "apps/dolphin-emulator/documents-Themes", "optional": true }
+      { "source": "%USERPROFILE%\\Documents\\Dolphin Emulator\\Config\\Profiles", "dest": "apps/dolphin-emulator/documents-Profiles", "optional": true }
     ],
     "excludeGlobs": [
       // Caches, logs, generated data
@@ -261,5 +270,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures these settings of Dolphin: graphics (GFX.ini), controllers (GCPadNew.ini, GCKeyNew.ini, WiimoteNew.ini, DSUClient.ini), hotkeys, free look with its key bindings, logging, controller profiles, per-game settings and GUI styles and themes, from %APPDATA%\\Dolphin Emulator and from the older Documents\\Dolphin Emulator location. Dolphin.ini can hold the netplay password and RetroAchievements.ini holds a sign-in token, so neither is captured: set the main options and sign in again on a new PC. Caches, dumps, screenshots, shaders, save states, memory cards, Wii NAND, GBA files, custom textures and resource packs are not captured."
+  "notes": "Captures these settings of Dolphin: graphics (GFX.ini), controllers (GCPadNew.ini, GCKeyNew.ini, WiimoteNew.ini, DSUClient.ini), hotkeys, free look with its key bindings, logging, controller profiles, per-game settings and GUI styles and themes, from %APPDATA%\\Dolphin Emulator and from the older Documents\\Dolphin Emulator location. Dolphin.ini can hold the netplay password and RetroAchievements.ini holds a sign-in token, so neither is captured: set the main options and sign in again on a new PC. Caches, dumps, screenshots, shaders, save states, memory cards, Wii NAND, GBA files, custom textures and resource packs are not captured. A save from Windows brings the per-game settings, the styles and the themes to Linux, to ~/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu (https://github.com/dolphin-emu/dolphin/blob/232654f2b7/Source/Core/UICommon/UICommon.cpp#L384-L460). When both folders of Windows have files, those of Documents come, because Dolphin reads that folder first (https://github.com/dolphin-emu/dolphin/blob/232654f2b7/Source/Core/UICommon/UICommon.cpp#L311-L400). Every other file names graphics drivers or controllers of the computer, so it stays. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places."
 }

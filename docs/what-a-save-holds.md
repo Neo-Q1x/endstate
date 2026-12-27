@@ -8,9 +8,11 @@ The lists describe the version of Endstate that this page belongs to. They come 
 The `notes` field of each `module.jsonc` names the exact files and gives the reason.
 
 When an app or a Home Manager configuration was installed from an address in which Endstate recognises a login, a save leaves the app or the configuration out and says so. Install it again yourself.
-Endstate looks before the host, in the query and in the fragment of the address. It does not recognise a token in the path, or a short one that stands alone before the host.
+Endstate looks before the host, in the query and in the fragment of the address. In a web address (`https://name@host`), a name that stands alone before the host counts as a login too, unless it is `git` or the path has it again. Endstate does not recognise a token in the path.
 This holds only for what is installed. Endstate does not look for a login in the addresses that the settings of an app hold.
-When you put a link into a settings folder yourself, a save takes the file behind it, also one that it would leave out by its name.
+A link in a settings folder counts as the file that it leads to: a save takes that file, unless it leaves it out under its own name too.
+A save does not follow a link to a folder. It keeps the other settings of the app and names the link, so copy that folder yourself.
+Some apps keep a connection to a running program beside their settings. That is no file, so a save leaves it out, names it and keeps the rest.
 
 An app that no list here names has its settings saved and restored as its module describes.
 
@@ -34,7 +36,11 @@ Endstate knows these apps, but it saves none of their settings files.
 
 Apps whose settings folder has a name that changes with the version or the installation:
 
-> Adobe After Effects, Adobe Premiere Pro, Android Studio, Cinema 4D, CLion, DataGrip, DxO PhotoLab, GoLand, IntelliJ IDEA Community, IntelliJ IDEA Ultimate, JetBrains Rider, Mozilla Thunderbird, PhpStorm, PyCharm Community, RubyMine, RustRover, WebStorm
+> Adobe Premiere Pro, DxO PhotoLab, Mozilla Thunderbird
+
+Endstate cannot tell which folder of Premiere Pro or which profile of Thunderbird is the right one, and nothing says what the files of DxO PhotoLab hold.
+Copy the keyboard shortcuts of Premiere Pro (`.kys`) yourself, and export the presets in DxO PhotoLab.
+In Thunderbird, use Export in the menu Tools. The file holds your passwords, so keep it private.
 
 Apps whose settings are no longer saved since this release:
 
@@ -53,6 +59,103 @@ The other apps:
 
 For KeePassXC, OBS Studio and Strawberry, a save can hold single preferences. It can also hold which browser opens web addresses.
 It never holds the bookmarks, the passwords or the extensions of a browser.
+
+## From Windows to Linux
+
+A save from Windows brings the settings files of these apps to Linux:
+
+| App | What comes |
+|-----|------------|
+| Alacritty | The options and the themes |
+| Arduino IDE | The keyboard shortcuts |
+| bat | The options, the themes and the syntaxes |
+| calibre | The keyboard shortcuts |
+| CherryTree | The text styles |
+| CopyQ | The themes |
+| Cursor | The options, the keyboard shortcuts and the snippets |
+| darktable | The keyboard shortcuts, the style sheet and the Lua scripts |
+| Dolphin | The settings of single games, the styles and the themes |
+| Emacs | `early-init.el`, the abbreviations and the folder `user-lisp` |
+| Espanso | The options and the texts, without the installed packages |
+| eza | The theme |
+| fastfetch | The options |
+| Gajim | The keyboard shortcuts and the themes |
+| GitHub CLI | The options and the aliases |
+| Godot | The colour themes of the script editor, the script templates and the feature profiles |
+| HandBrake | The presets |
+| Helix | The options, the languages and the themes |
+| Inkscape | The keyboard shortcuts and the templates |
+| Joplin | The keyboard shortcuts, the two style sheets and the plugins |
+| k9s | The aliases, the hotkeys, the views and the skins |
+| Kdenlive | The effects, render profiles, titles, library and presets |
+| Krita | The keyboard shortcuts, brushes, palettes and the other resources, input profiles, colour schemes, templates, tags and workspaces |
+| lazydocker | The options |
+| lazygit | The options |
+| MarkText | The keyboard shortcuts |
+| Mixxx | The keyboard mapping, the controller mappings and the effects |
+| MongoDB Compass | The saved queries and pipelines |
+| Neovim | `init.lua`, `filetype.lua` and the folders `lua`, `lsp` and `queries` |
+| Nushell | The start scripts and the folder `autoload` |
+| OpenSCAD | The libraries, the templates and the colour schemes |
+| PowerShell 7 | The two profiles |
+| RawTherapee | The processing profiles and the camera constants |
+| RStudio | The options, the keyboard shortcuts, the snippets, the document templates and the themes |
+| Shotcut | The presets without those for a network stream, the profiles and the transitions |
+| SMPlayer | The themes |
+| Starship | The options |
+| Sublime Text | The options, the keyboard shortcuts and the mouse shortcuts |
+| Typora | The advanced options and the themes |
+| Vagrant | The `Vagrantfile` of your home folder and the aliases |
+| VS Code, VSCodium | The options, the keyboard shortcuts, the snippets and the tasks |
+| Wireshark | The filters, the colouring rules, the disabled protocols and the name tables without `vlans` |
+| Yazi | The options, the keyboard shortcuts and the theme |
+| Zed | The keyboard shortcuts, the themes and the snippets |
+| Zellij | The options, the layouts and the themes |
+| Zettlr | The style sheet and the dictionaries |
+
+The files go only to an app that is there after the installs. Close darktable, Emacs, Krita and Mixxx before you restore, because they write their files again when they end.
+In CopyQ, Dolphin, Gajim, k9s, SMPlayer, Typora and Zed, choose the theme or the skin again, and in Mixxx the controller mapping, because the options stay behind.
+If Dolphin has files in `Documents\Dolphin Emulator` and in `%APPDATA%\Dolphin Emulator`, the older folder in `Documents` goes first for each kind of file. A kind that only the other folder has comes too, although Dolphin did not use it.
+After a restore, run `bat cache --build` once. Before it, bat does not use the restored themes and syntaxes, and shows its own theme.
+On Debian and Ubuntu the program of the package `bat` is `batcat`, so the command there is `batcat cache --build`.
+The `Vagrantfile` is a program that you wrote, and Vagrant runs it with each project. Change it when it names a provider that Linux does not have, such as Hyper-V. When it uses a plug-in, install that first with `vagrant plugin install`. Without it, Vagrant starts no machine.
+A text of Espanso can run a command. Without a shell of its own, it ran in PowerShell on Windows and runs in Bash on Linux, so check these texts.
+When `init.lua` of Neovim names a colour scheme from the folder `colors`, copy that folder yourself. Without the scheme or a plug-in that it loads, Neovim starts, but it leaves out the rest of the file from that line.
+When the new computer has an `init.vim` already, Neovim reads only the restored `init.lua` and says so at each start. Keep one of the two files.
+The files of Emacs go to `~/.emacs.d`. When that folder is there, Emacs does not read `~/.config/emacs`. This holds for an empty folder too, and `endstate revert` takes away the files but not the folder. So move your files to one of the two folders, and delete the other one.
+`init.lua` of Yazi stays, because it loads plugins that a save does not hold, and Yazi does not start without them. Install them with `ya pkg`, and then copy the file yourself.
+When a configuration of Nushell loads a file that stays behind, Nushell starts without that whole configuration and names the line.
+A file can name a place of the old computer, such as the path of a tool, or start a program of Windows, such as `powershell`. It comes as it is, and the answer says how many files of the app do, and names the first file and line. Change these lines yourself. Until then, a terminal such as Alacritty or Zellij may open no shell.
+A login that you typed into one of these files comes with it, for example the address of a proxy with its password in `settings.json`. [What can still hold a login](#what-can-still-hold-a-login) names these files.
+A save of an earlier version can have files that Endstate leaves out today. They do not come to Linux, and the answer names them.
+
+Every other settings file stays in the save, and the answer names it. Many apps also have single preferences that come on their own.
+A save that you make on Linux brings no settings file to Windows, and no save brings one from another system to macOS.
+
+## Saved for every version
+
+These apps have a settings folder for each version, and they leave the folders of earlier versions behind.
+A save takes the folder of every version, also of one that you removed. An old folder can hold a key that you have since deleted from a template or a script.
+
+> Adobe After Effects, Android Studio, Cinema 4D, CLion, DataGrip, GoLand, IntelliJ IDEA with its Community and Ultimate editions, JetBrains Rider, PhpStorm, PreSonus Studio One, PyCharm Community, PyCharm Professional, RubyMine, RustRover, WebStorm
+
+The folder is made when you start the app for the first time. So install the app on the new computer, start it once, close it, and then restore.
+Without the folder, a restore writes nothing for this app. It says so, and gives the command that restores this app alone.
+
+A restore puts settings into the folder of the same version. If that is not there, the newest saved settings go into the folder of the installed version. The app may then ignore a part of them. Endstate makes a backup first.
+If the installed version has no folder yet, Endstate does not put them into an older folder. It asks you to start the app once and to close it, and gives the command to restore again. It also gives the option for the older folder.
+If Endstate does not know which version is installed, the settings go into the folder that is there, also into an older one. A JetBrains IDE takes over an older folder at its first start only if that folder was used in the last 180 days. So start the installed version once before you restore.
+Endstate never knows the installed version of After Effects, Cinema 4D and Studio One. No source says whether they take over an older folder. So start the version that you use once before you restore.
+The answer names the versions that stayed out, and gives the option that brings one of them instead.
+When several folders fit and nothing decides between them, a restore writes nothing, names the versions, and you choose one with `--restore-target`.
+When the new computer has the folders of two versions, the settings can go back into the older one while you use the newer one. A restore does not write into the newer folder by itself, because its settings can be newer than the save. The answer names that folder and gives the option that writes into it.
+Your choice holds for that run. Give the option again when you restore again, or Endstate decides by itself and can write another version over your choice.
+
+The layouts of Cinema 4D go into the same version only. A save takes them from the folders of R21, R23, R25, R26 and the versions 2023 to 2026. Copy the layouts of any other version yourself.
+
+Close the app before you save and before you restore. An earlier version of Endstate cannot restore these settings. It says "Install the application", and that does not help. So update Endstate on the new computer first.
+
+Only a part of the settings of these apps is saved: see [Another part stays behind](#another-part-stays-behind).
 
 ## Saved, but not put back
 
@@ -81,6 +184,7 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 | Cmder, ConEmu | The options in `ConEmu.xml` |
 | eM Client | The options, the accounts and the signatures |
 | f.lux | Everything except the wake time and the location. The location is the place where you live: `--share` leaves f.lux out |
+| FL Studio | The options. The presets, the templates and the scores are saved |
 | foobar2000 | The options and the layout |
 | FreeCAD | The options |
 | GoodSync | The options and the jobs |
@@ -91,14 +195,18 @@ A save of an earlier version that holds the settings of Notepad++ also checks fo
 | Maya | The options |
 | mIRC | The options and the data files of scripts |
 | MongoDB Compass | The connections and the options. Saved queries and pipelines are saved |
-| mpv | `mpv.conf` |
+| mpv, mpv.net | `mpv.conf`. Of mpv.net, also the extensions and the list of the last files |
 | OneCommander | The options. Your own themes, resources and templates are saved |
 | ownCloud | The options, the accounts and the folders. A restore of single apps does not write them back from an earlier save either: sign in again |
+| paint.net | The options. The effect plug-ins are saved |
 | Podman Desktop | The options. The list of registries is saved |
 | PPSSPP, Ryujinx | The options |
 | Serato DJ | The options. The crates and the track list are saved |
+| Sigma File Manager | Of version 2, the favourites, the tags and the extensions |
+| Snipaste | Everything, unless it is the edition of the Microsoft Store. Copy `config.ini` from the folder of the program |
 | Studio One | Everything except the external devices, the shortcuts and your own controllers |
 | Substance 3D Painter | The options and the plug-ins |
+| Typora | The options of its preferences window (`profile.data`). The advanced options (`conf.user.json`) and the themes are saved |
 | VirtualDJ | The options |
 | VMware Workstation Pro | The preferences. The list of the virtual machines is saved |
 | Wave Link | The options and the backups. Of older versions, the channels and the routing are saved |
@@ -118,7 +226,7 @@ From the folders of scripts, plug-ins and commands of the apps below, only the f
 The module names these types in `includeGlobs`. A script can keep a login in any other file beside itself, so such a file stays behind.
 A `.git` folder never travels.
 
-> 3ds Max, Ardour, Aseprite, AutoHotkey, Avidemux, Claude Code, Clink, Cursor, Gajim, GIMP, GNU Emacs, Godot, Hyper, Keypirinha, KiCad, Mixxx, Neovim, Nuke, Nushell, paint.net, QuickLook, Renoise, WezTerm, Windsurf
+> 3ds Max, Ardour, Aseprite, AutoHotkey, Avidemux, Cinema 4D, Claude Code, Clink, Cursor, Gajim, GIMP, GNU Emacs, Godot, Hyper, Keypirinha, KiCad, Mixxx, Neovim, Nuke, Nushell, paint.net, QuickLook, Renoise, WezTerm, Windsurf
 
 GNU Emacs also leaves `init.el`, `.emacs` and `custom.el` behind, because Customize writes logins into them. Copy your start file yourself.
 Gajim, KiCad and QuickLook save no plug-ins: install them again.
@@ -153,21 +261,27 @@ Playlists, snippets, bookmarks and connections that you saved yourself are no su
 
 | App | What stays behind |
 |-----|-------------------|
+| Ableton Live | The options (`Preferences.cfg`). The presets and the defaults of the User Library are saved |
+| Adobe After Effects | Everything except your workspaces. Copy the keyboard shortcuts and your animation presets yourself |
 | Affinity Photo 2 | Everything except the `.propcol` libraries: shortcuts, workspaces and palettes |
+| Android Studio, CLion, DataGrip, GoLand, IntelliJ IDEA, JetBrains Rider, PhpStorm, PyCharm Community, RubyMine, RustRover, WebStorm | Everything except the options of the editor, the fonts, the look, the code style and the shortcuts, and your own keymaps, live templates, code styles and colour schemes. Install the plug-ins again |
 | Cakewalk | The shortcuts, the colours and the effect presets, which are in the registry |
+| Cinema 4D | Everything except the layouts and the scripts in the folder `library` |
 | DBeaver | The list of connections. The SQL scripts are saved |
 | Fences | The look and the options. The fences, their icons and the snapshots are saved |
 | Gpg4win | `dirmngr.conf` |
+| JetBrains Rider | What stays behind of the other JetBrains IDEs, and `GlobalSettingsStorage.DotSettings` with the C# code style. Export that in Rider |
+| Kdenlive | The online media services that you added (`resourceproviders`), because such a file can hold a key |
 | Listary | Every file except `Preferences.json` |
 | Microsoft Office | Both Office folders, except the ribbon, the toolbars and the AutoCorrect lists. Templates and signatures are saved |
 | Moonlight | The paired computers and the key of this computer. Pair with them again |
 | NetBeans | Everything except the editor options, the formatting, the colours and the shortcuts of version 25 |
-| PyCharm Professional | All option files except those that the module names, for version 2026.1 |
+| PyCharm Professional | Everything except the options of the editor, the fonts, the look, the code style and the shortcuts, your own keymaps, live templates, file templates, code styles, colour schemes and inspection profiles, and the list of switched-off plug-ins. Install the plug-ins again |
 | PuTTY | The host keys of the servers, also those that you entered in a session, and the certificate authorities that you trust. They list your servers, and a setup must not bring its own trust in a server. PuTTY asks once for each server. A restore of single apps does not write them back from an earlier save either, except the keys in a session |
 | Rainmeter | The skins. The layouts are saved |
 | RealVNC Viewer | The options that the module does not name |
 | RetroArch | The override files of a core or a game |
-| Shotcut | The key of an online service |
+| Shotcut | The key of an online service, and the presets for a network stream (`presets\NetworkProducerWidget`), because such a preset holds an address and can hold its password |
 | SQL Server Management Studio | The registered servers |
 | StaxRip | Files other than the options, the encoder profiles and the project templates |
 | Unity Hub | The preferences of the Unity editor |
@@ -181,20 +295,32 @@ Endstate saves some files as they are, because they are the settings themselves.
 - A settings file in which you typed a key or a password yourself, for example of Windows Terminal, WezTerm or Notepad++.
 - The `settings.json` of VS Code, VSCodium, Cursor, Windsurf, Arduino IDE and Azure Data Studio: the login of a proxy, the environment of the terminal and the keys of extensions.
 - The `tasks.json` of VS Code and VSCodium.
-- Shell profiles and scripts, for example of Bash, Zsh, PowerShell, Nushell, AutoHotkey and Neovim.
-- Snippets, commands, rules and actions, for example of Espanso, Claude Code, Cursor and Claws Mail.
-- The remote command and the environment variables of a PuTTY session.
-- The commands of Sunshine and Snipaste.
+- The keyboard shortcuts of Arduino IDE, Cursor, Sublime Text, VS Code, VSCodium and Zed: a text or an argument that you typed for a command.
+- Shell profiles and scripts, for example of Bash, Zsh, PowerShell, Nushell, AutoHotkey and Neovim, and the `Vagrantfile` and the aliases of Vagrant.
+- Snippets, commands, rules and actions, for example of Claude Code, Cursor, RStudio, Zed and Claws Mail, and the live templates and postfix templates of the JetBrains IDEs and Android Studio.
+- The file templates and inspection profiles of PyCharm Professional, and the scripts of Cinema 4D.
+- The environment variables of a PuTTY session and the command lines in it: the remote command, the command before the connection and the authentication plug-in.
+- The commands of Sunshine and Snipaste, and the pager command in the options of bat.
 - The keyword commands of Listary.
 - The settings of Home Manager that a setup recorded, saved as they were typed. Only the program, file or field with an address in which Endstate recognises a login stays out.
+- The presets of Shotcut for HTML and text: a text that you typed.
+- The titles, effects and render profiles of Kdenlive, the style sheets of Joplin, the templates of Krita and Inkscape, and the processing profiles of RawTherapee: a text, a command or an address that you typed.
+- The texts of Espanso: a password, an address or a command that you let it type for you.
+- The saved queries and pipelines of MongoDB Compass: what you searched for, such as the data of a person, and the name of the server. Compass keeps the login of the server in another file, which Endstate does not save.
+- The aliases of GitHub CLI, the language servers of Helix, and the options of Starship and Sublime Text: a command or a setting that you typed.
+- The options of Alacritty, fastfetch, lazydocker, lazygit, RStudio, Typora, Yazi and Zellij: a command or an address that you typed.
+- The scripts of darktable, Emacs, Mixxx, OpenSCAD and Yazi, and the script templates of Godot.
+- The style sheets of CopyQ, darktable, Dolphin, Gajim, Typora and Zettlr, and the filters of Wireshark: a text or an address that you typed.
 - Playlists, for example of AIMP and foobar2000: the address of a stream can hold a login.
 - An address of a server in the options: the proxy of Cemu and Parsec, the print server of OpenSCAD and the online service of Shotcut. Endstate does not look for a login in it.
 
 A save can also name you or your files. Rhinoceros saves the e-mail address that you gave it. No source lists the options of Honeyview, so they can name the last files.
-Some apps keep the last files or folders in their settings file, and that file is saved whole: Aseprite, Cemu, KiCad, LMMS, mGBA, MKVToolNix, Okular and RawTherapee, and possibly others.
+Some apps keep the last files or folders in their settings file, and that file is saved whole: Aseprite, Cemu, KiCad, LMMS, MarkText, mGBA, MKVToolNix, Okular, RawTherapee and StaxRip, and possibly others.
 Obsidian saves the list of your vaults, with the path of each folder.
 
 Do not share a save that holds one of these. `--share` does not remove passwords, tokens or keys.
+
+A live template of a JetBrains IDE can run code when you expand it. Take a save with such templates only from people you trust.
 
 A save of an earlier version can hold more logins than a new one. Keep it private.
 

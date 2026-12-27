@@ -55,7 +55,6 @@
     "too-long spec/macos-brew-best-effort-rollback :: Best-effort brew rollback composes with the native rollback on darwin",
     "too-long spec/multi-driver-package-management :: Runtime cross-driver ownership warnings are advisory",
     "too-long spec/nix-home-manager-capture :: Capture preserves the originally-declared home-manager input",
-    "too-long spec/nix-home-manager-capture :: Capture records the engine-provisioned home-manager config",
     "too-long spec/nix-home-manager-catalog :: Curated catalog emission is data-driven and behavior-preserving",
     "too-long spec/nix-home-manager-catalog :: The curated catalog maps additional developer programs to stable home-manager options",
     "too-long spec/nix-home-manager-catalog :: The curated catalog maps eleven dotfiles/CLI-tier programs to stable home-manager options",

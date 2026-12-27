@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.dolphin-emulator",
-  "moduleRevision": "87732fb9191d6ef100b85359b79250441ed08965ca01c7d7c019555b0f820ef6",
+  "moduleRevision": "5c067b2b55bc52e77b92b3919eaf6e369db9971b4600a84b54cab543c6cd8873",
   "synthetic": {
     "scenarios": [
       {

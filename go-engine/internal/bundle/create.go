@@ -5,7 +5,6 @@ package bundle
 
 import (
 	"archive/zip"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
@@ -259,7 +259,7 @@ func CreateBundleWithReport(manifestPath string, matchedModules []*modules.Modul
 		}
 
 		// Write updated manifest back.
-		updatedData, err := json.MarshalIndent(m, "", "  ")
+		updatedData, err := jsontext.MarshalIndent(m, "  ")
 		if err != nil {
 			return report, fmt.Errorf("failed to marshal updated manifest: %w", err)
 		}
@@ -292,7 +292,7 @@ func CreateBundleWithReport(manifestPath string, matchedModules []*modules.Modul
 	}
 	report.Metadata = metadata
 
-	metadataBytes, err := json.MarshalIndent(metadata, "", "  ")
+	metadataBytes, err := jsontext.MarshalIndent(metadata, "  ")
 	if err != nil {
 		return report, fmt.Errorf("failed to marshal metadata: %w", err)
 	}

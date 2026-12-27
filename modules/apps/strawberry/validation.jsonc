@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.strawberry",
-  "moduleRevision": "b7c73fc9418063c41086d9ab8afc55ad9ea3764916b0f0fbe9817d7076065f36",
+  "moduleRevision": "85401d7065d0fd611dc89fefc11dc5c4fabf592ac9e01faebff61bf7992f51d7",
   "synthetic": {
     "scenarios": [
       {
@@ -11,6 +11,6 @@
     ]
   },
   "live": {
-    "mode": "candidate"
+    "mode": "manual"
   }
 }

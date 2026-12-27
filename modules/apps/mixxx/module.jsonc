@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\Mixxx" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.mixxx.Mixxx", "driver": "flatpak" },
+      "equivalents": { "apt": ["mixxx"], "dnf": ["mixxx"], "pacman": ["mixxx"], "zypper": ["mixxx"] }
+    }
+  },
+
   "restore": [
     {
       // Effect units configuration
@@ -64,11 +72,11 @@
 
   "capture": {
     "files": [
-      { "source": "%LOCALAPPDATA%\\Mixxx\\effects.xml", "dest": "apps/mixxx/effects.xml", "optional": true },
+      { "source": "%LOCALAPPDATA%\\Mixxx\\effects.xml", "dest": "apps/mixxx/effects.xml", "optional": true, "across": { "linux": "~/.var/app/org.mixxx.Mixxx/.mixxx/effects.xml" } },
       { "source": "%LOCALAPPDATA%\\Mixxx\\soundconfig.xml", "dest": "apps/mixxx/soundconfig.xml", "optional": true },
       { "source": "%LOCALAPPDATA%\\Mixxx\\samplers.xml", "dest": "apps/mixxx/samplers.xml", "optional": true },
-      { "source": "%LOCALAPPDATA%\\Mixxx\\Custom.kbd.cfg", "dest": "apps/mixxx/Custom.kbd.cfg", "optional": true },
-      { "source": "%LOCALAPPDATA%\\Mixxx\\controllers", "dest": "apps/mixxx/controllers", "optional": true, "includeGlobs": ["*.midi.xml", "*.hid.xml", "*.bulk.xml", "*.js", "*.mjs", "*.qml", "qmldir", "*.png", "*.svg"] }
+      { "source": "%LOCALAPPDATA%\\Mixxx\\Custom.kbd.cfg", "dest": "apps/mixxx/Custom.kbd.cfg", "optional": true, "across": { "linux": "~/.var/app/org.mixxx.Mixxx/.mixxx/Custom.kbd.cfg" } },
+      { "source": "%LOCALAPPDATA%\\Mixxx\\controllers", "dest": "apps/mixxx/controllers", "optional": true, "includeGlobs": ["*.midi.xml", "*.hid.xml", "*.bulk.xml", "*.js", "*.mjs", "*.qml", "qmldir", "*.png", "*.svg"], "across": { "linux": "~/.var/app/org.mixxx.Mixxx/.mixxx/controllers" } }
     ],
     "excludeGlobs": [
       // Library database: large state DB with absolute track paths, cues, playlists (machine-specific)
@@ -94,5 +102,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures these items of Mixxx from %LOCALAPPDATA%\\Mixxx: the sound devices (soundconfig.xml), the effect units (effects.xml), the sample decks (samplers.xml), the custom keyboard mapping (Custom.kbd.cfg) and the controller mappings with their scripts (controllers). The preferences (mixxx.cfg) and the broadcast profiles can hold the password of a streaming server, so they are not captured: set the preferences, the skin and the streaming servers again on a new PC. The track library (mixxxdb.sqlite), the waveform cache and the logs are not captured. From the folder controllers only mappings (.midi.xml, .hid.xml, .bulk.xml), their scripts (.js, .mjs, .qml) and pictures travel. Confidence: high - paths confirmed by the settings directory appendix of the Mixxx manual."
+  "notes": "Captures these items of Mixxx from %LOCALAPPDATA%\\Mixxx: the sound devices (soundconfig.xml), the effect units (effects.xml), the sample decks (samplers.xml), the custom keyboard mapping (Custom.kbd.cfg) and the controller mappings with their scripts (controllers). The preferences (mixxx.cfg) and the broadcast profiles can hold the password of a streaming server, so they are not captured: set the preferences, the skin and the streaming servers again on a new PC. The track library (mixxxdb.sqlite), the waveform cache and the logs are not captured. From the folder controllers only mappings (.midi.xml, .hid.xml, .bulk.xml), their scripts (.js, .mjs, .qml) and pictures travel. A save from Windows brings effects.xml, Custom.kbd.cfg and controllers to Linux, to ~/.var/app/org.mixxx.Mixxx/.mixxx (https://manual.mixxx.org/2.5/en/chapters/appendix/settings_directory, https://github.com/flathub/org.mixxx.Mixxx/blob/03d2a97fa3/org.mixxx.Mixxx.yaml#L43). soundconfig.xml names sound devices and samplers.xml names files, so both stay. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. Mixxx writes effects.xml again when it ends (https://github.com/mixxxdj/mixxx/blob/d7148f6ed9/src/effects/effectsmanager.cpp#L52-L55), so close it before a restore. Confidence: high - paths confirmed by the settings directory appendix of the Mixxx manual."
 }

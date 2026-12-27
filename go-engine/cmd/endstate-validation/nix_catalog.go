@@ -33,7 +33,7 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	requirePrebuilt := false
 	flags.StringVar(&repo, "repo", "", "repository root")
 	flags.StringVar(&system, "system", "", "Nix target system")
-	flags.BoolVar(&requirePrebuilt, "require-prebuilt", false, "fail when a free package has no prebuilt copy in the public cache")
+	flags.BoolVar(&requirePrebuilt, "require-prebuilt", false, "ask the public cache: fail when a free package has no prebuilt copy, or one profile cannot hold two of the packages")
 	// These are the two Linux architecture targets fixed by the release contract.
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || repo == "" || (system != "x86_64-linux" && system != "aarch64-linux") {
 		return writeCommandError(stdout, "invalid nix-mappings flags")
@@ -47,6 +47,11 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	if len(entries) == 0 {
 		return writeCommandError(stdout, "empty package catalog")
 	}
+	installs, err := moduleNixInstalls(repo)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return writeCommandError(stdout, "invalid modules")
+	}
 	inputs, err := releaseinputs.Load()
 	if err != nil {
 		return writeCommandError(stdout, "invalid release inputs")
@@ -56,6 +61,10 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return writeCommandError(stdout, "cannot encode package catalog")
 	}
+	installsJSON, err := json.Marshal(installs)
+	if err != nil {
+		return writeCommandError(stdout, "cannot encode module installs")
+	}
 	inputJSON, err := json.Marshal(inputs.Nixpkgs)
 	if err != nil {
 		return writeCommandError(stdout, "cannot encode release input")
@@ -63,7 +72,7 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	command := exec.CommandContext(ctx, "nix", "--extra-experimental-features", "nix-command flakes", "eval", "--json", "--expr", nixCatalogExpression,
-		"--argstr", "system", system, "--argstr", "inputJSON", string(inputJSON), "--argstr", "catalogJSON", string(catalogJSON), "result")
+		"--argstr", "system", system, "--argstr", "inputJSON", string(inputJSON), "--argstr", "catalogJSON", string(catalogJSON), "--argstr", "installsJSON", string(installsJSON), "result")
 	var result bytes.Buffer
 	command.Stdout, command.Stderr = &result, stderr
 	if err := command.Run(); err != nil {
@@ -73,15 +82,41 @@ func runNixMappings(args []string, stdout, stderr io.Writer) int {
 	if _, err := stdout.Write(result.Bytes()); err != nil {
 		return 1
 	}
-	if !requirePrebuilt {
-		return 0
-	}
-	problems, err := prebuiltProblems(result.Bytes(), sourceBuildsJSON, func(storePath string) (bool, error) {
-		return cachedAt(ctx, publicCache, storePath)
-	})
+	problems, err := installProblems(result.Bytes(), installs, system)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if requirePrebuilt {
+		prebuilt, err := prebuiltProblems(result.Bytes(), sourceBuildsJSON, func(storePath string) (bool, error) {
+			return cachedAt(ctx, publicCache, storePath)
+		})
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		clashes, unlisted, unjudged, err := profileClashes(result.Bytes(), func(storePath string) (*storeNode, error) {
+			return storeListAt(ctx, publicCache, storePath, decompressWithTool)
+		})
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		// What the lists cannot say proves nothing either way, so it is named and
+		// does not fail the check. The cache lists no nonfree package; a free one
+		// without a prebuilt copy also fails the check above.
+		if len(unlisted) > 0 {
+			fmt.Fprintln(stderr, "files not compared, because the public cache lists none: "+strings.Join(unlisted, ", "))
+		}
+		if len(unjudged) > 0 {
+			fmt.Fprintln(stderr, "links not judged, because no list covers their target: "+strings.Join(unjudged, ", "))
+		}
+		clashes, accepted := judgeClashes(clashes, unlisted, acceptedClashes)
+		for _, clash := range accepted {
+			fmt.Fprintln(stderr, "accepted: "+clash)
+		}
+		problems = append(problems, prebuilt...)
+		problems = append(problems, clashes...)
 	}
 	for _, problem := range problems {
 		fmt.Fprintln(stderr, problem)
@@ -122,10 +157,11 @@ func cachedAt(ctx context.Context, cache, storePath string) (bool, error) {
 //go:embed nix_source_builds.json
 var sourceBuildsJSON []byte
 
-// prebuiltProblems names each free package that the public cache cannot serve at
-// the pinned revision and that has no listed reason, and each listed package that
-// no longer needs its entry. A package the cache lacks was not built there: a
-// person's machine compiles it, and may fail.
+// prebuiltProblems names each free package, of the catalogue or of a module's
+// install, that the public cache cannot serve at the pinned revision and that has
+// no listed reason, and each listed package that no longer needs its entry. A
+// package the cache lacks was not built there: a person's machine compiles it,
+// and may fail.
 func prebuiltProblems(evaluated, exceptions []byte, cached func(storePath string) (bool, error)) ([]string, error) {
 	var result struct {
 		Mappings []struct {
@@ -134,6 +170,7 @@ func prebuiltProblems(evaluated, exceptions []byte, cached func(storePath string
 			OutPaths  []string `json:"outPaths"`
 			Free      bool     `json:"free"`
 		} `json:"mappings"`
+		Installs []nixEvidence `json:"installs"`
 	}
 	if err := json.Unmarshal(evaluated, &result); err != nil {
 		return nil, fmt.Errorf("read mapping evidence: %w", err)
@@ -150,6 +187,11 @@ func prebuiltProblems(evaluated, exceptions []byte, cached func(storePath string
 	}
 	if len(needed) == 0 {
 		return nil, fmt.Errorf("the mapping evidence lists no free package")
+	}
+	for _, install := range result.Installs {
+		if install.Status == "available" && !install.Unfree && needed[install.Attribute] == nil {
+			needed[install.Attribute] = install.OutPaths
+		}
 	}
 	var problems []string
 	for attribute, outputs := range needed {

@@ -29,7 +29,7 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\GitHub CLI\\config.yml", "dest": "apps/github-cli/config.yml", "optional": true }
+      { "source": "%APPDATA%\\GitHub CLI\\config.yml", "dest": "apps/github-cli/config.yml", "optional": true, "across": { "linux": "${xdg.config}/gh/config.yml" } }
     ],
     "excludeGlobs": [
       // Never capture hosts.yml — contains OAuth tokens
@@ -49,23 +49,14 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "gh" },
-      "equivalents": { "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"] },
-      "restore": [
-        {
-          "type": "copy",
-          "source": "./payload/apps/github-cli/config.yml",
-          "target": "~/.config/gh/config.yml",
-          "backup": true,
-          "optional": true
-        }
-      ],
+      "equivalents": { "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"], "zypper": ["gh"] },
       "verify": [
         { "type": "command-exists", "command": "gh" }
       ]
     }
   },
 
-  "notes": "Captures GitHub CLI config.yml which contains git_protocol preference (ssh/https), default editor, aliases (e.g., co: pr checkout), pager settings, and prompt preferences. The hosts.yml file is blocked from capture as it contains OAuth tokens — users must re-authenticate with 'gh auth login' after restore. Config at %APPDATA%\\GitHub CLI\\.",
+  "notes": "Captures GitHub CLI config.yml which contains git_protocol preference (ssh/https), default editor, aliases (e.g., co: pr checkout), pager settings, and prompt preferences. The hosts.yml file is blocked from capture as it contains OAuth tokens — users must re-authenticate with 'gh auth login' after restore. Config at %APPDATA%\\GitHub CLI\\. A save from Windows brings config.yml to Linux, to ${xdg.config}/gh (https://github.com/cli/cli/blob/0c8853fe5d/pkg/cmd/root/help_topic.go#L106-L110). hosts.yml is in no save. A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes no file at these places.",
 
   "curation": {
     "snapshotRoots": [

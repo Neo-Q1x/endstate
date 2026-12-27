@@ -1,9 +1,9 @@
 {
   // Config Module: WebStorm
   // Provides verify/restore/capture configuration for JetBrains WebStorm
-  // Captures nothing yet: the notes say why.
   // Note: Config folder is version-specific (WebStorm<version>)
 
+  "moduleSchemaVersion": 2,
   "id": "apps.webstorm",
   "displayName": "WebStorm",
   "sensitivity": "low",
@@ -14,143 +14,85 @@
     "uninstallDisplayName": ["^WebStorm"]
   },
 
-  // No check: a wildcard in the path never holds, and the folder of all JetBrains
-  // programs says nothing about this one.
-  "verify": [],
-
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/editor.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\editor.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/editor-font.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\editor-font.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/console-font.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\console-font.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/ui.lnf.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\ui.lnf.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/laf.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\laf.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/colors.scheme.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\colors.scheme.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/code.style.schemes.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\code.style.schemes.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/keymap.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\windows\\keymap.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/customization.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\customization.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/postfixTemplates.xml",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\options\\postfixTemplates.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/keymaps",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\keymaps",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/templates",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\templates",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/webstorm/codestyles",
-      "target": "%APPDATA%\\JetBrains\\WebStorm*\\codestyles",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.jetbrains.WebStorm", "driver": "flatpak" }
     }
-  ],
+  },
 
-  "capture": {
-    "files": [
-      // Behaviour of the editor
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\editor.xml", "dest": "apps/webstorm/editor.xml", "optional": true },
-      // Font of the editor
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\editor-font.xml", "dest": "apps/webstorm/editor-font.xml", "optional": true },
-      // Font of the console
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\console-font.xml", "dest": "apps/webstorm/console-font.xml", "optional": true },
-      // Appearance of the windows
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\ui.lnf.xml", "dest": "apps/webstorm/ui.lnf.xml", "optional": true },
-      // Chosen theme
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\laf.xml", "dest": "apps/webstorm/laf.xml", "optional": true },
-      // Chosen colour scheme
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\colors.scheme.xml", "dest": "apps/webstorm/colors.scheme.xml", "optional": true },
-      // Chosen code style
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\code.style.schemes.xml", "dest": "apps/webstorm/code.style.schemes.xml", "optional": true },
-      // Chosen keymap
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\windows\\keymap.xml", "dest": "apps/webstorm/keymap.xml", "optional": true },
-      // Menus and toolbars that the person changed
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\customization.xml", "dest": "apps/webstorm/customization.xml", "optional": true },
-      // Postfix templates
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\options\\postfixTemplates.xml", "dest": "apps/webstorm/postfixTemplates.xml", "optional": true },
-      // Keymaps of the person
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\keymaps", "dest": "apps/webstorm/keymaps", "optional": true },
-      // Live templates of the person
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\templates", "dest": "apps/webstorm/templates", "optional": true },
-      // Code styles of the person
-      { "source": "%APPDATA%\\JetBrains\\WebStorm*\\codestyles", "dest": "apps/webstorm/codestyles", "optional": true }
+  "config": {
+    "instanceDetectors": [
+      {
+        // Only the name with a version alone: a preview, a backup or another edition is another program
+        "id": "versions",
+        "type": "path",
+        "glob": "%APPDATA%\\JetBrains\\WebStorm*",
+        "versionPattern": "^WebStorm(?P<version>[0-9]+\\.[0-9]+)$"
+      }
     ],
-    "excludeGlobs": [
-      "**\\caches\\**",
-      "**\\index\\**",
-      "**\\log\\**",
-      "**\\*.log",
-      "**\\*.lock",
-      "**\\workspace.xml",
-      "**\\tasks.xml",
-      "**\\usage.statistics.xml",
-      "**\\recentProjects.xml"
+    "sets": [
+      {
+        "id": "preferences",
+        "displayName": "Settings",
+        "generations": [
+          {
+            "id": "g1",
+            "order": 1,
+            "capture": {
+              "files": [
+                // Behaviour of the editor
+                { "source": "${instance.root}\\options\\editor.xml", "dest": "editor.xml", "optional": true },
+                // Font of the editor
+                { "source": "${instance.root}\\options\\editor-font.xml", "dest": "editor-font.xml", "optional": true },
+                // Font of the console
+                { "source": "${instance.root}\\options\\console-font.xml", "dest": "console-font.xml", "optional": true },
+                // Appearance of the windows
+                { "source": "${instance.root}\\options\\ui.lnf.xml", "dest": "ui.lnf.xml", "optional": true },
+                // Chosen theme
+                { "source": "${instance.root}\\options\\laf.xml", "dest": "laf.xml", "optional": true },
+                // Chosen colour scheme
+                { "source": "${instance.root}\\options\\colors.scheme.xml", "dest": "colors.scheme.xml", "optional": true },
+                // Chosen code style
+                { "source": "${instance.root}\\options\\code.style.schemes.xml", "dest": "code.style.schemes.xml", "optional": true },
+                // Chosen keymap
+                { "source": "${instance.root}\\options\\windows\\keymap.xml", "dest": "keymap.xml", "optional": true },
+                // Menus and toolbars that the person changed
+                { "source": "${instance.root}\\options\\customization.xml", "dest": "customization.xml", "optional": true },
+                // Postfix templates
+                { "source": "${instance.root}\\options\\postfixTemplates.xml", "dest": "postfixTemplates.xml", "optional": true },
+                // Keymaps of the person
+                { "source": "${instance.root}\\keymaps", "dest": "keymaps", "optional": true, "includeGlobs": ["*.xml"] },
+                // Live templates of the person
+                { "source": "${instance.root}\\templates", "dest": "templates", "optional": true, "includeGlobs": ["*.xml"] },
+                // Code styles of the person
+                { "source": "${instance.root}\\codestyles", "dest": "codestyles", "optional": true, "includeGlobs": ["*.xml"] },
+                // Colour schemes of the person
+                { "source": "${instance.root}\\colors", "dest": "colors", "optional": true, "includeGlobs": ["*.icls"] }
+              ]
+            },
+            "restore": [
+              { "type": "copy", "source": "editor.xml", "target": "${instance.root}\\options\\editor.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "editor-font.xml", "target": "${instance.root}\\options\\editor-font.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "console-font.xml", "target": "${instance.root}\\options\\console-font.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "ui.lnf.xml", "target": "${instance.root}\\options\\ui.lnf.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "laf.xml", "target": "${instance.root}\\options\\laf.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "colors.scheme.xml", "target": "${instance.root}\\options\\colors.scheme.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "code.style.schemes.xml", "target": "${instance.root}\\options\\code.style.schemes.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "keymap.xml", "target": "${instance.root}\\options\\windows\\keymap.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "customization.xml", "target": "${instance.root}\\options\\customization.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "postfixTemplates.xml", "target": "${instance.root}\\options\\postfixTemplates.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "keymaps", "target": "${instance.root}\\keymaps", "backup": true, "optional": true },
+              { "type": "copy", "source": "templates", "target": "${instance.root}\\templates", "backup": true, "optional": true },
+              { "type": "copy", "source": "codestyles", "target": "${instance.root}\\codestyles", "backup": true, "optional": true },
+              { "type": "copy", "source": "colors", "target": "${instance.root}\\colors", "backup": true, "optional": true }
+            ],
+            "validate": [
+              { "type": "file-exists", "path": "editor.xml" }
+            ]
+          }
+        ]
+      }
     ]
   },
 
@@ -167,7 +109,7 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Nothing of WebStorm is captured today. The name of its settings folder ends with the version (%APPDATA%\\JetBrains\\WebStorm*), and Endstate does not follow a wildcard in a path yet. Move the settings with the export and import of settings in the program. When Endstate can follow the wildcard, the module takes and puts back the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), and the keymaps, live templates and code styles of the person. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). Confidence: high - the file names come from the intellij-community source (@State and @Storage).",
+  "notes": "Captures named settings of WebStorm from %APPDATA%\\JetBrains\\WebStorm<version>: the files of the options folder for the editor, fonts, appearance, theme, colour scheme, code style, keymap, menus and postfix templates, and the keymaps, live templates, code styles and colour schemes of the person. The folder of every version is saved. On the new PC each goes back into the same version, and the folder of the installed version gets the newest settings. Install WebStorm and start it once before that, because it makes its folder at the first start. Close it before the save and before the restore: it writes its options when it closes. The 10 named files hold no login: ide-settings-model.json of JetBrains/intellij-community lists the components with their file and their fields; where it gives no fields, the class in the source was read. None of those in these files has a field for a password, a token or a key, but customization.xml can hold the path or the address of an icon. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). A text that you type into a live template is saved as it is, and a key that you deleted can still be in the folder of an older version. A live template can run code when it is expanded, so take templates only from people you trust.Confidence: high - the source of the IDEs for the files, and jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html for the folder.",
 
   "curation": {
     "seed": {

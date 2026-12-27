@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.yubikey-manager-cli",
-  "moduleRevision": "e8b0d3202be210c57b80de341e4d1a58e75cfd35beb65253b099520e5834318a",
+  "moduleRevision": "89cea3eeb9011181e7c37eee757a0ca34c8f0aa60cc908c26e8d87941a6aa5e2",
   "synthetic": {
     "scenarios": [
       {

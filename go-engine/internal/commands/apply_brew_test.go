@@ -271,13 +271,14 @@ func TestRunApply_NoBrewLane_ByteIdenticalToRealizerOnly(t *testing.T) {
 	})
 
 	// --- Assert ApplyResult equality (unmarshaled JSON, OS-robust) ---
-	// Run identity, the aggregate outcome and the hash of the file belong to the
-	// outer command.
+	// Run identity, the aggregate outcome, the list of what stays behind and the hash
+	// of the file belong to the outer command.
 	gate := *laneResult.(*ApplyResult)
-	if gate.StateRunID == "" || gate.Outcome != "partial" {
+	if gate.StateRunID == "" || gate.Outcome != "partial" || gate.Staying == nil {
 		t.Fatalf("missing manual item outcome: %+v", gate)
 	}
 	gate.StateRunID, gate.Outcome, gate.Manifest.Hash = "", "", ""
+	gate.Staying = nil
 	if !jsonEqual(t, baseResult, gate) {
 		bb, _ := json.Marshal(baseResult)
 		lb, _ := json.Marshal(laneResult)

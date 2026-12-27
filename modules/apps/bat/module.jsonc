@@ -17,6 +17,17 @@
     { "type": "command-exists", "command": "bat" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "bat" },
+      "note": "After a restore, run `bat cache --build` once. On Debian and Ubuntu the command is `batcat cache --build`. Before it, bat does not use the restored themes and syntaxes.",
+      "equivalents": { "apt": ["bat"], "dnf": ["bat"], "pacman": ["bat"], "zypper": ["bat"] },
+      // No command check: Debian's package names the command `batcat`.
+      "verify": []
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -44,11 +55,11 @@
   "capture": {
     "files": [
       // Main config file (named "config", no extension) at the bat config dir
-      { "source": "%APPDATA%\\bat\\config", "dest": "apps/bat/config", "optional": true },
+      { "source": "%APPDATA%\\bat\\config", "dest": "apps/bat/config", "optional": true, "across": { "linux": "${xdg.config}/bat/config" } },
       // Custom color themes (.tmTheme) - bat cache --build compiles these into the cache
-      { "source": "%APPDATA%\\bat\\themes", "dest": "apps/bat/themes", "optional": true },
+      { "source": "%APPDATA%\\bat\\themes", "dest": "apps/bat/themes", "optional": true, "across": { "linux": "${xdg.config}/bat/themes" } },
       // Custom language syntax definitions (.sublime-syntax)
-      { "source": "%APPDATA%\\bat\\syntaxes", "dest": "apps/bat/syntaxes", "optional": true }
+      { "source": "%APPDATA%\\bat\\syntaxes", "dest": "apps/bat/syntaxes", "optional": true, "across": { "linux": "${xdg.config}/bat/syntaxes" } }
     ],
     "excludeGlobs": [
       // Compiled cache blobs live in %LOCALAPPDATA%\bat and are regenerable via `bat cache --build`
@@ -60,5 +71,5 @@
     ]
   },
 
-  "notes": "Captures the bat user config file (%APPDATA%\\bat\\config) plus custom themes/ (.tmTheme) and syntaxes/ (.sublime-syntax) source directories. The compiled cache (themes.bin, syntaxes.bin, metadata.yaml) in %LOCALAPPDATA%\\bat is excluded since it is regenerable via `bat cache --build`. No credentials involved. Confidence: high - config dir, file name 'config', and themes/syntaxes subfolders confirmed by sharkdp/bat source (config.rs) and official docs."
+  "notes": "Captures the bat user config file (%APPDATA%\\bat\\config) plus custom themes/ (.tmTheme) and syntaxes/ (.sublime-syntax) source directories. The compiled cache (themes.bin, syntaxes.bin, metadata.yaml) in %LOCALAPPDATA%\\bat is excluded since it is regenerable via `bat cache --build`. A save from Windows brings all three to Linux, to ${xdg.config}/bat (https://github.com/sharkdp/bat/blob/61398f0338/src/bin/bat/directories.rs#L16-L28). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. bat uses the themes and syntaxes only after `bat cache --build`. No credentials involved. Confidence: high - config dir, file name 'config', and themes/syntaxes subfolders confirmed by sharkdp/bat source (config.rs) and official docs."
 }

@@ -27,7 +27,9 @@ The apply, restore, rebuild and verify commands SHALL support a `--restore-filte
 
 - **WHEN** `apply --enable-restore --restore-filter apps.vscode` is run with a manifest that also has inline restore entries
 - **THEN** the inline entries are not executed
-- **AND** the warning `restore_entries_not_selected` gives their number and the modules they name
+- **AND** the warning `restore_entries_not_selected` gives their number and the modules they name, and its `terminalHint` gives the option
+- **AND** an entry whose file the setup does not have does not count
+- **AND** the warning says that a setting stays in the setup only for those that the setup has
 
 #### Scenario: The reserved word selects entries without a module
 
@@ -171,6 +173,31 @@ The list of former targets SHALL name each exception with a reason. A filter wit
 - **AND** the warning `restore_entries_not_selected`, or `only_settings_left_out` for `--only`, has `moduleId` apps.demo, the key and the reason, also with `--dry-run`, in `plan` and when the entry does not name its module
 - **AND** without a filter and without `--only` the key is written too
 
+### Requirement: An entry that its module does not know is named
+
+On Linux and macOS, `plan`, `apply` and `rebuild` SHALL name each entry of a module that does not run although others of the module do, when neither its target nor its file comes with one of these. One warning `restore_entries_not_selected` for each such module that the run selects SHALL have its `moduleId`, the targets and the reason, also without a filter. An entry whose file or folder is not in the setup SHALL NOT be named. An entry with a Windows path or a registry value is exempt.
+
+#### Scenario: Another file of the same app comes back
+
+- **WHEN** a save made on Linux has two entries of apps.demo, the catalogue knows only the target of the first, and `apply --enable-restore` or `plan` runs on Linux
+- **THEN** the first entry runs
+- **AND** the warning `restore_entries_not_selected` has `moduleId` apps.demo and names the target of the second
+
+#### Scenario: An optional file that the save does not have
+
+- **WHEN** the second entry is optional and the setup has no file for it
+- **THEN** `plan`, `apply` and `rebuild` give no warning about it, live and in a dry run
+
+#### Scenario: The module moved the file
+
+- **WHEN** an entry of apps.demo that runs reads the same file of the setup, or a folder that holds it, and writes another target
+- **THEN** no warning names the entry of the save
+
+#### Scenario: A filter that names another app
+
+- **WHEN** the same save is restored with `--restore-filter apps.other`
+- **THEN** no warning names the entry of apps.demo
+
 ### Requirement: Results list everything that a restore can write
 
 The plan, apply, restore and rebuild results SHALL contain `restoreEntries` with one row for each restore entry, each entry of a legacy lane and each config set, whether or not the filter selects it. The rows of `plan` SHALL have `selected` when it has `--only` or `--restore-filter`. App preferences SHALL have no row there: `settings[]` is the second list of what a restore writes, and preferences that the filter leaves out are absent from it.
@@ -307,6 +334,50 @@ For a setup in an archive, `plan` SHALL answer from the entries of the archive a
 - **THEN** its row has `folder: true`
 - **AND** a folder of the same name beside the archive makes no difference
 
+### Requirement: Restore and apply read what an archive holds
+
+For a setup in an archive, `restore` and `apply` SHALL restore the files of the archive and SHALL read nothing beside it, in a preview too. This SHALL also hold for the files that `apply` gives to Home Manager, and for saved sets. When they cannot unpack the archive, they SHALL fail and write nothing. They SHALL leave no unpacked files behind, also after an error. An undo SHALL NOT need the unpacked files. The answer SHALL name the archive.
+
+#### Scenario: Restore of one module from a save
+
+- **WHEN** `restore --restore-filter` runs on a `.endstate` or `.zip` file that `capture` made
+- **THEN** the files of that module are on the computer as the save holds them
+
+#### Scenario: A damaged save
+
+- **WHEN** a file in the archive is damaged
+- **THEN** `restore` ends with an error, and nothing is written
+
+#### Scenario: A run that was ended
+
+- **WHEN** a run ends before it removes the files that it unpacked
+- **THEN** the next command that unpacks a save removes them
+
+#### Scenario: Restore is off
+
+- **WHEN** `restore` runs on an archive without `--enable-restore`
+- **THEN** it answers without waiting for another run, and unpacks nothing
+
+### Requirement: Restore adapts a setup to this system
+
+`restore` SHALL take the steps of `rebuild` before its first write, in the same order: wait for another run, unpack, adapt the entries to this system, and warn about what is not carried. No command SHALL write to a target in which a variable stays, or that has the separators of another system.
+
+#### Scenario: A Windows save that does not name its system, on Linux
+
+- **WHEN** `restore --enable-restore` runs on it, as an archive, unpacked or as a plain file
+- **THEN** a module that has restore entries for Linux is restored to its Linux place
+- **AND** a warning names each module that has none, and nothing is written for it
+
+#### Scenario: A save that names Windows, on Linux
+
+- **WHEN** `restore --enable-restore` runs on it
+- **THEN** nothing is restored, and a warning says that its settings were not carried to this system
+
+#### Scenario: A target with a variable that is not set
+
+- **WHEN** a variable stays in the target of an entry
+- **THEN** the item fails, names the target, and writes nothing
+
 ### Requirement: Every command reads one manifest from an archive
 
 The commands that read an archive and the extraction SHALL give an entry the same name, so they get the same `manifest.jsonc` and `metadata.json`. An entry whose name starts with a slash or has backslashes SHALL be found as well.
@@ -342,9 +413,14 @@ For one manifest, one computer and the same options, `plan` and `apply --dry-run
 
 #### Scenario: Link beside an archive
 
-- **WHEN** a link beside an archive has the place of a relative source and leads out of that folder
+- **WHEN** a file or a link beside an archive has the place of a relative source
 - **THEN** `plan` and `apply` give the entry the same module, by the entries of the archive
-- **AND** a preview and the run report the entry as failed, and the run writes nothing for it
+- **AND** a preview and the run take the file of the archive, for Home Manager too
+
+#### Scenario: File that is only beside an archive
+
+- **WHEN** a file beside an archive has the place of a source that the archive lacks
+- **THEN** a preview and the run treat the source as missing
 - **AND** `apply` with `--enable-restore` fails when it is a file of the `homeManager` section
 
 ### Requirement: A row names a module that the catalogue confirms
@@ -361,6 +437,25 @@ A row of `restoreEntries` SHALL carry `module` when the catalogue confirms the m
 
 - **WHEN** an entry names apps.demo and the catalogue does not confirm its target
 - **THEN** its row has `claimedModule: "apps.demo"` and no `module`
+
+### Requirement: A row has the name of its module
+
+A row of `restoreEntries` with `module` SHALL have in `displayName` the name that the catalogue of the engine has for this module. The name SHALL NOT come from the setup or from a module definition in it. A row without `module` SHALL have no `displayName`.
+
+#### Scenario: Setup with a name of its own
+
+- **WHEN** a setup brings another display name for a module that the catalogue has
+- **THEN** the row has the name of the catalogue
+
+#### Scenario: Module of an earlier release
+
+- **WHEN** an entry names a module whose target another module has now
+- **THEN** the row has the `module` and the `displayName` of that other module
+
+#### Scenario: Module that the catalogue does not know
+
+- **WHEN** an entry or a config set names a module that the catalogue does not have
+- **THEN** its row has `claimedModule` and no `displayName`, also when the setup has a name for it
 
 ### Requirement: Manifest paths on a network share
 
@@ -466,6 +561,15 @@ An entry of `verify` whose path or command leads to a network share belongs to n
 
 - **WHEN** a manifest has entries of `verify` with a path or a command on a network share
 - **THEN** `plan` opens none of them, and one warning `network_path_not_checked` and `networkPaths` name each path
+
+### Requirement: A preview of a run names its checks on a network share
+
+`apply` and `rebuild` with `--dry-run` SHALL give the warning that `plan` gives about entries of `verify` on a network share, whatever `--only` and a filter select.
+
+#### Scenario: Verify entry in a preview of a run
+
+- **WHEN** a manifest has entries of `verify` with a path or a command on a network share, and `apply --dry-run` or `rebuild --dry-run` runs
+- **THEN** it opens none of them, and gives the warning that `plan` gives
 
 ### Requirement: Capabilities give the reserved word
 

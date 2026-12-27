@@ -6,7 +6,6 @@
 package planner
 
 import (
-	"os"
 	"runtime"
 	"strings"
 
@@ -16,10 +15,6 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagesource"
 )
-
-// statFn is the filesystem stat function used for manual app verification.
-// It defaults to os.Stat and can be replaced in tests.
-var statFn = os.Stat
 
 // Plan is the result of computing a manifest against the current system state.
 type Plan struct {
@@ -39,6 +34,10 @@ type PlanAction struct {
 	CurrentStatus string `json:"currentStatus"`
 	PlannedAction string `json:"plannedAction"`
 	DisplayName   string `json:"displayName,omitempty"`
+	// Maker and Icon come from the save, so they are there for an app that this computer
+	// does not have. Icon is a small PNG as a data address.
+	Maker string `json:"maker,omitempty"`
+	Icon  string `json:"icon,omitempty"`
 	// StandsFor is manifest.App.StandsFor of the app of the row.
 	StandsFor string `json:"standsFor,omitempty"`
 	// Reason is a stable code for an app that the plan skips.
@@ -122,9 +121,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 		}
 
 		if isManual {
-			expanded := ExpandVerifyPath(app.Manual.VerifyPath)
-			_, err := statFn(expanded)
-			exists := err == nil
+			_, exists := modules.FindOnHost(ExpandVerifyPath(app.Manual.VerifyPath))
 
 			action := PlanAction{
 				Type:        "app",
@@ -182,6 +179,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 				installed = br.Installed
 				displayName = br.DisplayName
 				version = br.Version
+				detectErr = br.Err
 			}
 		} else if sourceDriver, ok := drv.(driver.SourceDriver); ok && isWinget {
 			installed, displayName, detectErr = sourceDriver.DetectSource(ref, source)
@@ -194,6 +192,7 @@ func ComputePlanForHost(mf *manifest.Manifest, drv driver.Driver, goos string) (
 				ID:            app.ID,
 				Ref:           ref,
 				Driver:        drv.Name(),
+				Source:        source,
 				CurrentStatus: "failed",
 				PlannedAction: "skip",
 				DisplayName:   resolveDisplayName("", app),
@@ -253,7 +252,7 @@ func ExpandVerifyPath(p string) string {
 		}
 		return resolved
 	}
-	return os.ExpandEnv(config.ExpandEnvVars(p))
+	return config.ExpandVariables(p)
 }
 
 // resolveRef returns the package ref for an app on host OS goos via the

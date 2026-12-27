@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.resilio-sync",
-  "moduleRevision": "e7427e2456b9d781a13d6ba00c3c4aa6a6cb44226daaa86cc0c27a82400a188f",
+  "moduleRevision": "20ccfc5a31a8531a156288b35e8817eb80dcff53516aed81236d32c12f349f53",
   "synthetic": {
     "scenarios": [
       {
@@ -11,6 +11,6 @@
     ]
   },
   "live": {
-    "mode": "candidate"
+    "mode": "manual"
   }
 }

@@ -159,6 +159,7 @@ The engine SHALL use stable per-set reasons for intentional non-execution and ex
 #### Scenario: Restore consent is disabled
 - **WHEN** config payloads are present but restore is not enabled for the invocation
 - **THEN** the affected sets are skipped with reason `restore_not_enabled`
+- **AND** `restore` without `--enable-restore` on an archive with config sets instead fails with `RESTORE_FAILED` and extracts nothing, because only the extracted files could say more about them
 
 #### Scenario: Target discovery fails safely
 - **WHEN** engine-owned target detection fails for a config set

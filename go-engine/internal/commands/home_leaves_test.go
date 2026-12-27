@@ -283,13 +283,49 @@ func TestPreviewWarnsWhenHomeManagerCollisionCheckIsIncomplete(t *testing.T) {
 	}
 }
 
+// An entry without a module does not stop the file that Home Manager places for a module. It waits, and the
+// answer names it.
+func TestAnEntryWithoutAModuleWaitsForAFileThatHomeManagerPlaces(t *testing.T) {
+	for _, preview := range []bool{true, false} {
+		path, _, home, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{sibling: true})
+		if err := os.WriteFile(filepath.Join(filepath.Dir(path), "ordinary-src"), []byte("ordinary\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(home, ".ripgreprc")
+		declareInManifest(t, path, map[string]any{"restore": []map[string]any{{"type": "copy", "source": "ordinary-src", "target": target}}})
+		raw, applyErr := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true, DryRun: preview})
+		if applyErr != nil {
+			t.Fatalf("preview=%v: %+v", preview, applyErr)
+		}
+		result := raw.(*ApplyResult)
+		status, activated := planner.StatusRestored, 1
+		if preview {
+			status, activated = planner.StatusPlanned, 0
+		}
+		assertResolution(t, resolutionFor(t, result.ConfigResultFields, "apps.ripgrep"), status, "")
+		if backend.activated != activated || result.Outcome != "partial" {
+			t.Errorf("preview %v: %d activations, outcome %q", preview, backend.activated, result.Outcome)
+		}
+		if !slices.ContainsFunc(result.Warnings, func(w CommandWarning) bool {
+			return w.Code == WarningRestoreEntryBesideModule && strings.HasPrefix(w.Message, target+" is not restored")
+		}) {
+			t.Errorf("preview %v does not name %s: %+v", preview, target, result.Warnings)
+		}
+		if data, _ := os.ReadFile(target); string(data) == "ordinary\n" {
+			t.Errorf("preview %v writes the entry over the file of the module", preview)
+		}
+	}
+}
+
 func TestCapturedHomeManagerPreviewReportsTheBlockedRowThatApplyWould(t *testing.T) {
 	path, _, home, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{sibling: true})
 	if err := os.WriteFile(filepath.Join(filepath.Dir(path), "ordinary-src"), []byte("ordinary\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(home, ".ripgreprc")
-	declareInManifest(t, path, map[string]any{"restore": []map[string]any{{"type": "copy", "source": "ordinary-src", "target": target}}})
+	target := filepath.Join(home, ".explicitrc") // a file of the configuration that the person wrote
+	declareInManifest(t, path, map[string]any{"restore": []map[string]any{{"type": "copy", "source": "ordinary-src", "target": target}},
+		"homeManager": map[string]any{"settings": map[string]any{"files": map[string]string{".explicitrc": "./ordinary-src"}}}})
+	backend.targets = append(backend.targets, target)
 	raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true, DryRun: true})
 	if err == nil || err.Code != envelope.ErrRestoreFailed {
 		t.Fatalf("overlap was not rejected in preview: %+v", err)

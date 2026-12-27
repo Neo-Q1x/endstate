@@ -326,3 +326,32 @@ in { packages.` + nixSystem() + ` = {
 		t.Errorf("the check wrote a lock file: %v", err)
 	}
 }
+
+// The answer says that no server answered only when that is why Nix could not read the source.
+func TestUnavailable_SaysWhenNoServerAnswered(t *testing.T) {
+	const warning = "warning: you don't have Internet access; disabling some network-dependent features\n"
+	for text, offline := range map[string]bool{
+		warning + "error: unable to download 'https://example.invalid/x': Could not resolve hostname (6)":                                                              true,
+		"error: unable to download 'https://example.invalid/x': Could not connect to server (7)":                                                                       true,
+		"error: unable to download 'https://example.invalid/x': Timeout was reached (28)":                                                                              true,
+		"error: unable to download 'https://example.invalid/x': HTTP error 404":                                                                                        false,
+		"error: unable to download 'https://example.invalid/x': HTTP error 503 (server busy)":                                                                          false,
+		"error: unable to download 'https://example.invalid/x': SSL peer certificate was not OK (60)":                                                                  false,
+		"warning: unable to download 'https://example.invalid/x': Could not resolve hostname (6); retrying in 250 ms\nerror: path '/example/flake.nix' does not exist": false,
+		"error: path '/example/flake.nix' does not exist\nwarning: unable to download 'https://example.invalid/x': Could not resolve hostname (6)":                     false,
+		"error: unable to download 'https://example.invalid/x': Could not resolve hostname (6)\nerror: path '/example/flake.nix' does not exist":                       false,
+		"error: path '/example/flake.nix' does not exist":                                                                                                              false,
+		warning + "error: path '/example/flake.nix' does not exist":                                                                                                    false,
+	} {
+		b := &Backend{Pin: "github:NixOS/nixpkgs/abc", Run: func(args ...string) ([]byte, []byte, int, error) {
+			if args[0] == "store" {
+				return nil, nil, 0, nil
+			}
+			return nil, []byte(text), 1, nil
+		}}
+		got, err := b.Unavailable(installables("ripgrep"))
+		if answer := got["ripgrep"]; err != nil || answer.Reason != realizer.ReasonSourceUnreadable || answer.Offline != offline {
+			t.Errorf("%q gives %+v, %v; want offline %v", text, answer, err, offline)
+		}
+	}
+}

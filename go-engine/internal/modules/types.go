@@ -383,18 +383,22 @@ type CaptureDesktopValue struct {
 // IncludeGlobs names the files that travel from a folder; without it every file
 // of the folder travels that no exclude list names. It does not apply to a
 // Source that is a file.
+// Across names the place of the file on another system, by the name of the system. Only
+// "linux" is known. A file without a place stays behind when a save goes there.
 type CaptureFile struct {
-	Source       string   `json:"source"`
-	Dest         string   `json:"dest"`
-	Optional     bool     `json:"optional,omitempty"`
-	IncludeGlobs []string `json:"includeGlobs,omitempty"`
+	Source       string            `json:"source"`
+	Dest         string            `json:"dest"`
+	Optional     bool              `json:"optional,omitempty"`
+	IncludeGlobs []string          `json:"includeGlobs,omitempty"`
+	Across       map[string]string `json:"across,omitempty"`
 }
 
 // CaptureRegistryKey describes a single registry key mapping for capture operations.
 type CaptureRegistryKey struct {
-	Key      string `json:"key"`
-	Dest     string `json:"dest"`
-	Optional bool   `json:"optional,omitempty"`
+	Key      string    `json:"key"`
+	Dest     string    `json:"dest"`
+	Optional bool      `json:"optional,omitempty"`
+	Across   *struct{} `json:"across,omitempty"` // read only to refuse it
 }
 
 // CaptureRegistryValue describes a single named registry value to read during
@@ -402,9 +406,10 @@ type CaptureRegistryKey struct {
 // is the value to read. Unlike CaptureRegistryKey, this reads a single value's
 // current type/data rather than exporting the whole key.
 type CaptureRegistryValue struct {
-	Key       string `json:"key"`
-	ValueName string `json:"valueName"`
-	Optional  bool   `json:"optional,omitempty"`
+	Key       string    `json:"key"`
+	ValueName string    `json:"valueName"`
+	Optional  bool      `json:"optional,omitempty"`
+	Across    *struct{} `json:"across,omitempty"` // read only to refuse it
 }
 
 // SecretsDef describes filesystem and registry data that must never be bundled
@@ -418,8 +423,11 @@ type SecretsDef struct {
 	Files          []string              `json:"files,omitempty"`
 	RegistryKeys   []string              `json:"registryKeys,omitempty"`
 	RegistryValues []RegistrySecretValue `json:"registryValues,omitempty"`
-	Warning        string                `json:"warning,omitempty"`
-	Restorer       string                `json:"restorer,omitempty"`
+	// UnnamedFilesIn are folders in which any file that capture does not name can hold a login.
+	// Only an update of a save asks for them: capture takes no such file anyway.
+	UnnamedFilesIn []string `json:"unnamedFilesIn,omitempty"`
+	Warning        string   `json:"warning,omitempty"`
+	Restorer       string   `json:"restorer,omitempty"`
 }
 
 // RegistrySecretValue declares secret registry values. An omitted ValueName

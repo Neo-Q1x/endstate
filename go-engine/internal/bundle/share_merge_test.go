@@ -68,10 +68,9 @@ func TestPreferMergeForShare_JSONCStaysCopy(t *testing.T) {
 }
 
 // TestPreferMergeForShare_GitConfigStaysCopy guards against silent data loss.
-// .gitconfig is INI-shaped, but MergeIni stores values in a map[string]string
-// and so collapses duplicate keys, while git legitimately repeats them (several
-// fetch refspecs, multiple insteadOf entries). Merging would drop data with no
-// error.
+// .gitconfig is INI-shaped, but git repeats keys (several fetch refspecs,
+// multiple insteadOf entries), and MergeINI replaces the whole list of a key.
+// Merging would drop the recipient's own lines with no error.
 func TestPreferMergeForShare_GitConfigStaysCopy(t *testing.T) {
 	root := t.TempDir()
 	src := stageConfig(t, root, "git/.gitconfig", "[user]\n\tname = Someone\n")
@@ -85,7 +84,7 @@ func TestPreferMergeForShare_GitConfigStaysCopy(t *testing.T) {
 			{Type: "copy", Source: src, Target: target},
 		}, root)
 		if got[0].Type != "copy" {
-			t.Errorf("target %s: Type = %q, want copy (merge-ini collapses git's duplicate keys)", target, got[0].Type)
+			t.Errorf("target %s: Type = %q, want copy (merge-ini replaces git's repeated keys)", target, got[0].Type)
 		}
 	}
 }
@@ -101,6 +100,36 @@ func TestPreferMergeForShare_MergesPlainINI(t *testing.T) {
 
 	if got[0].Type != "merge-ini" {
 		t.Errorf("Type = %q, want merge-ini", got[0].Type)
+	}
+}
+
+// A file with lines and no key has nothing to merge by, whatever its name. An earlier engine would
+// write an empty file for it. A file without any line must not replace the one of the recipient.
+func TestPreferMergeForShare_INIWithoutKeysStaysCopy(t *testing.T) {
+	root := t.TempDir()
+	for content, want := range map[string]string{
+		"KEY 1 65 40001 0\nACT 0 0 \"one\"\n":                                         "copy",
+		"KEY 1 187 40522 0\t\t # Main : Ctrl+= : Zoom\nACT 0 0 \"one\" \"Set a=b\"\n": "copy",
+		"\ufeffword\n":                  "copy",
+		"; k=1\r\n# k=2\r\n":            "merge-ini",
+		"":                              "merge-ini",
+		"\ufeff\r\n":                    "merge-ini",
+		"[a]\n":                         "merge-ini",
+		"\"a = b\" = 1\n":               "merge-ini",
+		"Colour #1=red\n":               "merge-ini",
+		"[a=b]\nword\n":                 "copy",
+		"[a] ; k=1\nk: 1\n":             "copy",
+		"\xff\xfek\x00=\x001\x00\n\x00": "copy", // UTF-16
+		"k\x00=\x001\x00\n\x00":         "copy",
+		"\xff\xfe;\x00k\x00=\x00":       "merge-ini", // a comment in UTF-16
+		"\xff\xfe":                      "merge-ini",
+		"word\r\n[a]\r\nk = 1\r\n":      "merge-ini",
+	} {
+		src := stageConfig(t, root, "app/one.ini", content)
+		got := preferMergeForShare([]manifest.RestoreEntry{{Type: "copy", Source: src, Target: `%APPDATA%\App\one.ini`}}, root)
+		if got[0].Type != want {
+			t.Errorf("%q: Type = %q, want %s", content, got[0].Type, want)
+		}
 	}
 }
 

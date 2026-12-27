@@ -68,6 +68,7 @@ type hostPackages interface {
 	Manager() (distro.Manager, error)
 	Installed(m distro.Manager, names []string) (map[string]string, error)
 	ManualInstalls(m distro.Manager) ([]string, error)
+	Owners(m distro.Manager, files []string) map[string][]string
 }
 
 // newHostPackagesFn is the seam for the distribution manager.
@@ -86,13 +87,17 @@ type hostProvidedApp struct {
 // which would otherwise treat Flatpak apps as an unsupported driver.
 func partitionFlatpakApps(apps []manifest.App, goos string) (flatpakApps, rest []manifest.App) {
 	for _, app := range apps {
-		if strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak") && !installedByHand(app, goos) {
+		if isFlatpakApp(app) && !installedByHand(app, goos) {
 			flatpakApps = append(flatpakApps, app)
 		} else {
 			rest = append(rest, app)
 		}
 	}
 	return flatpakApps, rest
+}
+
+func isFlatpakApp(app manifest.App) bool {
+	return strings.EqualFold(strings.TrimSpace(app.Driver), "flatpak")
 }
 
 // resolveLinuxSideLanes splits the Flatpak lane and the host-provided apps off
@@ -106,7 +111,7 @@ func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*mod
 
 	var flatpakDrv driver.Driver
 	unavailable := errNoFlatpakDriver.Error()
-	needFlatpak := len(flatpakApps)+len(outside) > 0
+	needFlatpak := len(flatpakApps) > 0 || slices.ContainsFunc(outside, isFlatpakApp)
 	if needFlatpak {
 		drv, err := newFlatpakDriverFn()
 		switch {
@@ -120,7 +125,7 @@ func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*mod
 	var side sideLanes
 	var warnings []CommandWarning
 	if linux {
-		if needFlatpak {
+		if needFlatpak || len(outside) > 0 {
 			catalog = hostCatalog(catalog, resolveRepoRootFn())
 		}
 		side, flatpakApps, rest, warnings = checkHostProvided(flatpakApps, rest, outside, flatpakDrv, catalog)
@@ -147,7 +152,11 @@ func resolveLinuxSideLanes(apps, outside []manifest.App, catalog map[string]*mod
 // what to run.
 func flatpakMissingMessage() string {
 	manager, _ := newHostPackagesFn().Manager()
-	return fmt.Sprintf("Flatpak is not installed; install it with `%s`, then re-run", distro.FlatpakInstallHint(manager))
+	how := "your distribution's package manager"
+	if command := distro.FlatpakInstallHint(manager); command != "" {
+		how = "`" + command + "`"
+	}
+	return "Flatpak is not installed; install it with " + how + ", then re-run"
 }
 
 // checkHostProvided runs the read-only host check: each Flatpak app against
@@ -162,7 +171,7 @@ func flatpakMissingMessage() string {
 func checkHostProvided(flatpakApps, rest, outside []manifest.App, flatpakDrv driver.Driver, catalog map[string]*modules.Module) (side sideLanes, flatpakLeft, restLeft []manifest.App, warnings []CommandWarning) {
 	var refs []string
 	for _, app := range slices.Concat(flatpakApps, outside) {
-		if flatpakDrv != nil && app.Refs["linux"] != "" {
+		if flatpakDrv != nil && isFlatpakApp(app) && app.Refs["linux"] != "" {
 			refs = append(refs, app.Refs["linux"])
 		}
 	}
@@ -200,7 +209,7 @@ func checkHostProvided(flatpakApps, rest, outside []manifest.App, flatpakDrv dri
 			case found.Package != "":
 				app.Copy = found
 				there = append(there, hostProvidedApp{app: app, via: string(manager)})
-				if isFlatpak && !slices.Contains(m.SourceIdentities(), found.Package) && len(m.PortableSettings)+len(p.Restore) > 0 {
+				if isFlatpak && !slices.Contains(m.SourceIdentities(), found.Package) && len(m.PortableSettings)+len(p.Restore)+len(m.Crossings(modules.PlatformLinux)) > 0 {
 					warnings = append(warnings, unnamedPackageWarning(app, m))
 				}
 			default:
@@ -212,7 +221,14 @@ func checkHostProvided(flatpakApps, rest, outside []manifest.App, flatpakDrv dri
 	provided, flatpakLeft := split(flatpakApps)
 	more, restLeft := split(rest)
 	side.hostProvided = append(provided, more...)
-	side.outside, _ = split(outside)
+	var missing []manifest.App
+	side.outside, missing = split(outside)
+	inNix := presentInNix(missing)
+	for _, app := range missing {
+		if inNix[app.ID] {
+			side.outside = append(side.outside, hostProvidedApp{app: app, via: nixDriver})
+		}
+	}
 	return side, flatpakLeft, restLeft, warnings
 }
 
@@ -246,21 +262,7 @@ func markInstalledSuggestions(p *PlanResult, catalog map[string]*modules.Module)
 	for _, found := range side.hostProvided {
 		here[found.app.ID] = true
 	}
-	var wanted []realizer.Installable
-	for _, app := range rest {
-		if app.Driver == "" {
-			wanted = append(wanted, realizer.Installable{ID: app.ID, Ref: app.Refs["linux"]})
-		}
-	}
-	if len(wanted) > 0 {
-		if rz, err := newRealizerFn(); err == nil {
-			if diff, err := rz.Plan(wanted); err == nil {
-				for _, found := range diff.Present {
-					here[found.ID] = true
-				}
-			}
-		}
-	}
+	maps.Copy(here, presentInNix(rest))
 	for _, a := range p.Actions {
 		if a.Mapping != nil {
 			for i := range a.Mapping.Suggestions {
@@ -268,6 +270,32 @@ func markInstalledSuggestions(p *PlanResult, catalog map[string]*modules.Module)
 			}
 		}
 	}
+}
+
+// nixDriver is the driver of the rows of Nix packages.
+const nixDriver = "nix"
+
+// presentInNix gives the IDs of the apps that the Nix profile of Endstate has. Without an
+// answer it has none.
+func presentInNix(apps []manifest.App) map[string]bool {
+	here := map[string]bool{}
+	var wanted []realizer.Installable
+	for _, app := range apps {
+		if app.Driver == "" {
+			wanted = append(wanted, realizer.Installable{ID: app.ID, Ref: app.Refs["linux"]})
+		}
+	}
+	if len(wanted) == 0 {
+		return here
+	}
+	if rz, err := newRealizerFn(); err == nil {
+		if diff, err := rz.Plan(wanted); err == nil {
+			for _, found := range diff.Present {
+				here[found.ID] = true
+			}
+		}
+	}
+	return here
 }
 
 // nameNativePackages gives each app that PackageKit installs the name of its
@@ -364,26 +392,49 @@ func (side sideLanes) withOutside(actions []ApplyAction) []ApplyAction {
 
 // filesOutsideRun lists the apps whose whole files lanes carries and that no app
 // of the run installs. It deselects the files of an app that the choices skip,
-// which leave out its preferences too. Only a module that installs a Flatpak
-// counts: the files of the others have one place, whatever copy is there.
-func filesOutsideRun(lanes []configRestoreLegacyLane, run, skipped []manifest.App, catalog map[string]*modules.Module) (outside []manifest.App) {
+// which leave out its preferences too, and files from another system whose app the
+// choices replace by another one.
+func filesOutsideRun(lanes []configRestoreLegacyLane, run []manifest.App, placement *hostPlacement, catalog map[string]*modules.Module) (outside []manifest.App) {
 	if hostOSFn() != "linux" {
 		return nil
 	}
+	if placement == nil {
+		placement = &hostPlacement{}
+	}
 	owners := installingModules(catalog)
 	for i := range lanes {
-		m := flatpakModule(catalog, lanes[i].moduleID)
-		if m == nil || !lanes[i].selected || slices.ContainsFunc(run, func(app manifest.App) bool { return owners.of(app) == m }) {
+		m := lanes[i].placedModule(catalog)
+		if m == nil || !lanes[i].selected || slices.ContainsFunc(run, func(app manifest.App) bool { return owners.named(app) == m }) {
 			continue
 		}
-		if slices.ContainsFunc(skipped, m.Owns) {
+		if slices.ContainsFunc(placement.excluded, m.Owns) {
 			lanes[i].selected = false
+			continue
+		}
+		if lanes[i].crosses() && slices.ContainsFunc(placement.replaced, m.Owns) {
+			lanes[i].selected, lanes[i].reason = false, planner.ReasonTargetNotDetected
 			continue
 		}
 		p := m.PlatformFor(modules.PlatformLinux)
 		outside = append(outside, manifest.App{ID: m.ID, Driver: p.Install.Driver, Refs: map[string]string{modules.PlatformLinux: p.Install.Ref}, Equivalents: p.Equivalents})
 	}
 	return outside
+}
+
+// crosses reports whether lane has files from a save of another system.
+func (lane configRestoreLegacyLane) crosses() bool {
+	return slices.ContainsFunc(lane.restoreEntries, func(entry manifest.RestoreEntry) bool { return entry.Place != "" })
+}
+
+// placedModule gives the module of lane when its files need a copy of the app that is there: a
+// module that installs a Flatpak, and every one whose files come from another system. The files
+// of the others have one place, whatever copy is there.
+func (lane configRestoreLegacyLane) placedModule(catalog map[string]*modules.Module) *modules.Module {
+	m := catalog[lane.moduleID]
+	if p := m.PlatformFor(modules.PlatformLinux); lane.crosses() && p != nil && p.Install != nil {
+		return m
+	}
+	return flatpakModule(catalog, lane.moduleID)
 }
 
 // flatpakModule gives the module with id when it installs its app as a Flatpak.
@@ -396,11 +447,13 @@ func flatpakModule(catalog map[string]*modules.Module, id string) *modules.Modul
 
 // placeFiles makes the whole files of an app that a module installs as a Flatpak
 // follow the install step: they go to the copy that is there, the Flatpak first,
-// and stay out without a copy that the module names.
+// and stay out without a copy that the module names. Files from another system also
+// wait for an app that has to be closed. A restore on one system never asked that.
 func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []ApplyAction, ahead bool) {
 	home, _ := os.UserHomeDir()
+	running := runningApps{}
 	for i := range lanes {
-		m := flatpakModule(side.catalog, lanes[i].moduleID)
+		m := lanes[i].placedModule(side.catalog)
 		if m == nil || !lanes[i].selected {
 			continue
 		}
@@ -413,14 +466,21 @@ func (side sideLanes) placeFiles(lanes []configRestoreLegacyLane, actions []Appl
 		}
 		if !there {
 			lanes[i].selected, lanes[i].reason = false, planner.ReasonTargetNotDetected
+			continue
 		}
-		if !there || inFlatpak {
+		if lanes[i].crosses() {
+			if state := running.state(side.catalog, modules.PlatformLinux, m.ID); state != "" {
+				lanes[i].selected, lanes[i].reason = false, planner.ResolutionReason(state)
+				continue
+			}
+		}
+		if inFlatpak {
 			continue
 		}
 		for j := range lanes[i].restoreEntries {
-			target := &lanes[i].restoreEntries[j].Target
-			if personal, ok := personalTarget(home, *target); ok {
-				*target = personal
+			entry := &lanes[i].restoreEntries[j]
+			if personal, ok := personalTarget(home, entry.Target); ok {
+				entry.Target, entry.TargetExpanded = personal, true
 			}
 		}
 	}
@@ -448,11 +508,16 @@ func installingModules(catalog map[string]*modules.Module) installers {
 // of gives the module that installs app as a Flatpak or that has preferences for
 // it. Any other Nix package in a manifest is the person's own choice of source.
 func (found installers) of(app manifest.App) *modules.Module {
-	m := found[modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs[modules.PlatformLinux])]
+	m := found.named(app)
 	if m != nil && len(m.PortableSettings) == 0 && m.PlatformFor(modules.PlatformLinux).Install.Driver != "flatpak" {
 		return nil
 	}
 	return m
+}
+
+// named gives the module that installs the package of app.
+func (found installers) named(app manifest.App) *modules.Module {
+	return found[modules.PackageIdentity(modules.PlatformLinux, app.Driver, app.Refs[modules.PlatformLinux])]
 }
 
 // withModuleNames puts the distribution packages that m names before those that
@@ -606,7 +671,7 @@ func verifySideLanes(side sideLanes, emitter *events.Emitter) (items []VerifyIte
 		ref := hp.app.Refs["linux"]
 		name := brewItemName(hp.app, ref)
 		message := hostProvidedMessage(hp.via)
-		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy, Name: name,
+		items = append(items, VerifyItem{Type: "app", ID: hp.app.ID, Ref: ref, Driver: hp.via, Copy: hp.app.Copy, Version: hp.app.Copy.Version, Name: name,
 			Status: "pass", Reason: ReasonHostProvided, Message: message})
 		emitter.EmitItem(hostItemRef(hp.app), hp.via, driver.StatusPresent, ReasonHostProvided, message, name)
 		pass++
@@ -658,7 +723,7 @@ func appendCommandWarnings(result interface{}, warnings []CommandWarning) {
 	}
 	for _, w := range warnings {
 		// Placement and the lanes can meet the same failed query.
-		if !slices.Contains(*all, w) {
+		if !hasWarning(*all, w) {
 			*all = append(*all, w)
 		}
 	}

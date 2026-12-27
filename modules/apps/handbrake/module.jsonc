@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\HandBrake\\HandBrake.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "fr.handbrake.ghb", "driver": "flatpak" },
+      "equivalents": { "apt": ["handbrake"], "pacman": ["handbrake"] }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -36,7 +44,7 @@
   "capture": {
     "files": [
       { "source": "%APPDATA%\\HandBrake\\settings.json", "dest": "apps/handbrake/settings.json", "optional": true },
-      { "source": "%APPDATA%\\HandBrake\\presets.json", "dest": "apps/handbrake/presets.json", "optional": true }
+      { "source": "%APPDATA%\\HandBrake\\presets.json", "dest": "apps/handbrake/presets.json", "optional": true, "across": { "linux": "~/.var/app/fr.handbrake.ghb/config/ghb/presets.json" } }
     ],
     "excludeGlobs": [
       "**\\logs\\**",
@@ -44,5 +52,5 @@
     ]
   },
 
-  "notes": "Captures HandBrake application settings and custom encoding presets. Log files excluded. Config at %APPDATA%\\HandBrake\\."
+  "notes": "Captures HandBrake application settings and custom encoding presets. Log files excluded. Config at %APPDATA%\\HandBrake\\. A save from Windows brings presets.json to Linux, to ~/.var/app/fr.handbrake.ghb/config/ghb (https://github.com/HandBrake/HandBrake/blob/6b5c0a13ce/gtk/src/presets.c#L738-L765). Both programs write it in the form of one library, which converts the form of an older version (https://github.com/HandBrake/HandBrake/blob/6b5c0a13ce/libhb/preset.c#L4139-L4322). settings.json belongs to the program for Windows, so it stays. A hosted run of the app on Linux on 25 December 2026 read an invented file of an older version there, before its first start and after it. At its first start in an empty home the app makes a presets.json, and it reads and keeps one that is there."
 }

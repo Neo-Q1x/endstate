@@ -23,6 +23,9 @@ type stageCheckpointFunc func(context.Context, StagePhase, int) error
 
 var errStageParentInsidePayload = errors.New("temporary stage parent is inside payload root")
 
+// StagePrefix starts the name of each stage. The process that made it follows.
+const StagePrefix = ".endstate-stage-"
+
 // StageRequest is the exact planner-pinned input for one config-set staging
 // run. Stage never looks up or rediscovers migration routes.
 type StageRequest struct {
@@ -91,7 +94,7 @@ func (e *Engine) Stage(ctx context.Context, request StageRequest) (result *Stage
 		}
 		return nil, newStageError(request, code, PhaseStageCreate, -1, err)
 	}
-	stageRoot, err := os.MkdirTemp(tempParent, ".endstate-stage-*")
+	stageRoot, err := os.MkdirTemp(tempParent, safepath.Mine(StagePrefix))
 	if err != nil {
 		return nil, newStageError(request, CodeIO, PhaseStageCreate, -1, err)
 	}

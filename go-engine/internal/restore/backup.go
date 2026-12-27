@@ -17,9 +17,10 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
-// ComputeFileHash returns the hex-encoded SHA256 hash of the file at path.
+// ComputeFileHash returns the hex-encoded SHA256 hash of the ordinary file at path. Another
+// program decides when a pipe ends, and a device may have no end.
 func ComputeFileHash(path string) (string, error) {
-	f, err := os.Open(path)
+	f, _, err := safepath.OpenOrdinary(path)
 	if err != nil {
 		return "", fmt.Errorf("cannot open file for hashing: %w", err)
 	}
@@ -69,17 +70,12 @@ func isUpToDateWithBoundary(sourcePath, targetPath string, boundary legacyValida
 	} else if err != nil {
 		return false, err
 	}
-	sourceData, err := boundary.readFile("source-up-to-date-read", sourcePath)
+	sourceHash, err := boundary.hashRegularFile("source-up-to-date-read", sourcePath)
 	if err != nil {
 		return false, err
 	}
-	targetData, err := boundary.readFile("target-up-to-date-read", targetPath)
-	if err != nil {
-		return false, err
-	}
-	sourceHash := sha256.Sum256(sourceData)
-	targetHash := sha256.Sum256(targetData)
-	return sourceHash == targetHash, nil
+	targetHash, err := boundary.hashRegularFile("target-up-to-date-read", targetPath)
+	return err == nil && sourceHash == targetHash, err
 }
 
 // CreateBackupWithValidation is CreateBackup. It returns after the copy is on the disk, with
@@ -135,26 +131,34 @@ func CreateBackupWithValidation(targetPath, backupDir string, context *validatio
 // would be a part of what it copies.
 func (boundary legacyValidationBoundary) refuseFolderAround(target, backupDir string) error {
 	info, err := boundary.stat("backup-around-stat", target)
-	if err != nil || !info.IsDir() {
+	if err != nil || !FolderHolds(info, backupDir) {
 		return nil // the backup itself reports the error
 	}
-	folder := filepath.Clean(backupDir)
-	for {
-		if resolved, err := filepath.EvalSymlinks(folder); err == nil {
-			folder = resolved
-			break
-		}
-		if folder == filepath.Dir(folder) {
-			break
-		}
-		folder = filepath.Dir(folder)
+	return fmt.Errorf("this folder contains the folder where Endstate keeps its state, so Endstate cannot keep a copy of it")
+}
+
+// FolderHolds says whether path, which need not exist yet, is folder or lies in it. It follows links.
+func FolderHolds(folder os.FileInfo, path string) bool {
+	if !folder.IsDir() {
+		return false
 	}
-	for ; ; folder = filepath.Dir(folder) {
-		if above, err := os.Stat(folder); err == nil && os.SameFile(above, info) {
-			return fmt.Errorf("this folder contains the folder where Endstate keeps its state, so Endstate cannot keep a copy of it")
+	path = filepath.Clean(path)
+	for {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			path = resolved
+			break
 		}
-		if folder == filepath.Dir(folder) {
-			return nil
+		if path == filepath.Dir(path) {
+			break
+		}
+		path = filepath.Dir(path)
+	}
+	for ; ; path = filepath.Dir(path) {
+		if above, err := os.Stat(path); err == nil && os.SameFile(above, folder) {
+			return true
+		}
+		if path == filepath.Dir(path) {
+			return false
 		}
 	}
 }

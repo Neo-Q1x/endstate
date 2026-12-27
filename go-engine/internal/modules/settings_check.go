@@ -15,7 +15,7 @@ func (m *Module) ChecksSettings(verify VerifyDef) bool {
 	if verify.Type != "file-exists" {
 		return false
 	}
-	place := strings.ToLower(targetPlace(verify.Path))
+	place := strings.ToLower(TargetPlace(verify.Path))
 	if strings.HasSuffix(place, ".exe") {
 		return false
 	}
@@ -36,7 +36,7 @@ func (m *Module) ChecksSettings(verify VerifyDef) bool {
 		settings = append(settings, m.Secrets.Files...)
 	}
 	for _, setting := range settings {
-		if _, below := placeBelow(targetPlace(setting), place); below {
+		if _, below := placeBelow(TargetPlace(setting), place); below {
 			return true
 		}
 	}
@@ -46,12 +46,12 @@ func (m *Module) ChecksSettings(verify VerifyDef) bool {
 // Brings reports whether a restore of the module puts something at the path of a verify
 // entry. saved tells whether the save holds a path, as the source of a restore entry names it.
 func (m *Module) Brings(verify VerifyDef, saved func(source string) bool) bool {
-	place := targetPlace(verify.Path)
+	place := TargetPlace(verify.Path)
 	for _, restore := range m.Restore {
 		if restore.Target == "" || restore.Type == "registry-import" || restore.Type == "delete-glob" {
 			continue
 		}
-		target := targetPlace(restore.Target)
+		target := TargetPlace(restore.Target)
 		if _, below := placeBelow(place, target); below && saved(restore.Source) {
 			return true
 		}

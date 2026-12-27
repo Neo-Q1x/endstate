@@ -5,6 +5,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -26,6 +27,21 @@ type DoctorFlags struct {
 type DoctorResult struct {
 	Checks  []DoctorCheck `json:"checks"`
 	Summary DoctorSummary `json:"summary"`
+}
+
+// String is what a person reads without --json.
+func (r *DoctorResult) String() string {
+	var p page
+	for _, c := range r.Checks {
+		status := map[string]string{"pass": "ok", "warn": "warning", "fail": "failed"}[c.Status]
+		p.put(fmt.Sprintf("%-9s", status), c.Name+": "+c.Message)
+		if c.Detail != "" && c.Detail != c.Message {
+			p.put(strings.Repeat(" ", 9), c.Detail)
+		}
+	}
+	s := r.Summary
+	p.section(fmt.Sprintf("Checks: %d ok, %d with a warning, %d failed", s.Pass, s.Warn, s.Fail))
+	return p.String()
 }
 
 // DoctorCheck represents a single diagnostic check result.

@@ -6,6 +6,7 @@ package modules
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -101,17 +102,21 @@ func (m *Module) PlatformEntries(goos string) ([]RestoreDef, []VerifyDef) {
 }
 
 // HostRestores returns every restore entry that the module declares for goos: those of
-// PlatformEntries and those of its config sets.
+// PlatformEntries, those of the files that it brings from a save of Windows, and those of
+// its config sets.
 func (m *Module) HostRestores(goos string) []RestoreDef {
 	if m == nil {
 		return nil
 	}
 	restores, _ := m.PlatformEntries(goos)
+	restores = slices.Clone(restores)
+	for _, crossing := range m.Crossings(goos) {
+		restores = append(restores, crossing.On(goos))
+	}
 	host := FilterCatalogForPlatform(map[string]*Module{m.ID: m}, goos)[m.ID]
 	if host == nil || host.Config == nil {
 		return restores
 	}
-	restores = slices.Clone(restores)
 	for _, set := range host.Config.Sets {
 		for _, generation := range set.Generations {
 			restores = append(restores, generation.Restore...)
@@ -140,10 +145,46 @@ func WindowsOnlyVerify(kind, path string) bool {
 }
 
 // HasWindowsVariable reports whether value holds a %VAR% expansion, the
-// Windows path form. It is the engine's one %VAR% detection.
+// Windows path form.
 func HasWindowsVariable(value string) bool {
-	first := strings.Index(value, "%")
-	return first >= 0 && strings.Contains(value[first+1:], "%")
+	return len(WindowsVariables(value)) > 0
+}
+
+var (
+	windowsVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_()]*$`)
+	encodedByte         = regexp.MustCompile(`^[0-9A-Fa-f]{2}`)
+)
+
+// WindowsVariables gives the names of the variables in value. It is the engine's one %VAR%
+// detection. Text between two "%" that is a whole part of the path is one, whatever it holds.
+// Inside a longer part it must be a name that a variable can have, so a percent-encoded name,
+// such as caf%C3%A9 one%20two, has none.
+func WindowsVariables(value string) []string {
+	var names []string
+	for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if len(part) > 2 && strings.HasPrefix(part, "%") && strings.Index(part[1:], "%") == len(part)-2 {
+			names = append(names, part[1:len(part)-1])
+			continue
+		}
+		names = append(names, variablesInName(part)...)
+	}
+	return names
+}
+
+// variablesInName leaves out a percent-encoded byte, and such a byte with the text up to the next.
+func variablesInName(value string) []string {
+	var names []string
+	parts := strings.Split(value, "%")
+	for i := 1; i < len(parts)-1; i++ {
+		name := parts[i]
+		if !windowsVariableName.MatchString(name) ||
+			encodedByte.MatchString(name) && (len(name) == 2 || encodedByte.MatchString(parts[i+1])) {
+			continue
+		}
+		names = append(names, name)
+		i++ // its closing "%" opens no other name
+	}
+	return names
 }
 
 // validatePlatforms checks one module's platforms block. Cross-module rules

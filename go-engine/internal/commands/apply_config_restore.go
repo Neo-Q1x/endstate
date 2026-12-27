@@ -39,7 +39,13 @@ func executePreparedApplyConfigRestore(
 	if session == nil || flags.configRestoreRuntime == nil {
 		return nil, configRestoreBlock{}, nil
 	}
-	flags.sideLanes.placeFiles(flags.configRestoreRuntime.inputs.legacyLanes, actions, flags.DryRun)
+	lanes := flags.configRestoreRuntime.inputs.legacyLanes
+	flags.sideLanes.placeFiles(lanes, actions, flags.DryRun)
+	for i := range lanes {
+		if !flags.EnableRestore && lanes[i].crosses() && lanes[i].reason != "" {
+			lanes[i].selected, lanes[i].reason = true, "" // the person did not ask for the files
+		}
+	}
 	inputs := flags.configRestoreRuntime.inputs
 	options := applyConfigRestoreExecutionOptions(flags, runID, flags.configRestoreRepoRoot, emitter)
 	if home != nil {
@@ -59,6 +65,7 @@ func executePreparedApplyConfigRestore(
 	if home != nil && execution.HomeManagerBlock.reason == "" {
 		execution.HomeManagerBlock = home.forceBlock
 	}
+	flags.configRestoreRuntime.items, flags.configRestoreRuntime.journaled = execution.RestoreItems, execution.JournalPath != ""
 	flags.configRestoreRuntime.itemFailed = slices.ContainsFunc(execution.RestoreItems, func(item restore.RestoreResult) bool { return item.Status == "failed" })
 	if !inputs.hasConfigPayloads && !flags.configRestoreRuntime.itemFailed {
 		return nil, execution.HomeManagerBlock, envErr

@@ -1,7 +1,7 @@
 {
   // Config Module: Tabby
-  // Provides verify/restore/capture configuration for Tabby (cross-platform terminal)
-  // All settings live in a single YAML file: %APPDATA%\tabby\config.yaml
+  // Terminal. Its one settings file can hold passwords and SSH keys, so "secrets" keeps it out of
+  // a save. The restore serves saves of earlier versions.
 
   "id": "apps.tabby",
   "displayName": "Tabby",
@@ -52,9 +52,9 @@
     "files": [
       "%APPDATA%\\tabby\\config.yaml"
     ],
-    "warning": "Tabby stores everything in a single config.yaml, including the encrypted `vault` attribute (AES-256-CBC passwords and SSH private keys) and SSH/Telnet/Serial connection inventory (hostnames, usernames). With config encryption enabled, the entire config is moved inside the vault. Treat config.yaml as secret: it is captured for portability but the vault passphrase is required to decrypt secrets, and restoring it re-exposes saved server inventory.",
+    "warning": "config.yaml holds the connections with their servers and user names, and it can hold the vault with the passwords and the SSH keys, together with the options. It is not captured. Copy it yourself after a rebuild and keep it private.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Tabby's single config.yaml (%APPDATA%\\tabby\\config.yaml) holding profiles, hotkeys, appearance, and the installed-plugin list. Excludes config.yaml.backup, the downloaded plugins directory, caches, and logs. config.yaml may also contain the encrypted vault (saved SSH passwords/private keys) and server inventory, so the module is marked high-sensitivity and warn-only on restore. Confidence: high - config path and single-file YAML layout confirmed by official Eugeny/tabby wiki and multiple independent sources."
+  "notes": "Nothing is saved. Tabby keeps its options, profiles, shortcuts and the list of plug-ins in one file, %APPDATA%\\tabby\\config.yaml. It also holds the connections, and it can hold the vault with the passwords and the SSH keys, so a save leaves the file out. A save of an earlier version that has it still brings it back. Copy it yourself to a new PC and keep it private. Confidence: high - config path and single-file YAML layout confirmed by official Eugeny/tabby wiki and multiple independent sources."
 }

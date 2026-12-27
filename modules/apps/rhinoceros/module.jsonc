@@ -8,10 +8,13 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["McNeel.Rhino.8", "McNeel.Rhinoceros.7"],
+    // Winget has no package of it
+    "winget": [],
     "exe": ["Rhino.exe"],
-    "uninstallDisplayName": ["^Rhino(ceros)?\\s*[78]?"],
+    // Not RhinoCAM or a language pack
+    "uninstallDisplayName": ["^Rhino(ceros)?(\\s*[78])?(\\.[\\d.]+)?(\\s+\\(.*\\))?$"],
     "pathExists": [
+      "%ProgramFiles%\\Rhino 8\\System\\Rhino.exe",
       "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings",
       "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\settings"
     ]
@@ -25,7 +28,7 @@
     {
       // Non-default Rhino app and command options (Rhino 8)
       "type": "copy",
-      "source": "./payload/apps/rhinoceros/8.0/settings-Scheme__Default.xml",
+      "source": "./payload/apps/rhinoceros/8-settings-Scheme__Default.xml",
       "target": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml",
       "backup": true,
       "optional": true
@@ -33,7 +36,7 @@
     {
       // Toolbar / docking window on-screen layout (Rhino 8)
       "type": "copy",
-      "source": "./payload/apps/rhinoceros/8.0/window_positions.xml",
+      "source": "./payload/apps/rhinoceros/8-window_positions.xml",
       "target": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\window_positions.xml",
       "backup": true,
       "optional": true
@@ -41,7 +44,7 @@
     {
       // Edited toolbar / workspace XMLs (Rhino 8 stores user toolbar edits here)
       "type": "copy",
-      "source": "./payload/apps/rhinoceros/8.0/Scheme__Default",
+      "source": "./payload/apps/rhinoceros/8-Scheme__Default",
       "target": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\Scheme__Default",
       "backup": true,
       "optional": true,
@@ -50,7 +53,7 @@
     {
       // Rhino 7 settings (if migrating from / coexisting with v7)
       "type": "copy",
-      "source": "./payload/apps/rhinoceros/7.0/settings-Scheme__Default.xml",
+      "source": "./payload/apps/rhinoceros/7-settings-Scheme__Default.xml",
       "target": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\settings\\settings-Scheme__Default.xml",
       "backup": true,
       "optional": true
@@ -58,7 +61,7 @@
     {
       // Rhino 7 toolbar workspace files (.rui-linked XMLs lived in the UI folder)
       "type": "copy",
-      "source": "./payload/apps/rhinoceros/7.0/UI",
+      "source": "./payload/apps/rhinoceros/7-UI",
       "target": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\UI",
       "backup": true,
       "optional": true,
@@ -69,13 +72,13 @@
   "capture": {
     "files": [
       // Rhino 8 - non-default options/commands and window layout
-      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml", "dest": "apps/rhinoceros/8.0/settings-Scheme__Default.xml", "optional": true },
-      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\window_positions.xml", "dest": "apps/rhinoceros/8.0/window_positions.xml", "optional": true },
+      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml", "dest": "apps/rhinoceros/8-settings-Scheme__Default.xml", "optional": true },
+      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\window_positions.xml", "dest": "apps/rhinoceros/8-window_positions.xml", "optional": true },
       // Rhino 8 - edited toolbar / workspace XMLs
-      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\Scheme__Default", "dest": "apps/rhinoceros/8.0/Scheme__Default", "optional": true },
+      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\Scheme__Default", "dest": "apps/rhinoceros/8-Scheme__Default", "optional": true },
       // Rhino 7 - settings and toolbar workspace folder
-      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\settings\\settings-Scheme__Default.xml", "dest": "apps/rhinoceros/7.0/settings-Scheme__Default.xml", "optional": true },
-      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\UI", "dest": "apps/rhinoceros/7.0/UI", "optional": true }
+      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\settings\\settings-Scheme__Default.xml", "dest": "apps/rhinoceros/7-settings-Scheme__Default.xml", "optional": true },
+      { "source": "%APPDATA%\\McNeel\\Rhinoceros\\7.0\\UI", "dest": "apps/rhinoceros/7-UI", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",

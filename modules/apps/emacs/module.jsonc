@@ -19,6 +19,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Emacs" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.gnu.emacs", "driver": "flatpak" },
+      "equivalents": { "apt": ["emacs"], "dnf": ["emacs"], "pacman": ["emacs"], "zypper": ["emacs"] }
+    }
+  },
+
   "restore": [
     {
       // The early init file. Customize does not write to it
@@ -78,13 +86,13 @@
   "capture": {
     "files": [
       // The early init file. Customize does not write to it
-      { "source": "%APPDATA%\\.emacs.d\\early-init.el", "dest": "apps/emacs/early-init.el", "optional": true },
+      { "source": "%APPDATA%\\.emacs.d\\early-init.el", "dest": "apps/emacs/early-init.el", "optional": true, "across": { "linux": "~/.emacs.d/early-init.el" } },
       // Abbreviations and bookmarks
-      { "source": "%APPDATA%\\.emacs.d\\abbrev_defs", "dest": "apps/emacs/abbrev_defs", "optional": true },
+      { "source": "%APPDATA%\\.emacs.d\\abbrev_defs", "dest": "apps/emacs/abbrev_defs", "optional": true, "across": { "linux": "~/.emacs.d/abbrev_defs" } },
       { "source": "%APPDATA%\\.emacs.d\\bookmarks", "dest": "apps/emacs/bookmarks", "optional": true },
       // The person's own Lisp files, themes and snippets
       { "source": "%APPDATA%\\.emacs.d\\lisp", "dest": "apps/emacs/lisp", "optional": true, "includeGlobs": ["*.el"] },
-      { "source": "%APPDATA%\\.emacs.d\\user-lisp", "dest": "apps/emacs/user-lisp", "optional": true, "includeGlobs": ["*.el"] },
+      { "source": "%APPDATA%\\.emacs.d\\user-lisp", "dest": "apps/emacs/user-lisp", "optional": true, "includeGlobs": ["*.el"], "across": { "linux": "~/.emacs.d/user-lisp" } },
       { "source": "%APPDATA%\\.emacs.d\\themes", "dest": "apps/emacs/themes", "optional": true, "includeGlobs": ["*.el"] },
       { "source": "%APPDATA%\\.emacs.d\\snippets", "dest": "apps/emacs/snippets", "optional": true }
     ],
@@ -105,6 +113,9 @@
       "%APPDATA%\\.emacs",
       "%APPDATA%\\.emacs.d\\.authinfo",
       "%APPDATA%\\.emacs.d\\.authinfo.gpg",
+      // As wide as the exclude lists: a copy of the file in any folder
+      "%APPDATA%\\.emacs.d\\**\\.authinfo*",
+      "%APPDATA%\\.emacs.d\\**\\authinfo*",
       "%APPDATA%\\.authinfo",
       "%APPDATA%\\.authinfo.gpg",
       // The key of the Emacs server: on Windows it lets a program run code in Emacs
@@ -116,5 +127,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the hand-written files of Emacs from %APPDATA%\\.emacs.d by name: early-init.el, abbrev_defs, bookmarks and the folders lisp, user-lisp, themes and snippets. Emacs uses %APPDATA% as its home folder when HOME is not set. The init files init.el and .emacs are not captured. Customize saves the options of every package there when custom.el does not exist, and such an option can be a login (rcirc-authinfo, erc-nickserv-passwords). The file custom.el is not captured for the same reason. Copy your init file yourself. The server folder holds the key of the Emacs server, and the url folder holds session cookies. No other file is captured, because packages write to .emacs.d freely. From the folders lisp, user-lisp and themes only .el files travel. A login that you type into one of the captured files is saved as it is. Packages, compiled files and session state come back by themselves. Confidence: high - Emacs manual and source for the files that Emacs names, medium for lisp, themes and snippets, which are common names."
+  "notes": "Captures the hand-written files of Emacs from %APPDATA%\\.emacs.d by name: early-init.el, abbrev_defs, bookmarks and the folders lisp, user-lisp, themes and snippets. Emacs uses %APPDATA% as its home folder when HOME is not set. The init files init.el and .emacs are not captured. Customize saves the options of every package there when custom.el does not exist, and such an option can be a login (rcirc-authinfo, erc-nickserv-passwords). The file custom.el is not captured for the same reason. Copy your init file yourself. The server folder holds the key of the Emacs server, and the url folder holds session cookies. No other file is captured, because packages write to .emacs.d freely. From the folders lisp, user-lisp and themes only .el files travel. A login that you type into one of the captured files is saved as it is. Packages, compiled files and session state come back by themselves. A save from Windows brings early-init.el, abbrev_defs and user-lisp to Linux, to ~/.emacs.d (https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/msdos.texi#L484-L487, https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/custom.texi#L2573-L2600, https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/abbrevs.texi#L364, https://github.com/emacs-mirror/emacs/blob/04b6424ee6/lisp/startup.el#L1191-L1225, https://github.com/flathub/org.gnu.emacs/blob/2e65196778/org.gnu.emacs.json#L15). On Linux, Emacs reads ~/.config/emacs only when ~/.emacs.d is not there, also when that folder is empty (https://github.com/emacs-mirror/emacs/blob/04b6424ee6/lisp/startup.el#L506-L524). Emacs reads user-lisp by itself since version 31. Only an init file names lisp, themes and snippets, so they stay. bookmarks names files, so it stays. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Emacs manual and source for the files that Emacs names, medium for lisp, themes and snippets, which are common names."
 }

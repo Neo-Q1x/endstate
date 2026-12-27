@@ -19,7 +19,7 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "smartmontools" },
-      "equivalents": { "dnf": ["smartmontools"] }
+      "equivalents": { "dnf": ["smartmontools"], "zypper": ["smartmontools"] }
     }
   }
 }

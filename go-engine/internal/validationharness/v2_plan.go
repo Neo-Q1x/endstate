@@ -108,7 +108,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 			sourcePolicy.InstanceDetectorPattern = compiled.Detector.Glob
 		}
 		capturePolicy := sourcePolicy
-		capturePolicy.AllowRoot = strings.EqualFold(entry.Capture.Source, "${instance.root}")
+		capturePolicy.AllowRoot = isV2InstanceRoot(entry.Capture.Source)
 		source, err := context.ResolveHostPath(entry.Capture.Source, capturePolicy)
 		if err != nil {
 			return bad(entry.Shape.CaptureCoordinate, "capture source did not resolve inside detector authority")
@@ -119,7 +119,7 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 			targetPolicy.InstanceDetectorPattern = compiled.Detector.Glob
 		}
 		restorePolicy := targetPolicy
-		restorePolicy.AllowRoot = strings.EqualFold(entry.Restore.Target, "${instance.root}")
+		restorePolicy.AllowRoot = isV2InstanceRoot(entry.Restore.Target)
 		target, err := context.ResolveHostPath(entry.Restore.Target, restorePolicy)
 		if err != nil {
 			return bad(entry.Shape.RestoreCoordinate, "restore target did not resolve inside detector authority")
@@ -134,14 +134,14 @@ func compileV2FixturePlan(context *validationmode.Context, mod *modules.Module, 
 			Coordinate: entry.Shape.CaptureCoordinate, Authored: entry.Capture.Source,
 			Destination: catalogPath(entry.Capture.Dest), Resolved: source,
 			Directory:    entry.Shape.Kind == fixtureKindDirectory,
-			PreserveRoot: strings.Contains(entry.Capture.Source, "${instance.root}"),
+			PreserveRoot: isV2InstanceRoot(entry.Capture.Source),
 			Optional:     entry.Capture.Optional,
 		}
 		targetPlan := V2FixtureTarget{
 			Coordinate: entry.Shape.RestoreCoordinate, Authored: entry.Restore.Target,
 			Destination: catalogPath(entry.Restore.Source), Resolved: target,
 			Directory:    entry.Shape.Kind == fixtureKindDirectory,
-			PreserveRoot: strings.Contains(entry.Restore.Target, "${instance.root}"),
+			PreserveRoot: isV2InstanceRoot(entry.Restore.Target),
 			Optional:     entry.Capture.Optional || entry.Restore.Optional,
 		}
 		if targetPlan.Directory {
@@ -216,7 +216,7 @@ func proveV2SingleFileExcludes(entry v2CompiledEntry) *Failure {
 	patterns := append(append(append([]string(nil), entry.CaptureOnly...), entry.RestoreOnly...), entry.Overlapping...)
 	for _, pattern := range patterns {
 		for _, candidate := range candidates {
-			matched, err := bundle.ConfigPathMatchesExcludeGlob(candidate, pattern)
+			matched, err := bundle.ConfigPathMatchesExcludeGlob("", candidate, pattern)
 			if err != nil {
 				return fail(CodeUnsupportedFixture, "fixture", "exclude", "single-file exclude is not understood by the production matcher")
 			}

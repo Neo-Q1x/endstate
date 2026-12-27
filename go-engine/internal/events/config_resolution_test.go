@@ -86,6 +86,22 @@ func TestEmitConfigResolutionExactJSON(t *testing.T) {
 	}
 }
 
+func TestTheEventHasTheFactsAboutVersionsAndFolders(t *testing.T) {
+	set := configResolutionTestSet(planner.ResolutionDirect)
+	folder := planner.VersionFolder{TargetInstanceID: "target-b", Version: "2", RestoreTarget: "capture-a=target-b"}
+	want := planner.VersionFacts{
+		FolderVersion: "1.9", InstalledVersion: "3", InstalledWithoutFolder: true, SavedVersions: []string{"1.5", "1"},
+		UnfilledFolders: []planner.VersionFolder{folder}, FolderChoices: []planner.VersionFolder{folder}, TerminalHint: "hint",
+	}
+	set.Resolution.VersionFacts = want
+	emitter, buffer := captureEmitter("apply-resolution")
+	emitter.EmitConfigResolution(set)
+	var got planner.VersionFacts
+	if err := json.Unmarshal([]byte(lastLine(buffer)), &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v (%v), want %+v", got, err, want)
+	}
+}
+
 func TestMigrationStageObserverEmitsOrderedClosedProgress(t *testing.T) {
 	emitter, buffer := captureEmitter("apply-migration")
 	observer := NewMigrationStageObserver(emitter, "preferences")

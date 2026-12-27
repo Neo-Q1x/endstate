@@ -6,10 +6,13 @@ package nix
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,11 +25,15 @@ func unresolved(err error) *realizer.Error {
 	if rerr, ok := err.(*realizer.Error); ok && (rerr.Code == envelope.ErrRealizerUnavailable || rerr.Code == envelope.ErrPermissionDenied) {
 		return rerr
 	}
+	var offline *realizer.Error
+	if errors.As(err, &offline) && offline.Subcode == "network" {
+		return &realizer.Error{Code: offline.Code, Subcode: offline.Subcode, Stage: offline.Stage, Raw: offline.Raw}
+	}
 	return &realizer.Error{Code: realizer.ErrInputProvenanceUnresolved, Subcode: "input-provenance", Stage: "eval", Raw: err.Error()}
 }
 
 func (b *Backend) native(args ...string) ([]byte, error) {
-	out, stderr, exit, err := b.Run(args...)
+	out, stderr, exit, err := b.run(args...)
 	if err != nil {
 		return nil, classify(-1, parsePlainLog(stderr), false)
 	}
@@ -35,9 +42,32 @@ func (b *Backend) native(args ...string) ([]byte, error) {
 		if classified.Code == envelope.ErrRealizerUnavailable || classified.Code == envelope.ErrPermissionDenied {
 			return nil, classified
 		}
-		return nil, fmt.Errorf("native resolution failed (%d): %s", exit, stderr)
+		failure := fmt.Errorf("native resolution failed (%d): %s", exit, stderr)
+		if NoServerAnswered(string(stderr)) {
+			return nil, &realizer.Error{Code: realizer.ErrInputProvenanceUnresolved, Subcode: "network", Stage: "eval", Raw: failure.Error()}
+		}
+		return nil, failure
 	}
 	return out, nil
+}
+
+var (
+	errorLine = regexp.MustCompile(`(?m)^\s*error:`)
+	noAnswer  = regexp.MustCompile(`unable to download '[^'\n]*': [^(\n]*\((6|7|28)\)`) // no name, no connection, no answer in time
+)
+
+// NoServerAnswered says that Nix ended with text because no server answered its download. A server
+// that answers with an error was reached. A warning, as about each cache that Nix goes on without,
+// is no cause.
+func NoServerAnswered(text string) bool {
+	text = withoutBuildLog(stripANSI(text))
+	at := errorLine.FindAllStringIndex(text, -1)
+	if len(at) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(text[at[len(at)-1][0]:], "\n"), func(line string) bool {
+		return !strings.HasPrefix(strings.TrimSpace(line), "warning:") && noAnswer.MatchString(line)
+	})
 }
 
 // Native Nix owns the installable grammar, including quoted attributes and ^*.

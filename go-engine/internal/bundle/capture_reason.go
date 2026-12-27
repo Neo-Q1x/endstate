@@ -25,6 +25,7 @@ const (
 	CaptureReasonRequiredFileMissing = "required_file_missing"
 	CaptureReasonNotReadable         = "not_readable"
 	CaptureReasonUnsafeLocation      = "unsafe_location"
+	CaptureReasonTooLarge            = "too_large"
 	CaptureReasonVersionNotSupported = "version_not_supported"
 	CaptureReasonNotSupported        = "not_supported"
 	CaptureReasonWithheld            = "withheld"
@@ -51,6 +52,14 @@ func collectionFailureReason(err error, workRoot string) string {
 	var required *requiredFileError
 	if errors.As(err, &required) && errors.Is(required.cause, fs.ErrNotExist) {
 		return CaptureReasonRequiredFileMissing
+	}
+	var unsearched *unsearchedError
+	if errors.As(err, &unsearched) || errors.Is(err, errLinkedFolder) || errors.Is(err, errConnection) || errors.Is(err, errUnknownFile) {
+		return CaptureReasonUnsafeLocation
+	}
+	var variable *secretVariableError
+	if errors.As(err, &variable) {
+		return CaptureReasonFailed
 	}
 	var pathErr *fs.PathError
 	if errors.As(err, &pathErr) && strings.HasPrefix(pathErr.Path, workRoot) {

@@ -21,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 	"github.com/Artexis10/endstate/go-engine/internal/desktopsettings"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
+	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/settingscodec"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
@@ -197,7 +198,7 @@ type configCopyPreflight struct {
 	secretsExcluded int
 }
 
-var openConfigCaptureSource = os.Open
+var openConfigCaptureSource = safepath.OpenToRead
 
 // CollectConfigSet preflights and copies one generation capture into only its
 // configs/<captureId>/ root. The root is removed on every collection error.
@@ -308,7 +309,7 @@ func CollectConfigSetWithValidation(plan ConfigSetCapturePlan, stagingRoot strin
 			if context != nil {
 				return nil, captureIsolation(plan.Module.ID, "capture.files[].source", "path", "capture.files[].source", validationmode.ErrUnsafePath)
 			}
-			return nil, capturePathError(err, "copy %q to %q", item.source, item.dest)
+			return nil, inModule(capturePathError(err, "copy %q", item.dest), item.source, item.dest)
 		}
 		files = append(files, item.dest)
 	}
@@ -393,7 +394,13 @@ func moduleMatchesPinnedSnapshot(mod *modules.Module) bool {
 	return reflect.DeepEqual(pinned, mod)
 }
 
-func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Context) (*configCopyPreflight, error) {
+func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Context) (_ *configCopyPreflight, returnErr error) {
+	var source, authored string
+	defer func() {
+		if context == nil {
+			returnErr = inModule(returnErr, source, authored)
+		}
+	}()
 	if context != nil {
 		if err := validateRegistryCaptureBoundary(plan.Module); err != nil {
 			return nil, registryCaptureBoundaryFailure(plan.Module, context, err)
@@ -406,11 +413,20 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 		secretFiles = plan.Module.Secrets.Files
 	}
 	policy := validationmode.HostPathPolicy{InstanceRoot: plan.Instance.Root}
-	resolvedSecrets, err := resolveCaptureSecretPatterns(context, plan.Module.ID, secretFiles, policy)
+	resolvedSecrets, err := resolveCaptureSecretPatterns(context, plan.Module.ID, secretFiles, plan.Instance)
 	if err != nil {
+		if context == nil {
+			err = captureError(ConfigCaptureInvalidPlan, "module %s: %v", plan.Module.ID, err)
+		}
 		return nil, err
 	}
 	preflight := &configCopyPreflight{}
+	links := newLinkedSettings(resolvedSecrets, excludeGlobs, context != nil, nil)
+	for _, declaration := range capture.Files {
+		if source, err := modules.ExpandInstancePath(declaration.Source, plan.Instance, modules.HostPath); err == nil {
+			links.captures(source, declaration.IncludeGlobs)
+		}
+	}
 	for _, decl := range capture.DesktopValues {
 		observed, err := desktopsettings.Read(stdcontext.Background(), plan.Desktop, decl.Target)
 		if err != nil {
@@ -444,7 +460,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 				continue
 			}
 		}
-		var source string
+		authored = declaration.Source
 		if context != nil {
 			source, err = resolveCaptureHost(context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source, policy)
 		} else {
@@ -465,7 +481,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			return nil, captureError(ConfigCaptureUnsafePath, "capture.files[%d].dest: %v", index, err)
 		}
 
-		if captureMatchesSecrets(source, secretFiles, resolvedSecrets, context != nil) {
+		if links.secrets.match(source) {
 			preflight.secretsExcluded++
 			continue
 		}
@@ -482,7 +498,11 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			if err := validateHomeManagerCapturePlan(*observation); err != nil {
 				return nil, captureError(ConfigCaptureInvalidPlan, "invalid selected observation: %v", err)
 			}
-			data, err := readStableHomeManagerSource(*observation)
+			data, withheld, err := readStableHomeManagerSource(*observation, links)
+			if withheld {
+				preflight.secretsExcluded++
+				continue
+			}
 			if err != nil {
 				return nil, captureError(ConfigCaptureIO, "selected settings source changed or could not be read")
 			}
@@ -533,7 +553,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			if isOversizedInstaller(source, info.Size()) {
 				continue
 			}
-			if err := addConfigCopyItem(preflight, source, destination); err != nil {
+			if err := addConfigCopyItem(preflight, links, source, destination); err != nil {
 				if context != nil {
 					return nil, captureIsolation(plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", declaration.Source, validationmode.ErrUnsafePath)
 				}
@@ -547,7 +567,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 			}
 			return nil, captureError(ConfigCaptureLinkUnsupported, "source %q is not a regular file or directory", source)
 		}
-		if err := preflightConfigDirectory(preflight, source, destination, excludeGlobs, declaration.IncludeGlobs, secretFiles, resolvedSecrets, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
+		if err := preflightConfigDirectory(preflight, links, source, destination, declaration.IncludeGlobs, context, plan.Module.ID, fmt.Sprintf("capture.files[%d].source", index), declaration.Source); err != nil {
 			return nil, err
 		}
 	}
@@ -555,7 +575,7 @@ func preflightConfigCopies(plan ConfigSetCapturePlan, context *validationmode.Co
 	return preflight, nil
 }
 
-func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destinationRoot string, excludeGlobs, includeGlobs, secretFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
+func preflightConfigDirectory(preflight *configCopyPreflight, links *linkedSettings, sourceRoot, destinationRoot string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) error {
 	return filepath.WalkDir(sourceRoot, func(source string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if context != nil {
@@ -591,14 +611,14 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 			}
 			return captureError(ConfigCaptureUnsafePath, "relative source path for %q: %v", source, err)
 		}
-		if captureMatchesSecrets(source, secretFiles, resolvedSecrets, context != nil) {
+		if links.secrets.match(source) {
 			preflight.secretsExcluded++
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if matchesExcludeGlobs(relative, excludeGlobs) {
+		if excludedBelow(sourceRoot, relative, links.excludes) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -629,7 +649,7 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 			}
 			return captureError(ConfigCaptureUnsafePath, "destination for %q: %v", source, err)
 		}
-		err = addConfigCopyItem(preflight, source, destination)
+		err = addConfigCopyItem(preflight, links, source, destination)
 		if err != nil && context != nil {
 			return captureIsolation(moduleID, coordinate, "path", authored, validationmode.ErrUnsafePath)
 		}
@@ -637,11 +657,15 @@ func preflightConfigDirectory(preflight *configCopyPreflight, sourceRoot, destin
 	})
 }
 
-func addConfigCopyItem(preflight *configCopyPreflight, source, destination string) error {
+func addConfigCopyItem(preflight *configCopyPreflight, links *linkedSettings, source, destination string) error {
 	if err := checkConfigCopyDestination(preflight, destination); err != nil {
 		return err
 	}
-	digest, err := fingerprintConfigCaptureSource(source)
+	digest, withheld, err := fingerprintConfigCaptureSource(links, source)
+	if withheld {
+		preflight.secretsExcluded++
+		return nil
+	}
 	if err != nil {
 		return capturePathError(err, "fingerprint source %q", source)
 	}
@@ -661,42 +685,48 @@ func checkConfigCopyDestination(preflight *configCopyPreflight, destination stri
 	return nil
 }
 
-func fingerprintConfigCaptureSource(source string) ([sha256.Size]byte, error) {
-	var result [sha256.Size]byte
+// fingerprintConfigCaptureSource reads a file once, and says when the module withholds it under
+// another name. The copy later has to have the same content.
+func fingerprintConfigCaptureSource(links *linkedSettings, source string) (result [sha256.Size]byte, withheld bool, err error) {
 	if err := ensureNoLinksInExistingPath(source); err != nil {
-		return result, err
+		return result, false, err
 	}
 	preOpenInfo, err := os.Lstat(source)
 	if err != nil {
-		return result, err
+		return result, false, err
 	}
 	if isLinkOrReparse(preOpenInfo) {
-		return result, fmt.Errorf("%w: source %q", errBundleLink, source)
+		return result, false, fmt.Errorf("%w: source %q", errBundleLink, source)
 	}
 	if !preOpenInfo.Mode().IsRegular() {
-		return result, fmt.Errorf("%w: source %q is not a regular file", errUnsafeBundlePath, source)
+		return result, false, fmt.Errorf("%w: source %q is not a regular file", errUnsafeBundlePath, source)
 	}
-	input, err := os.Open(source)
+	input, err := safepath.OpenToRead(source)
 	if err != nil {
-		return result, err
+		return result, false, err
 	}
 	defer input.Close()
 	openedInfo, err := input.Stat()
 	if err != nil {
-		return result, err
+		return result, false, err
 	}
 	if !openedInfo.Mode().IsRegular() || !os.SameFile(preOpenInfo, openedInfo) {
-		return result, fmt.Errorf("%w: source %q changed before fingerprinting", errUnsafeBundlePath, source)
+		return result, false, fmt.Errorf("%w: source %q changed before fingerprinting", errUnsafeBundlePath, source)
+	}
+	if place, err := safepath.RealPath(input); err != nil {
+		return result, false, fmt.Errorf("%w: source %q: %v", errUnsafeBundlePath, source, errUnknownFile)
+	} else if held, err := links.holds(input, place); held || err != nil {
+		return result, held, err
 	}
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, input); err != nil {
-		return result, err
+		return result, false, err
 	}
 	if err := verifyConfigCaptureSourceIdentity(source, preOpenInfo, openedInfo); err != nil {
-		return result, err
+		return result, false, err
 	}
 	copy(result[:], hasher.Sum(nil))
-	return result, nil
+	return result, false, nil
 }
 
 func copyRegularFile(source, destination string, expectedDigest [sha256.Size]byte) (resultErr error) {

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.plex",
-  "moduleRevision": "881c644b26292dd319039b442f49fa46185eed820ea267cab817a079784b00f4",
+  "moduleRevision": "676ca986798196e6ff41ad663664076b5a3615633501098cd5544bdfc5bd7048",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Package the built CLI and only the runtime data tracked by this release.
+# Package the built CLI, the licences and only the runtime data tracked by this release.
 set -euo pipefail
 
 binary="${1:?Supply the Unix CLI binary}"
 staging="$(mktemp -d)"
 trap 'rm -rf -- "$staging"' EXIT
 install -m 755 "$binary" "$staging/endstate"
-git ls-files -z -- modules bundles catalog |
+git ls-files -z -- modules bundles catalog LICENSE NOTICE THIRD-PARTY-NOTICES |
   tar --create --no-recursion --null --files-from=- |
   tar --extract --directory="$staging"
 test -f "$staging/catalog/alternatives.json"
@@ -17,6 +17,9 @@ test -d "$staging/modules/apps"
 test -d "$staging/catalog/packages"
 test -d "$staging/catalog/home-manager"
 test -d "$staging/bundles"
+test -s "$staging/LICENSE"
+test -s "$staging/NOTICE"
+test -s "$staging/THIRD-PARTY-NOTICES"
 
 # Bind the embedded version and schema to the shipped catalogue.
 (

@@ -4,12 +4,14 @@
 package commands
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -28,12 +30,10 @@ import (
 // stringPtr returns a pointer to s.
 func stringPtr(s string) *string { return &s }
 
-// checkVerifyPath expands environment variables in verifyPath and checks if
-// the resulting filesystem path exists.
+// checkVerifyPath expands verifyPath and looks for it as for a path in matches.pathExists of a module.
+// expanded is what it found, or the path that it looked for.
 func checkVerifyPath(verifyPath string) (expanded string, exists bool) {
-	expanded = planner.ExpandVerifyPath(verifyPath)
-	_, err := os.Stat(expanded)
-	return expanded, err == nil
+	return modules.FindOnHost(planner.ExpandVerifyPath(verifyPath))
 }
 
 var manualVerifyStatNative = os.Stat
@@ -60,7 +60,7 @@ func checkVerifyPathWithValidation(verifyPath string, context *validationmode.Co
 func lookForManualApp(verifyPath string, preview bool) (expanded string, exists, onShare bool, err error) {
 	if preview && currentValidationMode == nil {
 		expanded = planner.ExpandVerifyPath(verifyPath)
-		if share, err := safepath.LeadsToShare("", expanded); err != nil || share != "" {
+		if share, err := safepath.LeadsToShare("", modules.WithoutWildcards(expanded)); err != nil || share != "" {
 			return expanded, false, err == nil, nil
 		}
 	}
@@ -155,10 +155,19 @@ type ApplyFlags struct {
 	// unevaluatedHome is the homeManager configuration in the look of leftOut. Only its
 	// text counts there, for the captured sets that meet one of its files.
 	unevaluatedHome *manifest.HomeManagerConfig
+	// previewHomes holds the Home Manager configurations that a dry run generated.
+	previewHomes previewHomes
 	// validationRebuild is set only by RunRebuild. It admits the private,
 	// descriptor-bound validation manifest without widening ordinary apply or
 	// any other shared manifest consumer.
 	validationRebuild bool
+	// files is the manifest of the unpacked copy when Manifest is a save, and save is the save
+	// that RunRebuild unpacked into the folder of Manifest.
+	files, save string
+	// emitter and runID are set only by RunRebuild, which can already have sent the
+	// plan phase and the waiting event.
+	emitter *events.Emitter
+	runID   string
 
 	// Prepared command-scoped restore facts are carried into alternate backend
 	// paths without reloading or renormalizing the manifest/catalog.
@@ -271,6 +280,8 @@ type ApplyResult struct {
 	// Pruned lists the engine-managed element names removed by --prune
 	// convergence (or, on --dry-run, that would be removed). Omitted when empty.
 	Pruned []string `json:"pruned,omitempty"`
+	// Staying has what the save holds of the settings and this run does not write here.
+	Staying []manifest.Staying `json:"staying"`
 	// HomeManager reports the home-manager configuration stage (realizer-only,
 	// --enable-restore). It carries the flakeref the engine activated (or, on
 	// --dry-run, WOULD activate) and whether that flakeref was engine-generated
@@ -281,6 +292,19 @@ type ApplyResult struct {
 	fileApps   []string            // the IDs of the apps in the file, in its order
 	moduleRows map[string][]string // the rows that own the settings of each module, for the look at what is left out
 	selection  *restoreSelection
+	restoreOn  bool        // --enable-restore
+	flags      *ApplyFlags // as the person gave them, for the commands of the text
+	lost       lostHistory
+	toPrune    []string // what --prune did not remove, because --confirm is missing
+	// What only the text of the run says: the result of each file, also when the setup has no
+	// config payload; whether the restore wrote something that revert can undo; and the
+	// preferences that a run with an error did not get to.
+	restoreItems       []restore.RestoreResult
+	restoreWrote       bool
+	settingsNotReached []portable.Result
+	waitForApp         map[string]string // in a preview: what the settings of a module wait for
+	afterSetup         map[string]bool   // in a preview: the preferences whose app comes after the setup, by settingName
+	noBootstrap        bool              // in a preview: --no-bootstrap
 }
 
 // ApplyHomeManager surfaces the home-manager configuration stage in the apply
@@ -323,7 +347,8 @@ type ApplyManifestRef struct {
 // advises, such as a PATH note after the packages installed, never lowers it.
 // leftOut holds the modules of the apps that the choices excluded, and arriving those
 // of the apps that a dry run would install.
-func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, failed bool) string {
+// What stays counts only in a run with restore on, and only when a person can still bring it.
+func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, restores, dryRun, failed bool) string {
 	outcome := "complete"
 	if dryRun {
 		outcome = "preview"
@@ -345,9 +370,14 @@ func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, fai
 			}
 		}
 	}
+	for _, item := range v.Staying {
+		if restores && item.Reason != manifest.StaysNoPlace && item.Reason != manifest.StaysNotSaved && !leftOut[item.ModuleID] {
+			outcome = "partial"
+		}
+	}
 	for _, w := range v.Warnings {
 		switch w.Code {
-		case WarningConfigNotCarried, WarningSourceInventoryUnmapped, planner.ReasonRecoveryRequired.String(), "profile_path_unavailable", "profile_path_conflict":
+		case WarningSourceInventoryUnmapped, planner.ReasonRecoveryRequired.String(), "profile_path_unavailable", "profile_path_conflict":
 			outcome = "partial"
 		}
 	}
@@ -360,17 +390,19 @@ func applyOutcome(v *ApplyResult, leftOut, arriving map[string]bool, dryRun, fai
 // configSetAsRequested says whether a config set holds what the person asked for: the
 // run restored it, a preview would, it already matched, or the person left it out. A
 // module restore gives no reason when its files match, except optional ones that the
-// bundle does not hold. A preview cannot find an app yet that the same run installs.
+// bundle does not hold. A preview cannot find an app yet that the same run installs. An
+// older saved version that made way for a newer one is no loss, and neither are the
+// settings of an app that the setup does not install.
 func configSetAsRequested(set planner.ConfigResolution, leftOut, arriving map[string]bool) bool {
 	switch set.Status {
 	case planner.StatusPlanned, planner.StatusRestored:
 		return true
 	case planner.StatusSkipped:
-		if leftOut[set.ModuleID] || set.Reason == nil {
+		if leftOut[set.ModuleID] || set.Reason == nil || set.Superseded {
 			return true
 		}
 		switch *set.Reason {
-		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled:
+		case planner.ReasonAlreadyUpToDate, planner.ReasonRestoreFiltered, planner.ReasonRestoreNotEnabled, planner.ReasonAppNotInSetup:
 			return true
 		case planner.ReasonTargetNotDetected:
 			return arriving[set.ModuleID]
@@ -382,23 +414,58 @@ func configSetAsRequested(set planner.ConfigResolution, leftOut, arriving map[st
 // arrivingModules returns the modules that own an app which the plan would install. It
 // matches them as the package evidence of the live run does. A manual app does not count,
 // because the person installs it.
-func arrivingModules(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module) map[string]bool {
-	installs := map[string]bool{}
+// With afterSetup also the apps count that the same run installs once it set up their package manager.
+func arrivingModules(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module, afterSetup bool) map[string]bool {
+	return modulesOfActions(actions, apps, catalog, func(a ApplyAction) bool { return a.arrives(afterSetup) })
+}
+
+// modulesOfActions returns the modules that own an app with an action that counts.
+func modulesOfActions(actions []ApplyAction, apps []manifest.App, catalog map[string]*modules.Module, counts func(ApplyAction) bool) map[string]bool {
+	chosen := map[string]bool{}
 	for _, action := range actions {
-		installs[action.ID] = installs[action.ID] || action.Status == "to_install" && action.Reason != "manual_required"
+		chosen[action.ID] = chosen[action.ID] || counts(action)
 	}
-	arriving := map[string]bool{}
+	owners := map[string]bool{}
 	for _, app := range apps {
-		if !installs[app.ID] {
+		if !chosen[app.ID] {
 			continue
 		}
 		for id, module := range catalog {
 			if _, _, matched := matchedPackageRef(module, app); matched {
-				arriving[id] = true
+				owners[id] = true
 			}
 		}
 	}
-	return arriving
+	return owners
+}
+
+// arrivingApps returns the apps that the plan would install. With afterSetup it has also those
+// that the same run installs once it set up their package manager.
+func arrivingApps(actions []ApplyAction, afterSetup bool) map[string]bool {
+	installs := map[string]bool{}
+	for _, a := range actions {
+		if a.arrives(afterSetup) {
+			installs[a.ID] = true
+		}
+	}
+	return installs
+}
+
+func (a ApplyAction) arrives(afterSetup bool) bool {
+	return a.Status == "to_install" && a.Reason != "manual_required" || afterSetup && a.Reason == "backend_unavailable"
+}
+
+// manifestFile is the manifest whose folder has the files of the setup.
+func (f ApplyFlags) manifestFile() string { return cmp.Or(f.files, f.Manifest) }
+
+// folder is the folder with the files of the setup.
+func (f ApplyFlags) folder() string { return filepath.Dir(f.manifestFile()) }
+
+// readsFilesOf says whether the run reads a file that a save holds. What the save lies beside is no
+// part of it. The settings that the save has as a set are looked at also when the run restores none.
+func (f ApplyFlags) readsFilesOf(mf *manifest.Manifest) bool {
+	return bundle.IsBundle(f.Manifest) && (len(mf.ConfigCaptures)+len(mf.LegacyConfigLanes) > 0 ||
+		f.EnableRestore && (len(mf.Restore) > 0 || mf.HomeManager != nil))
 }
 
 // ApplySummary aggregates outcome counts for the apply run.
@@ -435,6 +502,29 @@ type ApplyAction struct {
 	// Copy is manifest.App.Copy of the app that provides this one.
 	Copy       manifest.InstalledCopy    `json:"-"`
 	Resolution *realizer.InputResolution `json:"-"`
+	// checkFailed says why the check at the end of the run did not find the app. The text puts
+	// such an app under what failed.
+	checkFailed string
+}
+
+// notFound records that the check at the end of the run did not find the app. Status keeps
+// what the install step said, as for another version.
+func (a *ApplyAction) notFound() {
+	if success(a.Status, a.Reason, false) {
+		a.Reason, a.Message = driver.ReasonMissing, "It was not found after the run."
+	}
+	a.checkFailed = missingAfterApply
+}
+
+// reasonCheckFailed says that nobody knows whether the app is there after the run.
+const reasonCheckFailed = "check_failed"
+
+// notChecked is notFound for an app that the installer gave no answer about.
+func (a *ApplyAction) notChecked(err error) {
+	if success(a.Status, a.Reason, false) {
+		a.Reason, a.Message = reasonCheckFailed, err.Error()
+	}
+	a.checkFailed = err.Error()
 }
 
 // isThere reports that the app is on the computer after the install step, or with
@@ -465,15 +555,23 @@ func (a ApplyAction) isThere(ahead bool) bool {
 // EnableRestore opts into configuration restore after package installation and
 // immediately before verification.
 func RunApply(flags ApplyFlags) (interface{}, *envelope.Error) {
+	run := runApplyOnce
 	if flags.ShowLeftOut {
-		return applyEveryRow(flags)
+		run = applyEveryRow
 	}
-	return runApplyOnce(flags)
+	result, err := run(flags)
+	if v, ok := result.(*ApplyResult); ok && v != nil {
+		v.flags = &flags
+	}
+	return result, err
 }
 
 func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr *envelope.Error) {
-	runID := buildRunID("apply")
-	emitter := newApplyEmitterFn(runID, flags.Events == "jsonl")
+	runID, emitter := flags.runID, flags.emitter
+	if emitter == nil {
+		runID = buildRunID("apply")
+		emitter = newApplyEmitterFn(runID, flags.Events == "jsonl")
+	}
 	if validationErr := preflightActiveValidationSandboxPaths(validationSandboxTarget("manifest.input", flags.Manifest)); validationErr != nil {
 		return nil, validationErr
 	}
@@ -494,11 +592,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if envelopeErr != nil {
 		return nil, envelopeErr
 	}
-	notes.add(outsideIncludes(mf)...)
+	notes.add(aboutTheSave(mf)...)
 	// The run goes on with what the loader made of the hashed bytes, so the file cannot
 	// change in between.
 	if want := flags.ExpectManifestHash; want != "" && want != mf.Hash {
-		return nil, manifestChanged("The setup file is not the one that you looked at.",
+		return nil, manifestChanged("The setup file is not the one that you looked at. Nothing was changed.",
 			"Look at the setup again with plan, and run apply with the manifest.hash that it gives.", flags.Manifest, want, mf.Hash)
 	}
 	if validationErr := preflightValidationManifest(mf); validationErr != nil {
@@ -510,6 +608,11 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	}
 	declaredHome := mf.HomeManager
 	flags.homeLeftOut = leaveOutHomeManager(mf, flags.RestoreFilter)
+	release, busy := usePackageManagers(emitter, "plan")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 	if !flags.DryRun && currentValidationMode == nil {
 		unlock, e := lockMachineState()
 		if e != nil {
@@ -525,13 +628,26 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	// project them for this host before the restore inputs are built.
 	var placementWarnings []CommandWarning
 	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
+	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, flags.Export))
 	saved := modulesWithFiles(mf)
-	if needsHostConfigProjection(mf) {
+	if needsHostConfigProjection(mf) && !mf.DroppedConfig {
 		placementWarnings = projectHostConfig(mf, placementCatalog)
+	}
+	var checksOnShares []CommandWarning
+	if flags.DryRun { // the check after the run looks there; plan says the same
+		checksOnShares = verifyShareWarning(verifySharePaths(mf.Verify))
+	}
+	if flags.readsFilesOf(mf) {
+		extracted, remove, failure := unpackSave(flags.Manifest, "apply.bundle.extraction", mf)
+		if failure != nil {
+			return nil, failure
+		}
+		defer remove()
+		flags.files = extracted
 	}
 	configRuntime, configInputErr := newConfigRestoreRuntime(configRestoreBuildRequest{
 		Manifest:       mf,
-		ManifestPath:   flags.Manifest,
+		ManifestPath:   flags.manifestFile(),
 		RepoRoot:       repoRoot,
 		RestoreFilter:  flags.RestoreFilter,
 		RestoreTargets: flags.RestoreTargets,
@@ -569,6 +685,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	// Phase 1b: --only filter — runs on the fully-expanded app list (including
 	// synthesized apps) and returns a copy, so mf keeps the whole manifest.
 	var chosen onlySettings
+	var only *onlySettings
 	owners := func(catalog map[string]*modules.Module) *restoreEntryOwners {
 		return configRuntime.inputs.entryOwners(catalog, flags.Manifest, flags.Export)
 	}
@@ -578,11 +695,17 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		if onlyErr != nil {
 			return nil, onlyErr
 		}
-		mf, chosen = limited, settings
+		mf, chosen, only = limited, settings, &chosen
 		flags.homeLeftOut = declaredHome != nil && mf.HomeManager == nil
 		if flags.EnableRestore {
 			placementWarnings = append(placementWarnings, chosen.warnings...)
 		}
+	}
+	if mf.DroppedConfig {
+		placementWarnings = append(placementWarnings, projectHostConfig(mf, placementCatalog)...)
+	}
+	if flags.EnableRestore {
+		notes.add(owners(whole).unknownWarnings(mf, parseConfigRestoreFilter(flags.RestoreFilter), only)...)
 	}
 
 	// Phase 1b': Place apps on this OS. An app without a ref for this host
@@ -595,6 +718,9 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if choiceErr != nil {
 		return nil, choiceErr
 	}
+	if flags.DryRun {
+		configRuntime.installs = mf.Apps
+	}
 	defer func() { describePackages(result, mf.Apps, hostOSFn()) }() // last, when nothing reads a version as installed any more
 	defer func() {
 		v, ok := result.(*ApplyResult)
@@ -602,6 +728,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 			return
 		}
 		v.Manifest.Hash, v.fileApps = mf.Hash, fileApps
+		appendCommandWarnings(v, checksOnShares)
 		if flags.leftOut {
 			packages := map[string]string{}
 			for _, a := range v.Actions {
@@ -616,14 +743,48 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		}
 		if envErr == nil {
 			envErr = applyPortable(flags, runID, mf, placementCatalog, v)
+		} else {
+			reason := runStopped
+			if !flags.EnableRestore {
+				reason = settingRestoreDisabled
+			}
+			for _, s := range mf.Settings {
+				v.settingsNotReached = append(v.settingsNotReached, portable.Result{AppID: s.AppID, ModuleID: s.ModuleID, ID: s.ID, Status: "skipped", Reason: reason})
+			}
+		}
+		v.restoreItems, v.restoreWrote = configRuntime.items, configRuntime.journaled
+		if !flags.DryRun {
+			v.compareWithHistory(runID)
 		}
 		v.Warnings = append(v.Warnings, flags.sideLanes.copyWarnings(v.Actions, wrotePreferences(placementCatalog, v.Settings, v.ConfigResultFields, flags.EnableRestore), flags.DryRun)...)
 		var arriving map[string]bool
 		if flags.DryRun {
-			arriving = arrivingModules(v.Actions, mf.Apps, catalog)
+			arriving = arrivingModules(v.Actions, mf.Apps, catalog, false)
+			v.noBootstrap = flags.NoBootstrap
+			v.waitForApp = map[string]string{}
+			if setupComes(v.Warnings, v.noBootstrap) {
+				for id := range arrivingModules(v.Actions, mf.Apps, catalog, true) {
+					v.waitForApp[id] = afterTheSetup
+				}
+				waiting := settingPackages{}
+				for _, a := range v.Actions {
+					if a.Reason == "backend_unavailable" {
+						waiting.add(a.ID, a.Driver, a.Copy, "", true)
+					}
+				}
+				v.afterSetup = waiting.owned(mf, placementCatalog, flags.RestoreFilter)
+			}
+			for id := range arriving {
+				v.waitForApp[id] = afterItsApp
+			}
 		}
 		failed := envErr != nil || configRuntime.itemFailed || slices.ContainsFunc(notes.warnings, func(w CommandWarning) bool { return w.Code == settingHeld })
-		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.DryRun, failed)
+		if flags.EnableRestore {
+			v.Warnings = append(v.Warnings, owners(placementCatalog).foreignPlaces(configRuntime.inputs.legacyLanes, programsThere(placementGOOS(), true, v.Actions, mf.Apps, placementCatalog))...)
+		}
+		v.restoreOn = flags.EnableRestore
+		v.Staying = chosenStaying(mf.Staying, flags.RestoreFilter, only)
+		v.Outcome = applyOutcome(v, placement.leftOutModules(), arriving, flags.EnableRestore, flags.DryRun, failed)
 	}()
 	if placement != nil || len(placementWarnings) > 0 {
 		if placement == nil {
@@ -658,11 +819,12 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 	if validationDriver && flags.Only != "" {
 		chosen.modules = idsOfModules(matchedModules)
 	}
+	if flags.EnableRestore && !flags.leftOut {
+		notes.add(outsideHomeFiles(mf, placementGOOS())...)
+	}
 	restoreScope := scopeRestoreModules(mf, owners(whole), chosen.modules)
-	var only *onlySettings
-	if flags.Only != "" {
+	if only != nil {
 		scopeConfigRestoreRuntimeForOnly(configRuntime, chosen)
-		only = &chosen
 	}
 	// The list names what the flags leave out as well.
 	listed := *mf
@@ -694,7 +856,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		}
 		if validationErr := preflightActiveValidationCommand(validationProductionModulePreflight{
 			Catalog: catalog, Modules: matchedModules, Manifest: mf,
-			PortableRoot: validationManifestPortableRoot(flags.Manifest),
+			PortableRoot: validationManifestPortableRoot(flags.manifestFile()),
 			ConfigPlans:  validationConfigPlansFromManifest(mf), Instances: instances, SandboxTargets: targets,
 		}); validationErr != nil {
 			return nil, validationErr
@@ -718,11 +880,7 @@ func runApply(notes *commandNotes, flags ApplyFlags) (result interface{}, envErr
 		// a brew/`cask:` ref.
 		// Linux side lanes split first: Flatpak apps, and apps the host already
 		// provides (read-only check), never reach the Nix or Brew lanes.
-		var skipped []manifest.App
-		if placement != nil {
-			skipped = placement.excluded
-		}
-		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, skipped, placementCatalog)
+		outside := filesOutsideRun(configRuntime.inputs.legacyLanes, mf.Apps, placement, placementCatalog)
 		side, laneApps, hostWarnings := resolveLinuxSideLanes(mf.Apps, outside, placementCatalog)
 		flags.sideLanes = side
 		brewApps, unsupportedApps, restApps := partitionRealizerLanes(laneApps, hostOSFn())
@@ -853,7 +1011,7 @@ func applyConfigRestoreExecutionOptions(
 	repoRoot string,
 	emitter *events.Emitter,
 ) configRestoreExecutionOptions {
-	manifestDir, _ := filepath.Abs(filepath.Dir(flags.Manifest))
+	manifestDir, _ := filepath.Abs(flags.folder())
 	exportRoot := ""
 	if flags.Export != "" {
 		exportRoot, _ = filepath.Abs(flags.Export)
@@ -864,7 +1022,7 @@ func applyConfigRestoreExecutionOptions(
 		DryRun:            flags.DryRun,
 		RunID:             runID,
 		StateDir:          stateDir,
-		ManifestPath:      flags.Manifest,
+		ManifestPath:      flags.manifestFile(),
 		ManifestDir:       manifestDir,
 		ExportRoot:        exportRoot,
 		BackupDir:         filepath.Join(stateDir, "backups", runID),

@@ -252,33 +252,44 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 	if mf.HomeManager != nil && !advanced {
 		settings, configPath, secrets = mf.HomeManager.Settings, mf.HomeManager.Config, mf.HomeManager.Secrets
 	}
-	ref, err := nix.GenerateHomeFlakeWithPlacements(state.StateDir(), settings, filepath.Dir(flags.Manifest), files, configPath, secrets, typedValues)
+	source, err := nix.GenerateHomeFlakeWithPlacements(state.StateDir(), settings, flags.folder(), files, configPath, secrets, typedValues)
 	if err != nil {
 		if errors.Is(err, nix.ErrHomeFileCollision) {
 			home.forceBlock.reason = planner.ReasonTargetCollision
 			mark(planner.ReasonTargetCollision, planner.StatusFailed)
 		} else {
 			mark(planner.ReasonSettingsStrategyUnavailable, planner.StatusSkipped)
+			if errors.Is(err, nix.ErrHomeSourcesTooLarge) {
+				for _, index := range indices {
+					plan.Sets[index].ExecutionDetail = nix.ErrHomeSourcesTooLarge.Error()
+				}
+			}
 		}
 		return home.flatTargets
 	}
+	flags.previewHomes.add(source)
+	ref := source.Ref()
 	if advanced || home.ownershipAction != nil {
 		if flags.DryRun {
 			for _, index := range indices {
-				home.settleCapturedImport(&plan.Sets[index], ref)
+				if home.settleCapturedImport(&plan.Sets[index], source) {
+					flags.previewHomes.ask(source, true)
+				}
 			}
 		} else {
 			// An explicit flake that activates in this run decides what the files hold after it.
-			home.importRef, home.capturedFiles = ref, expectations
+			home.toImport, home.capturedFiles = source, expectations
 		}
 		if !advanced {
-			home.flake, home.generated = ref, true
-			home.ownershipAction.ModulePath = generatedHomeModulePath(ref)
+			flags.previewHomes.ask(home.source, false) // the answer names the new one
+			flags.previewHomes.ask(source, true)
+			home.flake, home.source, home.generated = ref, source, true
+			home.ownershipAction.ModulePath = source.Module()
 		}
 		return home.flatTargets
 	}
 	if home.notEvaluated { // the activation would hold the setup's own configuration as well
-		home.flake, home.generated, home.capturedFiles = ref, true, expectations
+		home.flake, home.source, home.generated, home.capturedFiles = ref, source, true, expectations
 		return home.flatTargets
 	}
 	prepared, err := r.(realizer.HomePreparer).PrepareHome(ref, !flags.DryRun)
@@ -364,7 +375,7 @@ func prepareCapturedHomeManager(flags ApplyFlags, mf *manifest.Manifest, r reali
 		// The built bytes that passed the proof are the file expectation for verify, drift and rollback.
 		nativeExpectations.Files = append(nativeExpectations.Files, builtTyped...)
 	}
-	home.flake, home.generated, home.fileExpectations = ref, true, nativeExpectations
+	home.flake, home.source, home.generated, home.fileExpectations = ref, source, true, nativeExpectations
 	home.adoptPreparation(prepared)
 	home.capturedFiles = expectations
 	return home.flatTargets
@@ -384,13 +395,13 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 				continue
 			}
 			switch {
-			case home.importRef != "":
-				home.settleCapturedImport(set, home.importRef)
+			case home.toImport != nix.GeneratedHome{}:
+				home.settleCapturedImport(set, home.toImport)
 			case blocked.reason != "":
 				blocked.mark(set)
 			case home.ownershipAction != nil:
 				// An external owner found at the pre-activation check owns the file placement.
-				home.settleCapturedImport(set, home.flake)
+				home.settleCapturedImport(set, home.source)
 			case !home.activationAttempted:
 				// Never attempted: the row stays planned, as in the restore stage's other early returns, instead of reporting a failed write.
 			case !activated:
@@ -414,19 +425,21 @@ func finalizeCapturedHomeManager(session *configRestoreExecutionSession, home *p
 }
 
 // settleCapturedImport reports a set that another configuration owns: up to date when
-// the live files hold the captured content, else the module that it has to import.
-func (home *preparedHomeManager) settleCapturedImport(set *planner.PlanSet, flake string) {
+// the live files hold the captured content, else the module that it has to import. It reports
+// whether the import is necessary.
+func (home *preparedHomeManager) settleCapturedImport(set *planner.PlanSet, source nix.GeneratedHome) bool {
 	if inPlace := home.capturedInPlace[set.Source.CaptureID]; inPlace != nil && inPlace() {
 		markConfigRestoreFailure(set, planner.ReasonAlreadyUpToDate, planner.StatusSkipped)
-		return
+		return false
 	}
-	markCapturedImportRequired(set, flake)
+	markCapturedImportRequired(set, source.Module())
+	return true
 }
 
 // markCapturedImportRequired names the module to import and the release Home
 // Manager revision whose options the module sets (decision 30).
-func markCapturedImportRequired(set *planner.PlanSet, flake string) {
-	remediation := "Import " + generatedHomeModulePath(flake) + " into the owning Home Manager configuration, then activate it."
+func markCapturedImportRequired(set *planner.PlanSet, module string) {
+	remediation := "Import " + module + " into the owning Home Manager configuration, then activate it."
 	if inputs, err := releaseinputs.Load(); err == nil {
 		remediation += " The module targets the release Home Manager revision " + inputs.HomeManager.Revision + "."
 	}

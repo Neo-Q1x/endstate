@@ -11,6 +11,7 @@ package nix
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -23,6 +24,8 @@ import (
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
+	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/driver/query"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -55,8 +58,10 @@ type Backend struct {
 	// HomePin exposes the Home Manager input paired with the release's Nixpkgs
 	// input. Generated configurations use ENDSTATE_HOME_MANAGER_PIN when set.
 	HomePin string
-	// Run executes nix; defaults to the real exec runner.
+	// Run executes nix; nil selects the native process.
 	Run Runner
+	// within ends the native process, for CurrentWithin.
+	within context.Context
 	// runScript executes a store-path script (a home-manager generation's
 	// `activate`) for RollbackHome; nil means the real exec runner. Tests inject a
 	// stub so the re-activation path is exercised hermetically.
@@ -79,7 +84,7 @@ func (b *Backend) gen() int {
 // New returns a Backend with the default Endstate-managed profile, pin, and a
 // real exec runner.
 func New() *Backend {
-	return &Backend{Profile: DefaultProfile(), Pin: defaultPin(), HomePin: defaultHomePin(), Run: defaultRunner}
+	return &Backend{Profile: DefaultProfile(), Pin: defaultPin(), HomePin: defaultHomePin()}
 }
 
 // Name satisfies realizer.Realizer.
@@ -158,10 +163,20 @@ func nixBin() string {
 	return "/nix/var/nix/profiles/default/bin/nix"
 }
 
-// defaultRunner runs the real nix CLI, forcing the experimental features the
-// `nix profile`/flake commands require (harmless if already enabled).
-func defaultRunner(args ...string) ([]byte, []byte, int, error) {
-	cmd := exec.Command(nixBin(), nixArgs(args)...)
+// run executes nix through Run when set, else the real nix CLI. It forces the
+// experimental features the `nix profile`/flake commands require (harmless if
+// already enabled).
+func (b *Backend) run(args ...string) ([]byte, []byte, int, error) {
+	if b.Run != nil {
+		return b.Run(args...)
+	}
+	command := exec.Command
+	if b.within != nil {
+		command = query.Within(b.within, command)
+	}
+	bin := nixBin()
+	cmd := command(bin, nixArgs(args)...)
+	cmd.Env = clientFirst(cmd.Environ(), bin)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -178,18 +193,31 @@ func defaultRunner(args ...string) ([]byte, []byte, int, error) {
 	return out.Bytes(), errb.Bytes(), -1, runErr
 }
 
+// clientFirst is env with the folder of bin first on the PATH, unless the PATH leads to bin
+// already. Home Manager takes the Nix programs that it runs from the PATH.
+func clientFirst(env []string, bin string) []string {
+	if found, err := exec.LookPath("nix"); err == nil && found == bin || !filepath.IsAbs(bin) {
+		return env
+	}
+	path := filepath.Dir(bin)
+	if old := os.Getenv("PATH"); old != "" { // an empty entry is the current folder
+		path += string(filepath.ListSeparator) + old
+	}
+	return append(env, "PATH="+path)
+}
+
 // defaultScriptRunner runs a store-path script directly (e.g. a home-manager
 // generation's `activate`), inheriting the engine's environment, and follows the
-// same exit/err convention as defaultRunner.
+// same exit/err convention as run.
 func defaultScriptRunner(path string, args ...string) ([]byte, []byte, int, error) {
 	cmd := exec.Command(path, args...)
 	// Home Manager's native driver 0 owns its profile at writeBoundary. Preserve
 	// ambient driver hooks and set only its supported backup variable per process.
-	cmd.Env = append(os.Environ(), "HOME_MANAGER_BACKUP_EXT=endstate-backup")
+	cmd.Env = clientFirst(append(os.Environ(), "HOME_MANAGER_BACKUP_EXT=endstate-backup"), nixBin())
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
-	runErr := cmd.Run()
+	runErr := driver.RunToEnd(cmd)
 	if runErr == nil {
 		return out.Bytes(), errb.Bytes(), 0, nil
 	}
@@ -277,7 +305,7 @@ func (b *Backend) generation() int {
 // Current reads the installed set via `nix profile list --json`.
 func (b *Backend) Current() (realizer.Set, error) {
 	empty := realizer.Set{Elements: map[string]realizer.Element{}, Generation: b.generation()}
-	stdout, stderr, exit, err := b.Run("profile", "list", "--profile", b.Profile, "--json")
+	stdout, stderr, exit, err := b.run("profile", "list", "--profile", b.Profile, "--json")
 	if err != nil {
 		return empty, classify(-1, parseInternalJSON(stderr), false)
 	}
@@ -285,7 +313,7 @@ func (b *Backend) Current() (realizer.Set, error) {
 		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_read"}
 	}
 	set, perr := parseProfileList(stdout)
-	if perr != nil || len(bytes.TrimSpace(stdout)) == 0 {
+	if perr != nil {
 		return empty, &realizer.Error{Code: envelope.ErrRealizerUnavailable, Stage: "inventory", Subcode: "profile_json"}
 	}
 	set.Generation = b.generation()
@@ -295,6 +323,17 @@ func (b *Backend) Current() (realizer.Set, error) {
 		set.Elements[key] = element
 	}
 	return set, nil
+}
+
+// CurrentWithin is Current with an end: when ctx ends, it ends nix and returns the error of ctx.
+func (b *Backend) CurrentWithin(ctx context.Context) (realizer.Set, error) {
+	limited := *b
+	limited.within = ctx
+	set, err := limited.Current()
+	if ctx.Err() != nil {
+		return realizer.Set{}, ctx.Err()
+	}
+	return set, err
 }
 
 // Plan computes the diff between desired installables and the current set,
@@ -469,7 +508,7 @@ func (b *Backend) add(items []realizer.Installable, res *realizer.Result) (parse
 	}
 	before := b.gen()
 	res.FromGeneration = before
-	_, stderr, exit, err := b.Run(append(args, "--log-format", "internal-json")...)
+	_, stderr, exit, err := b.run(append(args, "--log-format", "internal-json")...)
 	p := parseInternalJSON(stderr)
 	if err != nil { // spawn failure
 		res.Err = classify(-1, p, false)
@@ -524,7 +563,7 @@ func (b *Backend) learn(known *setKnowledge, items []realizer.Installable, set [
 		if err != nil {
 			return false
 		}
-		_, stderr, exit, err := b.Run("build", "--no-link", mutation, "--log-format", "internal-json")
+		_, stderr, exit, err := b.run("build", "--no-link", mutation, "--log-format", "internal-json")
 		if err != nil {
 			return false
 		}

@@ -16,7 +16,14 @@ var flushAgain = func() {}
 
 func TestMain(m *testing.M) {
 	flushAgain = checkpoint.WithoutFlush()
-	os.Exit(m.Run())
+	folder, err := os.MkdirTemp("", "endstate-bundle-test-")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("ENDSTATE_STATE_ROOT", folder) // for the unpacked saves
+	code := m.Run()
+	_ = os.RemoveAll(folder)
+	os.Exit(code)
 }
 
 // The other tests of this package do not flush. The system must take the flush of each kind of file

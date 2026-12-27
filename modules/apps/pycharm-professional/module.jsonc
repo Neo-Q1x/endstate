@@ -1,231 +1,136 @@
 {
   // Config Module: PyCharm Professional
-  // Provides verify/restore/capture configuration for JetBrains PyCharm Professional
-  // Curated module - names the option files that travel, and takes the keymaps, colour
-  // schemes, code styles and templates of the person. No plugins, caches or logs.
-  //
-  // IMPORTANT: JetBrains config lives in a version-numbered folder:
-  //   %APPDATA%\JetBrains\PyCharm<version>\  (e.g. PyCharm2026.1, PyCharm2025.3)
-  // The paths below name version 2026.1. winget installs a newer version of JetBrains.PyCharm
-  // unless the version is given. On another version, adjust the version segment of the paths.
+  // Provides restore/capture configuration for PyCharm Professional and for the one PyCharm
+  // that replaced both editions
+  // Note: Config folder is version-specific (PyCharm<version>)
 
+  "moduleSchemaVersion": 2,
   "id": "apps.pycharm-professional",
   "displayName": "PyCharm Professional",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["JetBrains.PyCharm.Professional"],
+    "winget": ["JetBrains.PyCharm.Professional", "JetBrains.PyCharm"],
     "exe": ["pycharm64.exe"],
     "uninstallDisplayName": ["^PyCharm( Professional)?"],
-    "pathExists": [
-      "%APPDATA%\\JetBrains"
-    ]
+    // An installation by the JetBrains Toolbox is in no package list. The other JetBrains
+    // programs, and the Community edition (PyCharmCE<version>), have folders beside this one
+    "pathExists": ["%APPDATA%\\JetBrains\\PyCharm[0-9]*"]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\JetBrains" }
-  ],
-
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/editor.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor.xml",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "JetBrains.PyCharm", "driver": "winget" }
     },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/editor-font.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor-font.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/console-font.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\console-font.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/ui.lnf.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\ui.lnf.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/laf.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\laf.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/colors.scheme.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\colors.scheme.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/code.style.schemes.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\code.style.schemes.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/keymap.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\windows\\keymap.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/customization.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\customization.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/postfixTemplates.xml",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\postfixTemplates.xml",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/keymaps",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\keymaps",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/colors",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\colors",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/codestyles",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\codestyles",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/fileTemplates",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\fileTemplates",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/templates",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\templates",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/inspection",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\inspection",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/pycharm-professional/disabled_plugins.txt",
-      "target": "%APPDATA%\\JetBrains\\PyCharm2026.1\\disabled_plugins.txt",
-      "backup": true,
-      "optional": true
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.jetbrains.PyCharm-Professional", "driver": "flatpak" }
     }
-  ],
+  },
 
-  "capture": {
-    "files": [
-      // Behaviour of the editor
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor.xml", "dest": "apps/pycharm-professional/editor.xml", "optional": true },
-      // Font of the editor
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\editor-font.xml", "dest": "apps/pycharm-professional/editor-font.xml", "optional": true },
-      // Font of the console
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\console-font.xml", "dest": "apps/pycharm-professional/console-font.xml", "optional": true },
-      // Appearance of the windows
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\ui.lnf.xml", "dest": "apps/pycharm-professional/ui.lnf.xml", "optional": true },
-      // Chosen theme
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\laf.xml", "dest": "apps/pycharm-professional/laf.xml", "optional": true },
-      // Chosen colour scheme
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\colors.scheme.xml", "dest": "apps/pycharm-professional/colors.scheme.xml", "optional": true },
-      // Chosen code style
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\code.style.schemes.xml", "dest": "apps/pycharm-professional/code.style.schemes.xml", "optional": true },
-      // Chosen keymap
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\windows\\keymap.xml", "dest": "apps/pycharm-professional/keymap.xml", "optional": true },
-      // Menus and toolbars that the person changed
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\customization.xml", "dest": "apps/pycharm-professional/customization.xml", "optional": true },
-      // Postfix templates
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\postfixTemplates.xml", "dest": "apps/pycharm-professional/postfixTemplates.xml", "optional": true },
-      // Keymaps of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\keymaps", "dest": "apps/pycharm-professional/keymaps", "optional": true },
-      // Colour schemes of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\colors", "dest": "apps/pycharm-professional/colors", "optional": true },
-      // Code styles of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\codestyles", "dest": "apps/pycharm-professional/codestyles", "optional": true },
-      // File templates of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\fileTemplates", "dest": "apps/pycharm-professional/fileTemplates", "optional": true },
-      // Live templates of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\templates", "dest": "apps/pycharm-professional/templates", "optional": true },
-      // Inspection profiles of the person
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\inspection", "dest": "apps/pycharm-professional/inspection", "optional": true },
-      // List of the switched-off plugins, not the plugins
-      { "source": "%APPDATA%\\JetBrains\\PyCharm2026.1\\disabled_plugins.txt", "dest": "apps/pycharm-professional/disabled_plugins.txt", "optional": true }
+  "config": {
+    "instanceDetectors": [
+      {
+        // Only the name with a version alone: a preview or a backup is another program. The
+        // folder of the Community edition is PyCharmCE<version> and belongs to apps.pycharm
+        "id": "versions",
+        "type": "path",
+        "glob": "%APPDATA%\\JetBrains\\PyCharm[0-9]*",
+        "versionPattern": "^PyCharm(?P<version>[0-9]+\\.[0-9]+)$"
+      }
     ],
-    "excludeGlobs": [
-      // Installed plugin binaries (large JARs, re-downloaded from marketplace)
-      "**\\plugins\\**",
-      // Caches, system, logs (these live under %LOCALAPPDATA% but exclude defensively)
-      "**\\caches\\**",
-      "**\\Cache\\**",
-      "**\\log\\**",
-      "**\\logs\\**",
-      "**\\tmp\\**",
-      "**\\index\\**",
-      // Lock files and volatile session/state files
-      "**\\*.lock",
-      "**\\port",
-      "**\\port.lock",
-      "**\\token",
-      // Telemetry / volatile state not worth restoring
-      "**\\recentProjects.xml",
-      "**\\updates.xml",
-      "**\\usage.statistics.xml",
-      "**\\window.state.xml",
-      // Trust DB / event log
-      "**\\trusted-paths.xml",
-      "**\\eventLog\\**"
+    "sets": [
+      {
+        "id": "preferences",
+        "displayName": "Settings",
+        "generations": [
+          {
+            "id": "g1",
+            "order": 1,
+            "capture": {
+              "files": [
+                // Behaviour of the editor
+                { "source": "${instance.root}\\options\\editor.xml", "dest": "editor.xml", "optional": true },
+                // Font of the editor
+                { "source": "${instance.root}\\options\\editor-font.xml", "dest": "editor-font.xml", "optional": true },
+                // Font of the console
+                { "source": "${instance.root}\\options\\console-font.xml", "dest": "console-font.xml", "optional": true },
+                // Appearance of the windows
+                { "source": "${instance.root}\\options\\ui.lnf.xml", "dest": "ui.lnf.xml", "optional": true },
+                // Chosen theme
+                { "source": "${instance.root}\\options\\laf.xml", "dest": "laf.xml", "optional": true },
+                // Chosen colour scheme
+                { "source": "${instance.root}\\options\\colors.scheme.xml", "dest": "colors.scheme.xml", "optional": true },
+                // Chosen code style
+                { "source": "${instance.root}\\options\\code.style.schemes.xml", "dest": "code.style.schemes.xml", "optional": true },
+                // Chosen keymap
+                { "source": "${instance.root}\\options\\windows\\keymap.xml", "dest": "keymap.xml", "optional": true },
+                // Menus and toolbars that the person changed
+                { "source": "${instance.root}\\options\\customization.xml", "dest": "customization.xml", "optional": true },
+                // Postfix templates
+                { "source": "${instance.root}\\options\\postfixTemplates.xml", "dest": "postfixTemplates.xml", "optional": true },
+                // Keymaps of the person
+                { "source": "${instance.root}\\keymaps", "dest": "keymaps", "optional": true, "includeGlobs": ["*.xml"] },
+                // Live templates of the person
+                { "source": "${instance.root}\\templates", "dest": "templates", "optional": true, "includeGlobs": ["*.xml"] },
+                // Code styles of the person
+                { "source": "${instance.root}\\codestyles", "dest": "codestyles", "optional": true, "includeGlobs": ["*.xml"] },
+                // Colour schemes of the person
+                { "source": "${instance.root}\\colors", "dest": "colors", "optional": true, "includeGlobs": ["*.icls"] },
+                // Inspection profiles of the person
+                { "source": "${instance.root}\\inspection", "dest": "inspection", "optional": true, "includeGlobs": ["*.xml"] },
+                // File templates of the person. Each one has the extension of the file that it makes
+                { "source": "${instance.root}\\fileTemplates", "dest": "fileTemplates", "optional": true },
+                // List of the switched-off plugins, not the plugins
+                { "source": "${instance.root}\\disabled_plugins.txt", "dest": "disabled_plugins.txt", "optional": true }
+              ],
+              // The folder of the file templates takes any name, and these names are of a running IDE
+              "excludeGlobs": ["**\\*.lock", "**\\port", "**\\token"]
+            },
+            "restore": [
+              { "type": "copy", "source": "editor.xml", "target": "${instance.root}\\options\\editor.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "editor-font.xml", "target": "${instance.root}\\options\\editor-font.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "console-font.xml", "target": "${instance.root}\\options\\console-font.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "ui.lnf.xml", "target": "${instance.root}\\options\\ui.lnf.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "laf.xml", "target": "${instance.root}\\options\\laf.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "colors.scheme.xml", "target": "${instance.root}\\options\\colors.scheme.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "code.style.schemes.xml", "target": "${instance.root}\\options\\code.style.schemes.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "keymap.xml", "target": "${instance.root}\\options\\windows\\keymap.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "customization.xml", "target": "${instance.root}\\options\\customization.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "postfixTemplates.xml", "target": "${instance.root}\\options\\postfixTemplates.xml", "backup": true, "optional": true },
+              { "type": "copy", "source": "keymaps", "target": "${instance.root}\\keymaps", "backup": true, "optional": true },
+              { "type": "copy", "source": "templates", "target": "${instance.root}\\templates", "backup": true, "optional": true },
+              { "type": "copy", "source": "codestyles", "target": "${instance.root}\\codestyles", "backup": true, "optional": true },
+              { "type": "copy", "source": "colors", "target": "${instance.root}\\colors", "backup": true, "optional": true },
+              { "type": "copy", "source": "inspection", "target": "${instance.root}\\inspection", "backup": true, "optional": true },
+              { "type": "copy", "source": "fileTemplates", "target": "${instance.root}\\fileTemplates", "backup": true, "optional": true },
+              { "type": "copy", "source": "disabled_plugins.txt", "target": "${instance.root}\\disabled_plugins.txt", "backup": true, "optional": true }
+            ],
+            "validate": [
+              { "type": "file-exists", "path": "editor.xml" }
+            ]
+          }
+        ]
+      }
     ]
   },
 
   "secrets": {
     "files": [
       // The login of the proxy, encrypted with a key that is in the public source
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\proxy.settings.pwd",
+      "%APPDATA%\\JetBrains\\PyCharm*\\options\\proxy.settings.pwd",
       // An MCP server that the AI plugin knows can hold a key in its settings
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\llm.mcpServers.xml",
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\security.xml",
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\github.xml",
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\options\\token",
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\port",
-      "%APPDATA%\\JetBrains\\PyCharm2026.1\\port.lock"
+      "%APPDATA%\\JetBrains\\PyCharm*\\options\\llm.mcpServers.xml",
+      "%APPDATA%\\JetBrains\\PyCharm*\\options\\security.xml",
+      "%APPDATA%\\JetBrains\\PyCharm*\\options\\github.xml",
+      "%APPDATA%\\JetBrains\\PyCharm*\\options\\token",
+      "%APPDATA%\\JetBrains\\PyCharm*\\port",
+      "%APPDATA%\\JetBrains\\PyCharm*\\port.lock"
     ],
     "warning": "PyCharm stores secrets (VCS passwords, deployment/SSH credentials, API tokens) in the OS-native password manager (Windows Credential Manager) or KeePass. The login of a proxy is the exception: it is in options/proxy.settings.pwd, which is not captured. security.xml and github.xml, which can hold tokens of older versions, are not captured either. The local IDE built-in-server token file and port files are runtime-only and MUST NOT be restored.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures and restores the files of the options folder that the module names (editor, fonts, appearance, theme, colour scheme, code style, keymap, menus, postfix templates), the keymaps, colour schemes, code styles, file templates, live templates and inspection profiles of the person, and the list of switched-off plugins. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). The folder name holds the version: only PyCharm2026.1 is captured and restored. winget installs a newer version from the package JetBrains.PyCharm, unless a manifest names a version of 2026.1. The settings of a newer version are not captured. The older package JetBrains.PyCharm.Professional ends at 2024.3, and the folder of that version is not captured. Confidence: medium - the file names come from the intellij-community source (@State and @Storage). The version part of the folder name changes with each release."
+  "notes": "Captures named settings of PyCharm from %APPDATA%\\JetBrains\\PyCharm<version>: the files of the options folder for the editor, fonts, appearance, theme, colour scheme, code style, keymap, menus and postfix templates, the keymaps, live templates, code styles, colour schemes, inspection profiles and file templates of the person, and the list of switched-off plugins. PyCharm Professional and the one PyCharm that replaced both editions use this folder. The Community edition has a folder of its own (PyCharmCE<version>), which apps.pycharm takes: neither module reads or writes the folder of the other. The folder of every version is saved. On the new PC each goes back into the same version, and the folder of the installed version gets the newest settings. Install PyCharm and start it once before that, because it makes its folder at the first start. Close it before the save and before the restore: it writes its options when it closes. A save of an earlier Endstate holds version 2026.1 alone and still comes back into the folder of that version. The 10 named option files hold no login: ide-settings-model.json of JetBrains/intellij-community lists the components with their file and their fields; where it gives no fields, the class in the source was read. None of those in these files has a field for a password, a token or a key, but customization.xml can hold the path or the address of an icon.DisabledPluginsState.kt writes only the names of plugins into disabled_plugins.txt. No other file of the options folder travels, because a plugin can write any settings there, a key too. Logins stay behind (security.xml, github.xml, proxy.settings.pwd, llm.mcpServers.xml). A text that you type into a template or an inspection is saved as it is, and a key that you deleted can still be in the folder of an older version. A live template can run code when it is expanded, so take templates only from people you trust.Confidence: high - the source of the IDEs for the files, and jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html for the folder."
 }

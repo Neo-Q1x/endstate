@@ -8,7 +8,9 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Apache.Maven"],
+    // Winget has no package of it
+    "winget": [],
+    "chocolatey": ["maven"],
     "exe": ["mvn.cmd", "mvn"],
     "uninstallDisplayName": ["^Apache Maven"]
   },
@@ -19,12 +21,17 @@
   ],
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "maven", "driver": "chocolatey" }
+    },
     "linux": {
       // The program is the same on Linux; the captured settings.xml is never restored on any OS
       // (see secrets.warning), so the restore gap is not a Linux loss.
       "class": "exact",
       "install": { "ref": "maven" },
-      "equivalents": { "apt": ["maven"], "dnf": ["maven"] },
+      "equivalents": { "apt": ["maven"], "dnf": ["maven"], "zypper": ["maven"] },
       "verify": [
         { "type": "command-exists", "command": "mvn" }
       ]

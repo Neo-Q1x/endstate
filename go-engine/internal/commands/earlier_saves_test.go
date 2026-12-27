@@ -243,7 +243,7 @@ func earlierSaves() map[string]earlierSave {
 			},
 		},
 		// Derived: RestoreMergeJson sorts the keys and indents by two spaces,
-		// RestoreMergeIni sorts sections and keys and writes no last line break,
+		// RestoreMergeIni changes the lines of the saved keys and adds the others,
 		// RestoreAppend adds the lines that are missing, and RestoreDeleteGlob makes
 		// a row for each file that it deletes and always backs it up.
 		"entry types": {
@@ -267,7 +267,7 @@ func earlierSaves() map[string]earlierSave {
 			},
 			want: map[string]string{
 				"merge.json": "{\n  \"a\": 1,\n  \"b\": {\n    \"c\": 2,\n    \"d\": 3\n  }\n}\n",
-				"merge.ini":  "[view]\nfont=small\nzoom=2\n\n[window]\nwide=yes",
+				"merge.ini":  "[view]\nfont=small\nzoom=2\n[window]\nwide=yes\n",
 				"lines":      "one\ntwo\nthree\n", "cache/keep.txt": "keep\n",
 			},
 			rows: []restore.RestoreResult{
@@ -541,10 +541,13 @@ func assertSavedRows(t *testing.T, got, want []restore.RestoreResult, folder, co
 }
 
 // belowFolder returns a path relative to the folder that holds it, or to the
-// temporary folder in which ExtractBundle unpacked a bundle.
+// folder in which ExtractBundle unpacked a bundle.
 func belowFolder(value, folder string) string {
+	if value == "" {
+		return ""
+	}
 	if !filepath.IsAbs(value) {
-		return value
+		return path.Clean(value) // a file of an archive has the path of the setup
 	}
 	resolved, err := filepath.EvalSymlinks(folder)
 	if err != nil {

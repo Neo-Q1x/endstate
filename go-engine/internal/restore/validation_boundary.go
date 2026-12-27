@@ -4,11 +4,15 @@
 package restore
 
 import (
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
@@ -18,9 +22,10 @@ var (
 	legacyRestoreIOCheckpoint      = func(string, string) {}
 	legacyRestoreStatNative        = os.Stat
 	legacyRestoreLstatNative       = os.Lstat
-	legacyRestoreReadFileNative    = os.ReadFile
+	legacyRestoreReadFileNative    = safepath.ReadOrdinaryFile
 	legacyRestoreReadDirNative     = os.ReadDir
 	legacyRestoreReadRegularNative = safepath.ReadRegularFile
+	legacyRestoreHashRegularNative = safepath.HashRegularFile
 	legacyRestoreMkdirAllNative    = os.MkdirAll
 	legacyRestoreMkdirNative       = os.Mkdir
 	legacyRestoreRemoveNative      = os.Remove
@@ -43,7 +48,7 @@ type legacyValidationBoundary struct {
 
 // keepReplaced copies the target at identity into the revert backup.
 func (boundary legacyValidationBoundary) keepReplaced(identity string) error {
-	target, err := boundary.resolveHost(identity)
+	target, err := boundary.resolveRecorded(identity)
 	if err != nil {
 		return err
 	}
@@ -108,14 +113,20 @@ func (boundary legacyValidationBoundary) lstat(operation, path string) (os.FileI
 	return legacyRestoreLstatNative(path)
 }
 
-func (boundary legacyValidationBoundary) readFile(operation, path string) ([]byte, error) {
-	if boundary.context == nil {
-		return os.ReadFile(path)
+// readFile reads a settings file into memory, up to maxBytes. A larger one gives configdoc.TooLarge.
+func (boundary legacyValidationBoundary) readFile(operation, path string, maxBytes int64) ([]byte, error) {
+	read := safepath.ReadOrdinaryFile
+	if boundary.context != nil {
+		if err := boundary.authorizeIO(operation, path); err != nil {
+			return nil, err
+		}
+		read = legacyRestoreReadFileNative
 	}
-	if err := boundary.authorizeIO(operation, path); err != nil {
-		return nil, err
+	data, err := read(path, maxBytes)
+	if errors.Is(err, safepath.ErrByteLimit) {
+		err = configdoc.TooLarge(path)
 	}
-	return legacyRestoreReadFileNative(path)
+	return data, err
 }
 
 func (boundary legacyValidationBoundary) readDir(operation, path string) ([]os.DirEntry, error) {
@@ -136,6 +147,18 @@ func (boundary legacyValidationBoundary) readRegularFile(operation, path string)
 		return nil, 0, err
 	}
 	return legacyRestoreReadRegularNative(path)
+}
+
+func (boundary legacyValidationBoundary) hashRegularFile(operation, path string) (sum [sha256.Size]byte, err error) {
+	hash := safepath.HashRegularFile
+	if boundary.context != nil {
+		if err := boundary.authorizeIO(operation, path); err != nil {
+			return sum, err
+		}
+		hash = legacyRestoreHashRegularNative
+	}
+	sum, _, err = hash(path, math.MaxInt64)
+	return sum, err
 }
 
 func (boundary legacyValidationBoundary) mkdirAll(operation, path string, mode os.FileMode) error {
@@ -217,6 +240,33 @@ func (boundary legacyValidationBoundary) atomicWrite(operation, target string, d
 	return boundary.authorizeIO(operation+"-result", target)
 }
 
+// mergeMode is the mode of a settings file after an entry changed a part of it: its own. A new
+// file gets 0644.
+func (boundary legacyValidationBoundary) mergeMode(target string) os.FileMode {
+	info, err := boundary.lstat("target-mode-lstat", target)
+	switch {
+	case err == nil:
+		return info.Mode().Perm()
+	case os.IsNotExist(err):
+		return 0o644
+	}
+	return 0o600 // nobody can say what the file allows
+}
+
+// copyMode is the mode of target after a copy. A new file gets the one of the source. A file that is
+// there never allows other people more than before, because the person may have closed it; its owner
+// keeps what they could do with it, such as run it.
+func (boundary legacyValidationBoundary) copyMode(source os.FileMode, target string) os.FileMode {
+	info, err := boundary.lstat("target-mode-lstat", target)
+	switch {
+	case err == nil:
+		return source.Perm()&info.Mode().Perm() | info.Mode()&0o700
+	case os.IsNotExist(err):
+		return source.Perm()
+	}
+	return source.Perm() & 0o700
+}
+
 // regularSource refuses a source that is no file of its own, such as a link to one.
 func (boundary legacyValidationBoundary) regularSource(source string) (os.FileInfo, error) {
 	info, err := boundary.lstat("source-atomic-copy", source)
@@ -246,7 +296,8 @@ func (boundary legacyValidationBoundary) atomicCopy(operation, source, target st
 	if err != nil {
 		return err
 	}
-	if err := legacyRestoreAtomicCopyNative(source, target, info.Mode()); err != nil {
+	mode := boundary.copyMode(info.Mode(), target)
+	if err := legacyRestoreAtomicCopyNative(source, target, mode); err != nil {
 		return err
 	}
 	return boundary.authorizeIO(operation+"-result", target)
@@ -292,15 +343,21 @@ func walkTreeWithBoundary(
 	return err
 }
 
-func (boundary legacyValidationBoundary) resolveHost(authored string) (string, error) {
+func (boundary legacyValidationBoundary) resolveHost(action RestoreAction) (string, error) {
+	authored := action.Target
 	if boundary.context == nil {
-		return resolveTarget(authored), nil
+		return resolveTarget(action), nil
 	}
 	resolved, err := boundary.context.ResolveHostPath(authored, validationmode.HostPathPolicy{})
 	if err != nil {
 		return "", fmt.Errorf("validate restore target %q: %w", authored, err)
 	}
 	return resolved, nil
+}
+
+// resolveRecorded is resolveHost for the path of a target, or beside one, as a restore recorded it.
+func (boundary legacyValidationBoundary) resolveRecorded(identity string) (string, error) {
+	return boundary.resolveHost(RestoreAction{Target: identity, TargetExpanded: true})
 }
 
 func (boundary legacyValidationBoundary) validateConcrete(path string) error {

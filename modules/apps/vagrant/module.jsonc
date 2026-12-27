@@ -19,6 +19,18 @@
     { "type": "command-exists", "command": "vagrant" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software.",
+      "install": { "ref": "vagrant", "requiresUnfree": true },
+      "equivalents": { "apt": ["vagrant"], "dnf": ["vagrant"] },
+      "verify": [
+        { "type": "command-exists", "command": "vagrant" }
+      ]
+    }
+  },
+
   "restore": [
     {
       // Global user defaults Vagrantfile (loaded for every project)
@@ -40,8 +52,8 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.vagrant.d\\Vagrantfile", "dest": "apps/vagrant/Vagrantfile", "optional": true },
-      { "source": "%USERPROFILE%\\.vagrant.d\\aliases", "dest": "apps/vagrant/aliases", "optional": true }
+      { "source": "%USERPROFILE%\\.vagrant.d\\Vagrantfile", "dest": "apps/vagrant/Vagrantfile", "optional": true, "across": { "linux": "~/.vagrant.d/Vagrantfile" } },
+      { "source": "%USERPROFILE%\\.vagrant.d\\aliases", "dest": "apps/vagrant/aliases", "optional": true, "across": { "linux": "~/.vagrant.d/aliases" } }
     ],
     "excludeGlobs": [
       // Large VM box images (can be many GB)
@@ -71,5 +83,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the global Vagrantfile and the aliases of Vagrant from %USERPROFILE%\\.vagrant.d. The list of the plug-ins (plugins.json) is not captured, because the address of a private gem server can hold a login. Install the plug-ins again on a new PC (vagrant plugin install <name>). The boxes, the gems, the state (data), the downloads (tmp) and the private keys are never captured. A login that you type into the Vagrantfile is saved as it is. Confidence: high - Vagrant documentation and source (plugin/state_file.rb)."
+  "notes": "Captures the global Vagrantfile and the aliases of Vagrant from %USERPROFILE%\\.vagrant.d. The list of the plug-ins (plugins.json) is not captured, because the address of a private gem server can hold a login. Install the plug-ins again on a new PC (vagrant plugin install <name>). The boxes, the gems, the state (data), the downloads (tmp) and the private keys are never captured. A login that you type into the Vagrantfile is saved as it is. A save from Windows brings both files to Linux, to ~/.vagrant.d (https://developer.hashicorp.com/vagrant/docs/other/environmental-variables). The Vagrantfile is a program that a person wrote, and Vagrant runs it with each project. When it has a section of a plug-in that is not there, Vagrant runs no machine until `vagrant plugin install <name>`. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Vagrant documentation and source (plugin/state_file.rb)."
 }

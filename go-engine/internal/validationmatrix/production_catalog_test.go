@@ -60,24 +60,24 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantOneWay := prefixedModuleIDs(strings.Fields(`
-		azure-data-studio cobian-reflector cursor dbgate dbpoweramp gpu-tweak-iii marmoset-toolbag modo
-		mullvad-browser mysql-workbench parsec poetry qownnotes realvnc-viewer redisinsight ripgrep
+		azure-data-studio cobian-reflector cursor dbpoweramp gpu-tweak-iii marmoset-toolbag modo
+		mullvad-browser mysql-workbench parsec poetry qownnotes realvnc-viewer ripgrep
 		serato-dj spyder staxrip tigervnc vorta vscode vscodium windsurf
 	`))
 	wantInstallOnly := prefixedModuleIDs(strings.Fields(`
 		aida64 anki anydesk aria2 aws-cli betterbird bitwarden bitwarden-cli bizhawk brave bruno btop
-		claude-desktop clementine cloudflared conda cryptomator deno devin-desktop digikam discord ditto
-		docker-desktop duplicati electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
+		claude-desktop clementine cloudflared conda cryptomator dbgate deno devin-desktop digikam discord ditto
+		docker-desktop duplicati dxo-photolab electronic-id endstate fancontrol fastrawviewer faststone-image-viewer
 		ferdium ffmpeg files firefox flycast free-download-manager freecommander gimp-3 git glasswire go
 		google-antigravity google-chrome gpu-z greenshot helm insomnia internet-download-manager irfanview
 		itunes keepass keepassxc kopia ksnip kubectl kvirc libre-hardware-monitor macrium-reflect mailbird
 		makemkv malwarebytes mariadb-server maven mediamonkey microsoft-edge motrix mremoteng netbird nodejs
 		nomachine nomacs nordvpn obs-studio ocenaudio oh-my-posh ollama onlyoffice-desktop opencode-desktop
-		openvpn-connect pdf-xchange-editor peazip picgo pnpm portmaster postgresql-18 potplayer
-		process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone rekordbox remmina
+		openvpn-connect pdf-xchange-editor peazip picgo plex pnpm portmaster postgresql-18 potplayer premiere-pro
+		process-lasso proton-vpn python-3-14 qbittorrent rambox rancher-desktop rclone redisinsight rekordbox remmina
 		remote-desktop-manager resilio-sync revo-uninstaller royal-ts rpcs3 rustdesk screenpresso sharex
 		shutter-encoder signal slack smartmontools spotify sqlitestudio steam strawberry stream-deck
-		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract tixati
+		sumatra-pdf syncthing tableplus tailscale telegram temurin-8-jre terraform tesseract thunderbird tixati
 		totalcommander treesize-free ultimate-vocal-remover virtualbox vlc warp-terminal waveform winbox
 		winscp wireguard wiztree wps-office xnconvert xtreme-download-manager yt-dlp yubikey-manager
 		yubikey-manager-cli zoom
@@ -136,10 +136,10 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	}
 
 	wantScenarioKinds := map[ScenarioKind]int{
-		ScenarioConfigRoundtripV1:  235,
-		ScenarioCaptureContract:    24,
+		ScenarioConfigRoundtripV1:  216,
+		ScenarioCaptureContract:    22,
 		ScenarioInstallContract:    len(wantInstallOnly),
-		ScenarioConfigGenerationV2: 6,
+		ScenarioConfigGenerationV2: 28,
 		ScenarioConfigMigrationV2:  1,
 		ScenarioRestoreContract:    0,
 	}
@@ -153,7 +153,7 @@ func TestProductionCatalogValidationMetadataIsComplete(t *testing.T) {
 	if totalScenarios != wantTotal {
 		t.Errorf("synthetic scenario count = %d, want %d", totalScenarios, wantTotal)
 	}
-	const manualCount = 56
+	const manualCount = 58
 	wantLiveModes := map[LiveMode]int{
 		LiveCandidate:     len(catalog.Modules) - manualCount,
 		LiveManual:        manualCount,

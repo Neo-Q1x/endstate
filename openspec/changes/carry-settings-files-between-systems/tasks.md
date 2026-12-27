@@ -1,0 +1,53 @@
+# Tasks
+
+The slices merge in this order. Slice 1 can be a release of its own, and the others can
+follow in the same one. Each slice has a test for every scenario of its part of the spec,
+and updates `docs/contracts/` in the same commit. The tests use invented homes and never
+the settings of the computer that runs them.
+
+## 1. Slice: from Windows to Linux, with eight apps
+
+- [x] 1.1 Prove the idea first. On a hosted runner, install each of the eight apps as its module does: Krita, Joplin, Kdenlive, Shotcut, VS Code, VSCodium, Cursor and bat. List the files that the app itself makes at the declared places at its first start, by design part 3. Put an invented file at the declared place before the first start, start and end the app, and show that it read the file. Repeat it with the file put there after the first start. For bat, show a theme before and after `bat cache --build`. A file that fails stays, with its reason in `modules.md`. The column "Shown by the run" there has the result of two runs.
+- [x] 1.2 Add `across` to `capture.files`, with every refusal of design part 2. Test each refusal, and `portableSettingsRequireAppClosed` in a module without preferences and without a process name.
+- [x] 1.3 Teach `portable.place` the data directory and the dot folder of a Flatpak, for a file and for a folder, and give a file the coordinates `${xdg.config}` and `${xdg.data}`. Test the Flatpak, a distribution package, a Nix package and an `XDG_CONFIG_HOME` outside of `~/.config`. Test that the place of every existing preference stays the same.
+- [x] 1.4 Keep the saved entries of another system in a field that no command runs. Turn the proven ones into entries for the host, by design part 4. Test a save of today, two entries with one place, and an entry without a module.
+- [x] 1.5 Test that a save never decides a path: a changed target, a source that is absolute, that starts with `~` or `%APPDATA%`, that has `..`, that leads out through a link, and that lies in the folder of another module. Each file stays, and the engine opens nothing outside of the save.
+- [x] 1.6 Test a save with whole folders, as in 2.35.0 to 2.38.1: nothing of the folder is written, also not a file with an invented login. The reason is `save_again` when the folder has a file at a declared place. Test the reason `no_place_on_this_system` for a folder with only empty declared folders, one with no declared file, one whose only file there the module leaves out today, and a source that leads out of the save.
+- [x] 1.7 Ask at the placement of the apps whether the app of a crossing file is there, in which copy, and whether another app replaces it. Test a Flatpak, a distribution package, a Nix package, two copies, no copy and a replaced app.
+- [x] 1.8 Report `app_running` for a crossing file when the module needs the app closed.
+- [x] 1.9 Run the file or its preferences, never both, by design part 8. Test a save with the file, without it, with an unproven one, and the undo of each.
+- [x] 1.10 Add `staying[]` with its four reasons and its `message` to `plan`, the preview, `apply` and `rebuild`, and `partly` with `staying[]` to `plan --target`. Test that `config_not_carried` names no module of which a file or a preference comes, and that `restore` says why it brings nothing.
+- [x] 1.11 Find a place of the other system by design part 5, and add `file_names_other_system` to `plan`, `plan --target`, `apply` and `rebuild`. Test a hit for each form, no hit for a web address or an escaped character, a file above the limit and a file that is no text. Test that no text of the file is in the answer, the events or the log.
+- [x] 1.12 Give a save without a source system the `across` entries, by design part 12.7. Test for VS Code and VSCodium that `apply` of such a save restores the same files as before. `restore` names `apply` for them.
+- [x] 1.13 Give `HostRestores` the `across` entries by design part 12. Test each path of the table there: the row has its `module`, a filter by module and `--only` bring the file, `restoreModulesAvailable` counts it, no answer calls it unknown, and `plan --target` asks for the other system. Test it with the file in another copy of the app too.
+- [x] 1.14 Make the outcome by design part 10. Test each row of the table there, in `apply`, `apply --dry-run` and `rebuild`.
+- [x] 1.15 Say in `platforms.linux.note` of bat and in `docs/what-a-save-holds.md` that bat uses restored themes and syntaxes only after `bat cache --build`.
+- [x] 1.16 Declare the eight modules, each with the link to its source and its run. Test each row of the table in design part 7 in `plan`, `apply --dry-run`, `apply`, `rebuild` and `revert`.
+- [x] 1.17 Change the requirement "A foreign capture transfers only supported preferences" and decision 4 in `add-cross-os-transfer`, `docs/COMPATIBILITY.md`, `readme.md`, `docs/what-a-save-holds.md` and the module author's guide.
+- [ ] 1.18 Mirror the contract in endstate-gui: `partly`, `staying[]` with its `message` and the reasons `for_another_system` and `in_earlier_save`, `file_names_other_system` and the outcome. `IN_PART` in `setup-finished.tsx` takes `config_not_carried` for the sign of a partial run. Take the code out of it for an engine that sends `staying[]`, and read the reasons there. Test that a complete run shows no trouble, that a module in `staying[]` keeps its tick, and an older engine that sends none of them.
+- [x] 1.19 Let only files cross that a new save would hold, by design part 4, and say what to do about a name that Linux cannot store, by part 6. One function answers it for the choice, the plan, the run, `verify` and the reason. Test an older save of Joplin, a file with a login in an allowed folder, and each rule alone.
+- [x] 1.20 Decide the source system for each entry, by design part 4. Test a save without a system that is updated on Linux never, once and twice, also with new apps of Linux in it. Test that every saved file is written or named.
+- [x] 1.21 Close the way from Linux to Windows in `plan --target windows` and in a run on Windows, until slice 3. Test both.
+- [x] 1.22 Leave `resourceproviders` of Kdenlive out of a save, and name in `docs/what-a-save-holds.md` each file of the eight apps in which a person can type a login.
+
+## 2. Slice: the other modules with a proof
+
+- [ ] 2.1 Read the source for each module of `modules.md` in the version that the module installs. Add `across` to each one that qualifies, with the link. Run each app as in 1.1. For a row with the proof "source", the round with the file there before the first start is enough. Each row also needs the list of the files that the app itself makes at its first start, and a proof that it keeps a file with such a name (design part 3). Move a module without a proof to "Needs a check".
+- [ ] 2.2 Move the entries in `platforms.linux.restore` that cross to `across`. Test that `apply` of a save without a source system restores the same files as before. `restore` names `apply` for GitHub CLI, PowerShell and Zed. Make `catalog/former-targets.json` again.
+- [ ] 2.3 Test over the whole catalogue: a save from Windows with every declared file gives each file at its declared place, with the bytes of the save. This test shows the way through the engine, and the proof of 2.1 shows the reader.
+- [ ] 2.4 Correct `modules.md` where a source says something else, with its counts.
+- [x] 2.5 Name a program of Windows that is not on this system, by design part 5. Test a terminal, a multiplexer and the terminal profiles of an editor, a comment, a file name inside a text, and an app that the run installs.
+- [x] 2.6 Take two places of Windows in the order in which the app reads them, and leave a file behind that stops its app when a plugin is missing.
+
+## 3. Slice: a save on Linux, and the way back
+
+- [ ] 3.1 Give the Linux form of a version 1 module, and match it by its package on Linux. Test that a module without `across` stays out.
+- [ ] 3.2 Read the copy that `portable.place` names. Test one copy of each kind, and two copies.
+- [ ] 3.3 Write the short forms into the save as `~/.config` and `~/.local/share`, and take both spellings for one place by design part 9. Test a save from Linux on a host with another `XDG_CONFIG_HOME`: the file goes there, and its row has its module.
+- [ ] 3.4 Test that no path from `secrets.files` enters a save on Linux, for every declared folder of the catalogue.
+- [ ] 3.5 Leave out and name a file whose name Windows cannot store, and the second of two names that differ only in case.
+- [ ] 3.6 Test Windows to Linux to Windows over the whole catalogue: the first bytes are back, or the first values of a merged file, and no file that stayed is changed. Test the file and its preferences for the three editors in both directions.
+- [ ] 3.7 Test a person's own entry for a file that a module now covers on Linux.
+- [ ] 3.8 On hosted runners, change a setting in the real apps of slice 1 on Linux, save there, restore the save on Windows, and show that bat and VS Code read it there.
+- [ ] 3.9 Give `addSaved` in `formertargets` the `across` places for Linux. Test that a place which changes later stands in `catalog/former-targets.json`, and that a save with the older place keeps its owner.
+- [ ] 3.10 Update `docs/contracts/capture-artifact-contract.md`.

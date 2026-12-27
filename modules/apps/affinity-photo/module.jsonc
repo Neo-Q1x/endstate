@@ -8,9 +8,13 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Serif.AffinityPhoto2"],
+    // Winget has no Affinity Photo 2: Canva.Affinity is the app that follows it
+    "winget": [],
     "exe": ["Photo.exe", "Photo 2.exe"],
-    "uninstallDisplayName": ["^Affinity Photo 2"]
+    "uninstallDisplayName": ["^Affinity Photo 2"],
+    "pathExists": [
+      "%ProgramFiles%\\Affinity\\Photo 2\\Photo.exe"
+    ]
   },
 
   "verify": [

@@ -46,19 +46,25 @@ type CommandInfo struct {
 
 // FeaturesInfo is the features capability map returned in the capabilities response.
 type FeaturesInfo struct {
-	Streaming         bool                  `json:"streaming"`
-	ParallelInstall   bool                  `json:"parallelInstall"`
-	ConfigModules     bool                  `json:"configModules"`
-	JSONOutput        bool                  `json:"jsonOutput"`
-	ManualApps        bool                  `json:"manualApps"`
-	ProfileInspection bool                  `json:"profileInspection"`
-	HostedBackup      HostedBackupFeature   `json:"hostedBackup"`
-	Schedule          ScheduleFeature       `json:"schedule"`
-	LinuxDiscovery    LinuxDiscoveryFeature `json:"linuxDiscovery"`
+	Streaming         bool `json:"streaming"`
+	ParallelInstall   bool `json:"parallelInstall"`
+	ConfigModules     bool `json:"configModules"`
+	JSONOutput        bool `json:"jsonOutput"`
+	ManualApps        bool `json:"manualApps"`
+	ProfileInspection bool `json:"profileInspection"`
+	// ProfileArchives says that profile validate and inspect take a save as its archive, and that
+	// plan, apply, verify and restore use the files in it.
+	ProfileArchives bool                  `json:"profileArchives"`
+	HostedBackup    HostedBackupFeature   `json:"hostedBackup"`
+	Schedule        ScheduleFeature       `json:"schedule"`
+	LinuxDiscovery  LinuxDiscoveryFeature `json:"linuxDiscovery"`
 	// DesktopSettings says whether this engine captures and restores GNOME and
 	// KDE Plasma settings.
 	DesktopSettings DesktopSettingsFeature `json:"desktopSettings"`
 	RestoreFilter   RestoreFilterFeature   `json:"restoreFilter"`
+	// CaptureNames says that the answer of capture has names, excludeId and moduleIds at each
+	// app, and modulesWithoutApp, so a client can compare two answers.
+	CaptureNames bool `json:"captureNames"`
 }
 
 // RestoreFilterFeature says that --restore-filter limits everything that a restore
@@ -185,6 +191,22 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--json"},
 			},
+			"scan": {
+				Supported: true,
+				Flags:     []string{"--manifest", "--json", "--events"},
+			},
+			"updates": {
+				Supported: true,
+				Flags:     []string{"--json", "--events"},
+			},
+			"install-updates": {
+				Supported: runtime.GOOS != "darwin",
+				Flags:     []string{"--from", "--only", "--dry-run", "--stop-file", "--json", "--events"},
+			},
+			"saves": {
+				Supported: runtime.GOOS != "darwin",
+				Flags:     []string{"--from", "--local-only", "--by-hand", "--id", "--to", "--dry-run", "--json", "--events"},
+			},
 			"profile": {
 				Supported: true,
 				Flags:     []string{"--json"},
@@ -215,7 +237,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			},
 			"schedule": {
 				Supported: true,
-				Flags:     []string{"--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
+				Flags:     []string{"--save-changes", "--manifest", "--interval", "--time", "--auto-push", "--backup-id", "--artifact-sha256", "--confirm", "--root", "--state-root", "--json"},
 			},
 			"rollback": {Supported: true, Flags: []string{"--to", "--run-id", "--enable-restore", "--dry-run", "--confirm", "--events", "--json"}},
 			"rebuild": {
@@ -226,6 +248,10 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 				Supported: true,
 				Flags:     []string{"--from", "--path", "--out", "--pin", "--json"},
 			},
+			"version": {
+				Supported: true,
+				Flags:     []string{"--json"},
+			},
 		},
 		Features: FeaturesInfo{
 			Streaming:         false,
@@ -234,6 +260,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			JSONOutput:        true,
 			ManualApps:        true,
 			ProfileInspection: true,
+			ProfileArchives:   true,
 			HostedBackup: HostedBackupFeature{
 				Supported:        true,
 				MinSchemaVersion: "1.0",
@@ -252,6 +279,7 @@ func RunCapabilities() (interface{}, *envelope.Error) {
 			LinuxDiscovery:  linuxDiscoveryFeatureFor(runtime.GOOS),
 			DesktopSettings: desktopSettingsFeatureFor(runtime.GOOS),
 			RestoreFilter:   RestoreFilterFeature{ManifestEntries: manifestEntriesWord},
+			CaptureNames:    true,
 		},
 		Platform:           platformInfoFor(runtime.GOOS),
 		GitCommit:          nil,

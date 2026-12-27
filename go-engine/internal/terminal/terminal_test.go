@@ -17,3 +17,17 @@ func TestClean(t *testing.T) {
 		}
 	}
 }
+
+func TestLineStaysOneLine(t *testing.T) {
+	for text, want := range map[string]string{
+		"Demo ÄÖ 日本 😀, a  b":                      "Demo ÄÖ 日本 😀, a  b",
+		"a\nb\r\nc\td\ve\ff\u0085g\u2028h\u2029i": "a b  c d e f g h i",
+		"a\u00a0b\u3000c":                         "a\u00a0b\u3000c",
+		"a\u00a0 \u3000\u2003 b":                  "a b",
+		"a          b\x1b[2J":                     "a b\uFFFD[2J",
+	} {
+		if got := Line(text); got != want {
+			t.Errorf("Line(%q) = %q, want %q", text, got, want)
+		}
+	}
+}

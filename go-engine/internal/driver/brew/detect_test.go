@@ -93,7 +93,7 @@ func TestDetectBatch_FormulaeVersionsAndMisses(t *testing.T) {
 	listVersionCalls := 0
 	for _, c := range calls {
 		joined := strings.Join(c, " ")
-		if strings.Contains(joined, "list --versions") || strings.Contains(joined, "list --cask --versions") {
+		if strings.Contains(joined, "list --formula --versions") || strings.Contains(joined, "list --cask --versions") {
 			listVersionCalls++
 		}
 		if strings.Contains(joined, "--cask") {
@@ -158,7 +158,7 @@ func TestDetectBatch_MixedFormulaAndCask(t *testing.T) {
 	formula, cask := false, false
 	for _, c := range calls {
 		joined := strings.Join(c, " ")
-		if joined == "brew list --versions" {
+		if joined == "brew list --formula --versions" {
 			formula = true
 		}
 		if joined == "brew list --cask --versions" {

@@ -25,7 +25,7 @@
       `.ini` merges; `.gitconfig`/`gitconfig`/`config` stay copy; declared types preserved;
       unreadable payload stays copy
 
-## 4. Cross-OS refusal
+## 4. Cross-OS refusal (taken out again in 2.35, see `add-cross-os-transfer`)
 
 - [x] 4.1 `refuseCrossOSBundle` + `rebuildGOOSFn` seam; wired after `readBundleMetadata`
 - [x] 4.2 Tests: same OS proceeds; both cross-OS directions refused with `NOT_SUPPORTED`;

@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -81,14 +83,32 @@ func parseManifestVersion(raw map[string]json.RawMessage, filePath string, inher
 	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
 		return 0, manifestValidationError(filePath, ManifestDiagnosticUnsupportedVersion, `"version" must be integer 1 or 2`)
 	}
-	version := int(value)
-	if version < 1 || version > 2 {
-		return 0, manifestValidationError(filePath, ManifestDiagnosticUnsupportedVersion, `unsupported manifest version %d; supported versions are 1 and 2`, version)
+	version, problem := formOf(value, raw["form"])
+	if problem != "" {
+		return 0, manifestValidationError(filePath, ManifestDiagnosticUnsupportedVersion, "%s", problem)
 	}
 	if inheritedVersion != 0 && version != inheritedVersion {
 		return 0, manifestValidationError(filePath, ManifestDiagnosticVersionMismatch, "included manifest version %d does not match parent version %d", version, inheritedVersion)
 	}
 	return version, nil
+}
+
+// formOf gives the form to read a save of version by: the version itself, and for version 3 what its
+// member form says. problem says in plain words why this engine does not read the save.
+func formOf(version float64, formRaw json.RawMessage) (form int, problem string) {
+	switch {
+	case version == 1 || version == 2:
+		return int(version), ""
+	case version > ChoicesVersion:
+		return 0, fmt.Sprintf("A newer version of Endstate wrote this file (version %v). This version reads versions 1 to %d. Update Endstate to use the file.", version, ChoicesVersion)
+	case version != ChoicesVersion:
+		return 0, fmt.Sprintf("unsupported manifest version %v; supported versions are 1 to %d", version, ChoicesVersion)
+	}
+	var named float64
+	if err := json.Unmarshal(formRaw, &named); err != nil || named != 1 && named != 2 {
+		return 0, fmt.Sprintf(`a file of version %d needs "form" 1 or 2`, ChoicesVersion)
+	}
+	return int(named), ""
 }
 
 func validateRawConfigCaptures(raw map[string]json.RawMessage, version int, filePath string) error {
@@ -386,11 +406,13 @@ func validateLegacyConfigLanes(manifest *Manifest, filePath string) error {
 	legacyModules := make(map[string]struct{}, len(manifest.LegacyConfigLanes))
 	generationModules := make(map[string]struct{}, len(manifest.ConfigCaptures))
 	allCaptureIDs := make(map[string]struct{}, len(manifest.ConfigCaptures)+len(manifest.LegacyConfigLanes))
-	roots := make([]string, 0, len(manifest.ConfigCaptures)+len(manifest.LegacyConfigLanes))
+	// The checks above keep each root one folder directly under configs/, so two of them overlap only
+	// when they are the same.
+	roots := make(map[string]string, len(manifest.ConfigCaptures)+len(manifest.LegacyConfigLanes))
 	for _, capture := range manifest.ConfigCaptures {
 		generationModules[capture.ModuleID] = struct{}{}
 		allCaptureIDs[capture.CaptureID] = struct{}{}
-		roots = append(roots, capture.PayloadRoot)
+		roots[strings.ToLower(capture.PayloadRoot)] = capture.PayloadRoot
 	}
 	for index, lane := range manifest.LegacyConfigLanes {
 		if !manifestStableIDPattern.MatchString(lane.CaptureID) || !manifestStableIDPattern.MatchString(lane.ModuleID) {
@@ -411,15 +433,13 @@ func validateLegacyConfigLanes(manifest *Manifest, filePath string) error {
 		if _, generationAware := generationModules[lane.ModuleID]; generationAware {
 			return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "module %q cannot have both generation and legacy lanes", lane.ModuleID)
 		}
-		for _, existingRoot := range roots {
-			if portableRootsOverlap(existingRoot, lane.PayloadRoot) {
-				return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "legacy payload root %q overlaps %q", lane.PayloadRoot, existingRoot)
-			}
+		if existingRoot, overlaps := roots[strings.ToLower(lane.PayloadRoot)]; overlaps {
+			return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "legacy payload root %q overlaps %q", lane.PayloadRoot, existingRoot)
 		}
 		allCaptureIDs[lane.CaptureID] = struct{}{}
 		legacyModules[lane.ModuleID] = struct{}{}
 		laneByID[lane.CaptureID] = lane
-		roots = append(roots, lane.PayloadRoot)
+		roots[strings.ToLower(lane.PayloadRoot)] = lane.PayloadRoot
 	}
 
 	listedModules := make(map[string]struct{}, len(manifest.ConfigModules))
@@ -447,10 +467,8 @@ func validateLegacyConfigLanes(manifest *Manifest, filePath string) error {
 				if err != nil {
 					return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "restore[%d].source is not a portable ordinary restore source", index)
 				}
-				for _, protectedRoot := range roots {
-					if portableRootsOverlap(source, protectedRoot) {
-						return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "restore[%d].source must not overlap config payload root %q", index, protectedRoot)
-					}
+				if protectedRoot, overlaps := overlappingRoot(roots, source); overlaps {
+					return manifestValidationError(filePath, ManifestDiagnosticInvalidConfigCapture, "restore[%d].source must not overlap config payload root %q", index, protectedRoot)
 				}
 			}
 			continue
@@ -490,10 +508,19 @@ func normalizeLegacyRestoreSource(source string) (string, error) {
 	return portable, nil
 }
 
-func portableRootsOverlap(left, right string) bool {
-	left = strings.ToLower(left)
-	right = strings.ToLower(right)
-	return left == right || strings.HasPrefix(left, right+"/") || strings.HasPrefix(right, left+"/")
+// overlappingRoot gives a payload root that source is in, or that is in source. The keys of roots are
+// in lower case, and each is one folder under configs/.
+func overlappingRoot(roots map[string]string, source string) (string, bool) {
+	names := strings.SplitN(strings.ToLower(source), "/", 3)
+	if names[0] != "configs" || len(roots) == 0 {
+		return "", false
+	}
+	if len(names) == 1 {
+		first := slices.Min(slices.Collect(maps.Values(roots)))
+		return first, true
+	}
+	root, overlaps := roots["configs/"+names[1]]
+	return root, overlaps
 }
 
 func normalizeNumericManifestVersion(value string) (string, bool) {

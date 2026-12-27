@@ -94,9 +94,9 @@ func TestGenerateHomeFlake_WritesSelfContainedFlakeAndReturnsRef(t *testing.T) {
 		t.Fatalf("GenerateHomeFlake: %v", err)
 	}
 
-	wantDir, name, _ := strings.Cut(ref, "#")
+	wantDir, name, _ := strings.Cut(ref.Ref(), "#")
 	if name != "tester" || filepath.Dir(wantDir) != filepath.Join(stateDir, "home-manager", "tester") {
-		t.Fatalf("flakeref = %q, want a generated directory for tester", ref)
+		t.Fatalf("flakeref = %q, want a generated directory for tester", ref.Ref())
 	}
 
 	// flake.nix is written and references ./home.nix with the injected identity.
@@ -152,13 +152,13 @@ func TestGeneratedHomeImportSurvivesLaterGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstDir, _, _ := strings.Cut(ref, "#")
+	firstDir, _, _ := strings.Cut(ref.Ref(), "#")
 	firstFiles := readGeneratedDir(t, firstDir)
 	nextRef, err := writeHomeFlake(stateDir, []byte("{ ... }: { programs.example.enable = false; }\n"), map[string][]byte{"files/payload": []byte("later")}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextDir, _, _ := strings.Cut(nextRef, "#")
+	nextDir, _, _ := strings.Cut(nextRef.Ref(), "#")
 	if ref == nextRef || !reflect.DeepEqual(firstFiles, readGeneratedDir(t, firstDir)) {
 		t.Fatal("later generation changed an earlier import or payload")
 	}
@@ -186,7 +186,7 @@ func TestConcurrentHomeGenerationKeepsPayloadsSeparate(t *testing.T) {
 		go func() {
 			<-start
 			ref, err := writeHomeFlake(stateDir, []byte("{ ... }: {}\n"), map[string][]byte{"files/payload": payload}, nil)
-			completed <- outcome{ref: ref, payload: payload, err: err}
+			completed <- outcome{ref: ref.Ref(), payload: payload, err: err}
 		}()
 	}
 	close(start)
@@ -212,7 +212,7 @@ func TestFailedHomeGenerationRemovesOnlyItsIncompleteArtifact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, _, _ := strings.Cut(ref, "#")
+	dir, _, _ := strings.Cut(ref.Ref(), "#")
 	before := readGeneratedDir(t, dir)
 	original := writeGeneratedHomeFile
 	t.Cleanup(func() { writeGeneratedHomeFile = original })
@@ -224,8 +224,8 @@ func TestFailedHomeGenerationRemovesOnlyItsIncompleteArtifact(t *testing.T) {
 		return original(path, data, mode)
 	}
 	failedRef, err := writeHomeFlake(stateDir, []byte("{ ... }: {}\n"), map[string][]byte{"files/payload": []byte("incomplete")}, nil)
-	if failedRef != "" || !errors.Is(err, writeErr) {
-		t.Fatalf("failed generation published an artifact: %q %v", failedRef, err)
+	if failedRef.Ref() != "" || !errors.Is(err, writeErr) {
+		t.Fatalf("failed generation published an artifact: %q %v", failedRef.Ref(), err)
 	}
 	entries, err := os.ReadDir(filepath.Dir(dir))
 	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(dir) {

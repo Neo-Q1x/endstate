@@ -1,4 +1,6 @@
 {
+  // The app for agents. The editor is another program of the same maker: Google.AntigravityIDE in
+  // Winget and antigravity-ide in nixpkgs, which still has "antigravity" as an earlier name of it
   "id": "apps.google-antigravity",
   "displayName": "Google Antigravity",
   "sensitivity": "none",
@@ -17,7 +19,7 @@
   "platforms": {
     "linux": {
       "class": "exact",
-      "install": { "ref": "antigravity", "requiresUnfree": true },
+      "install": { "ref": "antigravity-hub", "requiresUnfree": true },
       "note": "The Linux package requires approval for nonfree software."
     }
   }

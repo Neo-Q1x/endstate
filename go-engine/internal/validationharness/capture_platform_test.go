@@ -50,7 +50,7 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	if failure != nil {
 		t.Fatal(failure)
 	}
-	captured := manifest.Manifest{Version: 2, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339), Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}}}, ConfigCaptures: []manifest.ConfigCapture{expected}}
+	captured := manifest.Manifest{Version: 2, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339), Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}, SeenSource: capturedAppSource(runtime.Inventory)}}, ConfigCaptures: []manifest.ConfigCapture{expected}}
 	for _, verifier := range plan.Verifiers {
 		captured.Verify = append(captured.Verify, manifest.VerifyEntry{Type: verifier.Type, Command: verifier.Command, Path: verifier.Path})
 	}
@@ -130,6 +130,8 @@ func TestFlatPlatformCaptureContractBindsSourceAndKeepsCaptureOnlyProof(t *testi
 	module["reason"] = bundle.CaptureReasonNotFound
 	data["configsIncluded"], data["configsSkipped"], data["captureWarnings"] = []string{}, []string{captureContractModuleName(runtime)}, captureContractOptionalWarnings(runtime)
 	summary := data["configCapture"].(map[string]any)
+	declared := summary["modules"].([]any)[0].(map[string]any)
+	declared["entries"], declared["files"] = 0, []string{}
 	row := summary["configSets"].([]any)[0].(map[string]any)
 	row["filesCaptured"], row["status"], row["reason"] = 0, "skipped", bundle.CaptureBundleDiagnosticEmpty
 	summary["counts"] = map[string]int{"total": 1, "captured": 0, "skipped": 1, "failed": 0}

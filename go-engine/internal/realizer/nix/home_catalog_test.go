@@ -484,9 +484,9 @@ func TestGenerateHomeFlakeFromSettings_WritesSelfContainedFlake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateHomeFlakeFromSettings: %v", err)
 	}
-	wantDir, name, _ := strings.Cut(ref, "#")
+	wantDir, name, _ := strings.Cut(ref.Ref(), "#")
 	if name != "tester" || filepath.Dir(wantDir) != filepath.Join(stateDir, "home-manager", "tester") {
-		t.Fatalf("ref = %q, want a generated directory for tester", ref)
+		t.Fatalf("ref = %q, want a generated directory for tester", ref.Ref())
 	}
 	// flake.nix + compiled home.nix + staged file all present and readable.
 	_, staged, compileErr := CompileHomeNix(s, manDir)
@@ -537,7 +537,7 @@ func TestGenerateHomeFlakeWithPlacementsJoinsStagedFilesWithoutEditingExplicitIn
 	if err != nil {
 		t.Fatal(err)
 	}
-	directory, _, _ := strings.Cut(ref, "#")
+	directory, _, _ := strings.Cut(ref.Ref(), "#")
 	placements, _ := os.ReadFile(filepath.Join(directory, "placements.nix"))
 	copied, _ := os.ReadFile(filepath.Join(directory, "explicit.nix"))
 	if !strings.Contains(string(placements), `".config/ripgrep/config"`) || !strings.Contains(string(placements), `".config/bar.conf"`) || string(copied) != string(explicitModule) {

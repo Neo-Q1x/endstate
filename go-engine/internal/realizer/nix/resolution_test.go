@@ -10,9 +10,11 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/provision"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
+	"github.com/Artexis10/endstate/go-engine/internal/releaseinputs"
 )
 
 func TestCurrentPreservesAliasesWithTheSameOutputs(t *testing.T) {
@@ -163,5 +165,50 @@ func TestABareRequestMeansTheDefaultSource(t *testing.T) {
 	// A default source without a repository says nothing about another path.
 	if got := (&Backend{Pin: "path:/srv/packages"}).bareRef(&realizer.InputResolution{ExpandedRef: "path:/srv/packages#tree"}); got != "" {
 		t.Errorf("a path counts as a repository: %q", got)
+	}
+}
+
+// The texts are those of Nix 2.35.6, without a network and for a revision that does not exist.
+func TestPrepareTellsAMissingNetworkFromAWrongInput(t *testing.T) {
+	inputs, err := releaseinputs.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const offline = "warning: you don't have Internet access; disabling some network-dependent features\n"
+	for name, c := range map[string]struct{ stderr, subcode string }{
+		"branch": {offline + `error:
+       … while fetching the input 'github:NixOS/nixpkgs/nixos-unstable'
+
+       error: unable to download 'https://api.github.com/repos/NixOS/nixpkgs/commits/nixos-unstable': Could not resolve hostname (6) Could not resolve host: api.github.com
+`, "network"},
+		"registry": {offline + "error: unable to download 'https://channels.nixos.org/flake-registry.json': Could not resolve hostname (6) Could not resolve host: channels.nixos.org\n", "network"},
+		"revision": {offline + `error:
+       … while fetching the input 'github:NixOS/nixpkgs/0123456789012345678901234567890123456789'
+
+       error: Failed to open archive (Source threw exception: error: unable to download 'https://github.com/NixOS/nixpkgs/archive/0123456789012345678901234567890123456789.tar.gz': Could not resolve hostname (6) Could not resolve host: github.com)
+`, "network"},
+		"a busy server": {"error: unable to download 'https://channels.nixos.org/flake-registry.json': HTTP error 503\n", "input-provenance"},
+		"a cache beside a wrong input": {offline + `warning: error: unable to download 'https://cache.nixos.org/nix-cache-info': Could not resolve hostname (6) Could not resolve host: cache.nixos.org; retrying in 312 ms
+error: path '/example/flake.nix' does not exist
+`, "input-provenance"},
+		"no such revision": {`error:
+       … while fetching the input 'github:NixOS/nixpkgs/0123456789012345678901234567890123456789'
+
+       error: Failed to open archive (Source threw exception: error: unable to download 'https://github.com/NixOS/nixpkgs/archive/0123456789012345678901234567890123456789.tar.gz': HTTP error 404
+
+              response body:
+
+              404: Not Found)
+`, "input-provenance"},
+	} {
+		for _, unfree := range []bool{false, true} {
+			b := &Backend{Profile: filepath.Join(t.TempDir(), "profile"), Pin: inputs.Nixpkgs.FlakeRef,
+				Run: func(...string) ([]byte, []byte, int, error) { return nil, []byte(c.stderr), 1, nil }}
+			_, err := b.Prepare([]realizer.Installable{{ID: "example", Ref: "example", AllowUnfree: unfree}})
+			failure, ok := err.(*realizer.Error)
+			if !ok || failure.Code != realizer.ErrInputProvenanceUnresolved || failure.Subcode != c.subcode || c.subcode == "network" && !strings.Contains(failure.Raw, "unable to download") {
+				t.Errorf("%s, unfree %v: %+v", name, unfree, failure)
+			}
+		}
 	}
 }

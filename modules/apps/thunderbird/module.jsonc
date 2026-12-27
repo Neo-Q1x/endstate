@@ -1,7 +1,7 @@
 {
   // Config Module: Mozilla Thunderbird
-  // Email client - captures prefs, filters, add-ons
-  // No credentials captured per security guardrails
+  // Email client
+  // Install-only: the notes say why nothing is captured
 
   "id": "apps.thunderbird",
   "displayName": "Mozilla Thunderbird",
@@ -24,57 +24,24 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Mozilla Thunderbird\\thunderbird.exe" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/thunderbird/user.js",
-      "target": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/thunderbird/msgFilterRules.dat",
-      "target": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/thunderbird/extensions",
-      "target": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\user.js", "dest": "apps/thunderbird/user.js", "optional": true },
-      { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\msgFilterRules.dat", "dest": "apps/thunderbird/msgFilterRules.dat", "optional": true },
-      { "source": "%APPDATA%\\Thunderbird\\Profiles\\*.default-release\\extensions", "dest": "apps/thunderbird/extensions", "optional": true, "includeGlobs": ["*.xpi"] }
-    ],
-    "excludeGlobs": [
-      "**\\cache2\\**",
-      "**\\Cache\\**",
-      "**\\*.log",
-      "**\\*.sqlite-wal",
-      "**\\*.sqlite-shm",
-      "**\\ImapMail\\**",
-      "**\\Mail\\**",
-      "**\\key4.db",
-      "**\\logins.json",
-      "**\\cert9.db"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
+      // calendar.registry.<id>.uri: a secret calendar address opens the calendar
+      "%APPDATA%\\Thunderbird\\Profiles\\*\\prefs.js",
+      // The person can write each option of prefs.js here, also such an address
+      "%APPDATA%\\Thunderbird\\Profiles\\*\\user.js",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\key4.db",
+      "%APPDATA%\\Thunderbird\\Profiles\\*\\key3.db",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\logins.json",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\cert9.db"
     ],
-    "warning": "Credential stores (key4.db, logins.json, cert9.db) and mail data are NOT captured.",
+    "warning": "prefs.js and user.js can hold the secret address of a calendar. logins.json holds saved passwords, key4.db and key3.db hold their key, and cert9.db holds certificates. None of them is captured or restored, and neither is the mail. Set up the accounts, the calendars and the options again after a rebuild.",
     "restorer": "block"
   },
 
@@ -82,9 +49,9 @@
     "linux": {
       "class": "exact",
       "install": { "ref": "org.mozilla.thunderbird", "driver": "flatpak" },
-      "equivalents": { "dnf": ["thunderbird"] }
+      "equivalents": { "dnf": ["thunderbird"], "zypper": ["MozillaThunderbird"] }
     }
   },
 
-  "notes": "Captures Thunderbird user preferences, message filters, and extensions. Mail data, credential stores, and certificates excluded per security guardrails. Config at %APPDATA%\\Thunderbird\\Profiles\\<profile>\\. A login that you type into user.js is saved as it is. From the extensions only the .xpi files travel."
+  "notes": "Install-only. Thunderbird keeps its settings in a profile, a folder below %APPDATA%\\Thunderbird\\Profiles with a random name. Several profiles can be there, and only profiles.ini and installs.ini say which one is in use; Endstate does not read them and does not guess. The files are not fit for a save either: user.js can hold each option of prefs.js, also the secret address of a calendar (calendar.registry.<id>.uri) that opens it without a password. The filter rules (msgFilterRules.dat) are in the folder of each account, name folders and addresses of the person, and fit only an account with the same folder. So nothing is captured. Set up the accounts, the calendars and the filters on the new PC, and install the add-ons again. To move everything, use Export in the menu Tools of Thunderbird, and keep that file private: it holds the passwords. Mail, saved passwords and certificates are never captured. Confidence: high - the source of Thunderbird (nsMsgIncomingServer.cpp, MsgIncomingServer.sys.mjs, the calendar documentation)."
 }

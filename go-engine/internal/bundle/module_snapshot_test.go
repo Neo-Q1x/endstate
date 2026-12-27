@@ -284,14 +284,14 @@ func TestLegacySnapshotMappingLinkRequiresExactIdentityWithoutChangingLegacyRead
 		t.Fatal(err)
 	}
 	capture := manifest.ConfigCapture{ModuleID: mod.ID, ConfigSetID: "preferences", SourceGeneration: "g1", SourceGenerationFingerprint: mod.Config.Sets[0].Generations[0].Fingerprint, CaptureModule: manifest.CaptureModuleProvenance{SchemaVersion: 2, SnapshotPath: snapshot.Path, ContentHash: snapshot.ContentHash}}
-	linked, err := VerifyModuleSnapshotLink(root, capture)
+	linked, err := new(ModuleSnapshots).VerifyLink(root, capture)
 	if err != nil || !linked {
 		t.Fatalf("genuine legacy source linkage: %v, %v", linked, err)
 	}
 	for _, change := range []func(*manifest.ConfigCapture){func(c *manifest.ConfigCapture) { c.ModuleID = "apps.other" }, func(c *manifest.ConfigCapture) { c.ConfigSetID = "other" }, func(c *manifest.ConfigCapture) { c.SourceGeneration = "g2" }, func(c *manifest.ConfigCapture) { c.SourceGenerationFingerprint = strings.Repeat("a", 64) }} {
 		candidate := capture
 		change(&candidate)
-		if linked, err := VerifyModuleSnapshotLink(root, candidate); err != nil || linked {
+		if linked, err := new(ModuleSnapshots).VerifyLink(root, candidate); err != nil || linked {
 			t.Fatalf("mismatched legacy source acquired mapping linkage: %v, %v", linked, err)
 		}
 		if err := VerifyModuleSnapshot(root, candidate); err != nil {

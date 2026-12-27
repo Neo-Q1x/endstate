@@ -4,7 +4,6 @@
 package commands
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/config"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/importer"
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 )
 
@@ -223,11 +223,11 @@ func buildImportManifest(sourcePath string, exportVersion float64, cliVersion st
 		})
 	}
 
-	body, _ := json.MarshalIndent(outManifest{
+	body, _ := jsontext.MarshalIndent(outManifest{
 		Version: 1,
 		Name:    "imported-unigetui",
 		Apps:    apps,
-	}, "", "  ")
+	}, "  ")
 
 	pinNote := ""
 	if pinned {

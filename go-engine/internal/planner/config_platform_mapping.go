@@ -103,5 +103,6 @@ func cloneSecretsDef(secrets *modules.SecretsDef) *modules.SecretsDef {
 	copied.Files = append([]string(nil), secrets.Files...)
 	copied.RegistryKeys = append([]string(nil), secrets.RegistryKeys...)
 	copied.RegistryValues = append([]modules.RegistrySecretValue(nil), secrets.RegistryValues...)
+	copied.UnnamedFilesIn = append([]string(nil), secrets.UnnamedFilesIn...)
 	return &copied
 }

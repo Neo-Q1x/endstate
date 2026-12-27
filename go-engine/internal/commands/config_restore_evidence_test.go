@@ -8,7 +8,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
+	"github.com/Artexis10/endstate/go-engine/internal/envelope"
+	"github.com/Artexis10/endstate/go-engine/internal/events"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
@@ -106,6 +109,30 @@ func TestRealizerEvidenceCurrentFailureDoesNotPoisonBrewOrPathOnlyModules(t *tes
 	}
 	if evidence.Glob == nil {
 		t.Fatal("path-only glob evidence was not preserved")
+	}
+}
+
+// A person is told to set up Nix only when Endstate cannot use it. Nix that works, with a list of
+// packages that cannot be read, is another fault.
+func TestOnlyNixThatCannotBeUsedCountsAsMissing(t *testing.T) {
+	orig := bootstrapBackendsFn
+	defer func() { bootstrapBackendsFn = orig }()
+	for _, works := range []bool{true, false} {
+		bootstrapBackendsFn = func([]bootstrap.Backend, bool, Consent, *events.Emitter) (map[bootstrap.Backend]bool, *envelope.Error) {
+			return map[bootstrap.Backend]bool{bootstrap.BackendNix: works}, nil
+		}
+		source := newNixConfigRestoreEvidenceSource(&fakeRealizer{currentErr: errors.New("the list cannot be read")}, []manifest.App{
+			{ID: "example", Refs: map[string]string{hostOSFn(): "nixpkgs#example"}},
+		})
+		evidence, err := source.Snapshot(context.Background(), configRestoreDetectionRequest{Modules: map[string]*modules.Module{
+			"apps.example": {ID: "apps.example"},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(evidence.Failures) != 1 || evidence.Failures[0].NoNix == works {
+			t.Errorf("Nix works: %v, failures %+v", works, evidence.Failures)
+		}
 	}
 }
 

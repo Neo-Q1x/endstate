@@ -152,7 +152,7 @@ func TestCompileInstallContractBindsExactProductionVerifierAuthority(t *testing.
 }
 
 func TestCompileInstallContractInstallsFirstOfSeveralWingetIDs(t *testing.T) {
-	_, mod, scenario := productionInstallAuthority(t, "apps.syncthing")
+	_, mod, scenario := productionInstallAuthority(t, "apps.ffmpeg")
 	if len(mod.Matches.Winget) < 2 {
 		t.Fatalf("winget IDs = %v, the test needs a module with alternatives", mod.Matches.Winget)
 	}
@@ -296,6 +296,10 @@ func TestCompileInstallContractRejectsUnsupportedAndDriftedAuthority(t *testing.
 		}, "operations"},
 		{"ambiguous package refs", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
 			value.Matches.Chocolatey = []string{"kubernetes-cli"}
+		}, "matches"},
+		{"two managers and a Windows install that is none of their IDs", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
+			value.Matches.Chocolatey = []string{"kubernetes-cli"}
+			value.Platforms = map[string]modules.PlatformVariant{"windows": {Class: modules.ClassExact, Install: &modules.PlatformInstall{Ref: "kubectl-other", Driver: "chocolatey"}}}
 		}, "matches"},
 		{"noncanonical package ref", false, func(value *modules.Module, _ *validationmatrix.Scenario) {
 			value.Matches.Winget[0] = " Kubernetes.kubectl "

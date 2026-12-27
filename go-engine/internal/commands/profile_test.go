@@ -1026,7 +1026,7 @@ func TestRunProfile_InspectClassifiesInputFailures(t *testing.T) {
 		{name: "missing file", args: []string{filepath.Join(dir, "missing.jsonc")}, code: envelope.ErrManifestNotFound},
 		{name: "malformed JSONC", args: []string{malformed}, code: envelope.ErrManifestParseError},
 		{name: "invalid manifest", args: []string{invalid}, code: envelope.ErrManifestValidationError},
-		{name: "bundle", args: []string{bundle}, code: envelope.ErrManifestValidationError},
+		{name: "damaged save", args: []string{bundle}, code: envelope.ErrManifestParseError},
 		{name: "directory", args: []string{dir}, code: envelope.ErrManifestValidationError},
 		{name: "unsupported extension", args: []string{unsupported}, code: envelope.ErrManifestValidationError},
 		{name: "unsafe include", args: []string{unsafeInclude}, code: envelope.ErrManifestValidationError},

@@ -90,7 +90,7 @@ func TestRunApplyRealizer_HomeManagerSettings_GeneratesAndActivates(t *testing.T
 }
 
 // TestRunApplyRealizer_HomeManagerSettings_DryRunRevealsNoActivate: --dry-run with
-// a settings block COMPILES + reveals the generated flake but activates nothing.
+// a settings block reports a generated flake, activates nothing and leaves no folder.
 func TestRunApplyRealizer_HomeManagerSettings_DryRunRevealsNoActivate(t *testing.T) {
 	t.Setenv("ENDSTATE_ROOT", t.TempDir())
 	app := nixApp("ripgrep", "nixpkgs#ripgrep")
@@ -112,9 +112,8 @@ func TestRunApplyRealizer_HomeManagerSettings_DryRunRevealsNoActivate(t *testing
 	if res.HomeManager == nil || res.HomeManager.Activated || !res.HomeManager.Generated || res.HomeManager.Flake == "" {
 		t.Fatalf("dry-run result HomeManager = %+v, want generated+revealed, not activated", res.HomeManager)
 	}
-	// The compiled flake exists for inspection even on dry-run.
 	dir := strings.SplitN(res.HomeManager.Flake, "#", 2)[0]
-	if _, err := os.Stat(filepath.Join(dir, "home.nix")); err != nil {
-		t.Fatalf("dry-run did not compile the inspectable home.nix: %v", err)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the preview left its folder: %v", err)
 	}
 }

@@ -78,7 +78,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 			continue
 		}
 		// Nix-ref app, but the realizer backend is unavailable → visible skip.
-		msg := "Package backend is not set up; skipped"
+		msg := "The package backend is unavailable."
 		a := ApplyAction{ID: e.app.ID, Ref: stringPtr(e.ref), Driver: "nix", Name: e.name,
 			Status: "skipped", Reason: "backend_unavailable", Message: msg}
 		emitter.EmitPackage(e.ref, "nix", "skipped", "backend_unavailable", msg, e.name)
@@ -150,20 +150,22 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	configFields, _, configErr = executePreparedApplyConfigRestore(
 		context.Background(), flags, runID, emitter, configSession, nil, slices.Concat(actions, brew.laneActions()),
 	)
-	if configErr != nil {
-		brewActions := brew.laneActions()
-		if err := brew.writeGeneration(runID); err != nil {
-			configErr = provenanceWriteError(err)
+	// finish is the only end after the installs. It records only the lanes that ran, and no
+	// history at all when nothing was installed.
+	finish := func(err *envelope.Error) (interface{}, *envelope.Error) {
+		if writeErr := brew.writeGeneration(runID); writeErr != nil {
+			err = provenanceWriteError(writeErr)
 		}
-		resultActions := append(append([]ApplyAction{}, actions...), brewActions...)
-		resultActions = append(resultActions, unsupportedActions...)
 		return &ApplyResult{
 			DryRun: false, Manifest: ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
 			Summary:         ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
-			Actions:         resultActions,
+			Actions:         slices.Concat(actions, brew.laneActions(), unsupportedActions),
 			ConfigModuleMap: configModuleMap, PackageModuleMap: packageModuleMap, RestoreModulesAvailable: restoreScope.modules(),
 			ConfigResultFields: configFields,
-		}, configErr
+		}, err
+	}
+	if configErr != nil {
+		return finish(configErr)
 	}
 
 	// --- Phase 3: Verify ---
@@ -175,7 +177,7 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 		}
 		expanded, exists, verifyPathErr := checkVerifyPathWithValidation(e.app.Manual.VerifyPath, currentValidationMode)
 		if verifyPathErr != nil {
-			return nil, validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr)
+			return finish(validationRuntimeIsolationFailure("apps.manual.verifyPath", "manual-verify", verifyPathErr))
 		}
 		if exists {
 			emitter.EmitItem(e.app.ID, "manual", "present", "", fmt.Sprintf("Verified at %s", expanded), e.name)
@@ -192,24 +194,5 @@ func runApplyBrewOnly(flags ApplyFlags, mf *manifest.Manifest, restApps, brewApp
 	verifySkipped := brewVerifySkip + len(unsupportedActions)
 	emitter.EmitSummary("verify", verifyPass+verifyFail+verifySkipped, verifyPass, verifySkipped, verifyFail)
 
-	// Record ONLY the brew generation (the realizer lane committed nothing). It is
-	// append-only and no-ops when nothing was installed, so a declined-Nix run with
-	// no brew installs records no generation at all.
-	brewActions := brew.laneActions()
-	if err := brew.writeGeneration(runID); err != nil {
-		configErr = provenanceWriteError(err)
-	}
-	actions = append(actions, brewActions...)
-	actions = append(actions, unsupportedActions...)
-
-	return &ApplyResult{
-		DryRun:                  false,
-		Manifest:                ApplyManifestRef{Path: flags.Manifest, Name: mf.Name},
-		Summary:                 ApplySummary{Total: totalApps, Success: successCount, Skipped: skippedCount, Failed: failedCount},
-		Actions:                 actions,
-		ConfigModuleMap:         configModuleMap,
-		PackageModuleMap:        packageModuleMap,
-		RestoreModulesAvailable: restoreScope.modules(),
-		ConfigResultFields:      configFields,
-	}, configErr
+	return finish(nil)
 }

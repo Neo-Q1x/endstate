@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 )
 
 // MaxPayloadBytes is the portable desktop payload limit fixed by the contract.
@@ -354,7 +356,7 @@ func (v Value) MarshalJSON() ([]byte, error) {
 	case v.Text != nil:
 		wire.Value = *v.Text
 	}
-	return json.Marshal(wire)
+	return jsontext.Marshal(wire)
 }
 
 func (v *Value) UnmarshalJSON(data []byte) error {

@@ -18,6 +18,14 @@
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\RawTherapee\\options" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.rawtherapee.RawTherapee", "driver": "flatpak" },
+      "equivalents": { "apt": ["rawtherapee"], "dnf": ["rawtherapee"], "pacman": ["rawtherapee"], "zypper": ["rawtherapee"] }
+    }
+  },
+
   "restore": [
     {
       // Main preferences file (all settings from the Preferences dialog)
@@ -49,8 +57,8 @@
   "capture": {
     "files": [
       { "source": "%LOCALAPPDATA%\\RawTherapee\\options", "dest": "apps/rawtherapee/options", "optional": true },
-      { "source": "%LOCALAPPDATA%\\RawTherapee\\camconst.json", "dest": "apps/rawtherapee/camconst.json", "optional": true },
-      { "source": "%LOCALAPPDATA%\\RawTherapee\\profiles", "dest": "apps/rawtherapee/profiles", "optional": true }
+      { "source": "%LOCALAPPDATA%\\RawTherapee\\camconst.json", "dest": "apps/rawtherapee/camconst.json", "optional": true, "across": { "linux": "~/.var/app/com.rawtherapee.RawTherapee/config/RawTherapee/camconst.json" } },
+      { "source": "%LOCALAPPDATA%\\RawTherapee\\profiles", "dest": "apps/rawtherapee/profiles", "optional": true, "across": { "linux": "~/.var/app/com.rawtherapee.RawTherapee/config/RawTherapee/profiles" } }
     ],
     "excludeGlobs": [
       "**\\cache\\**",
@@ -60,5 +68,5 @@
     ]
   },
 
-  "notes": "Captures RawTherapee preferences (the 'options' file), custom raw format definitions (camconst.json), and custom processing profiles (the 'profiles' folder, .pp3 files and dynamic profile rules) from %LOCALAPPDATA%\\RawTherapee. The thumbnail/metadata 'cache' folder and the temporary 'batch' folder are excluded - they are regenerated on use. RawTherapee stores no settings in the registry and uses no credentials. Confidence: high - config folder, options file, profiles and cache layout confirmed by official RawPedia File Paths docs and the pixls.us community forum."
+  "notes": "Captures RawTherapee preferences (the 'options' file), custom raw format definitions (camconst.json), and custom processing profiles (the 'profiles' folder, .pp3 files and dynamic profile rules) from %LOCALAPPDATA%\\RawTherapee. The thumbnail/metadata 'cache' folder and the temporary 'batch' folder are excluded - they are regenerated on use. RawTherapee stores no settings in the registry and uses no credentials. A save from Windows brings the profiles and camconst.json to Linux, to ~/.var/app/com.rawtherapee.RawTherapee/config/RawTherapee (https://github.com/RawTherapee/RawTherapee/blob/ed85e6628f/rtgui/options.cc#L2900-L2915, https://github.com/RawTherapee/RawTherapee/blob/ed85e6628f/rtengine/camconst.cc#L880-L890). The options file names folders and screen profiles, so it stays. A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes the options file, and none at these places. Confidence: high - config folder, options file, profiles and cache layout confirmed by official RawPedia File Paths docs and the pixls.us community forum."
 }

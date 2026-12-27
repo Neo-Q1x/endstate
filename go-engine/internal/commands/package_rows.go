@@ -58,55 +58,50 @@ func describePackages(result interface{}, apps []manifest.App, goos string) {
 // an id, a reference and a driver. Their rows keep the order of the apps, so each row
 // takes the next app that fits it best: by its reference for goos, then by its driver.
 func requestedVersions(apps []manifest.App, goos string) func(id, ref, driver string) string {
-	byID := map[string][]int{}
-	for i, app := range apps {
-		byID[app.ID] = append(byID[app.ID], i)
-	}
-	used := make([]bool, len(apps))
 	standard := "nix" // the lane of an app that names no driver
 	if goos == "windows" {
 		standard = "winget"
 	}
+	type wish struct {
+		id, ref string
+		here    bool   // whether ref is the reference for goos
+		driver  string // empty stands for every driver
+	}
+	// A file can hold one app in thousands of rows, so no row goes through all of them.
+	waiting := map[wish][]int{}
+	for i, app := range apps {
+		named := strings.TrimSpace(app.Driver)
+		if named == "" {
+			named = standard
+			if standard == "nix" && isCaskRef(app.Refs["darwin"]) {
+				named = "brew"
+			}
+		}
+		own := manifest.ResolveRef(app, goos)
+		for _, ref := range app.Refs {
+			for _, driver := range []string{strings.ToLower(named), ""} {
+				key := wish{app.ID, ref, ref == own, driver}
+				waiting[key] = append(waiting[key], i)
+			}
+		}
+	}
+	used := make([]bool, len(apps))
 	return func(id, ref, driver string) string {
 		if ref == "" {
 			return ""
 		}
-		best, fit := -1, -1
-		for _, i := range byID[id] {
-			app, rank := apps[i], 0
-			if used[i] || !hasRef(app, ref) {
-				continue
-			}
-			named := strings.TrimSpace(app.Driver)
-			if named == "" {
-				named = standard
-				if standard == "nix" && isCaskRef(app.Refs["darwin"]) {
-					named = "brew"
+		driver = strings.ToLower(driver)
+		for _, key := range []wish{{id, ref, true, driver}, {id, ref, true, ""}, {id, ref, false, driver}, {id, ref, false, ""}} {
+			for next := waiting[key]; len(next) > 0; {
+				i := next[0]
+				next = next[1:]
+				waiting[key] = next
+				if !used[i] {
+					used[i] = true
+					return apps[i].Version
 				}
 			}
-			if strings.EqualFold(named, driver) {
-				rank = 1
-			}
-			if manifest.ResolveRef(app, goos) == ref {
-				rank += 2
-			}
-			if rank > fit {
-				best, fit = i, rank
-			}
 		}
-		if best < 0 {
-			return ""
-		}
-		used[best] = true
-		return apps[best].Version
+		return ""
 	}
-}
-
-func hasRef(app manifest.App, ref string) bool {
-	for _, own := range app.Refs {
-		if own == ref {
-			return true
-		}
-	}
-	return false
 }

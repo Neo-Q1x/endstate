@@ -93,9 +93,7 @@ func TestVerifyCapturedContentReportsUnavailableOrUnsafeEvidence(t *testing.T) {
 			withMockDriver(&mockDriver{}, func() {
 				assertConfigVerify(t, manifestPath, capture.CaptureID, test.status, test.reason)
 			})
-			if _, err := os.Stat(filepath.Join(root, "state")); !os.IsNotExist(err) {
-				t.Fatalf("verify created a restore store: %v", err)
-			}
+			assertNoRestoreStore(t, filepath.Join(root, "state"))
 		})
 	}
 }
@@ -267,9 +265,7 @@ func TestVerifyCapturedContentDetectsDriftAndRepairRevertRestoresDrift(t *testin
 			}
 			assertConfigVerify(t, manifestPath, capture.CaptureID, "pass", "")
 			assertConfigVerify(t, filepath.Join(root, "capture.endstate"), capture.CaptureID, "pass", "")
-			if _, err := os.Stat(filepath.Join(root, "state")); !os.IsNotExist(err) {
-				t.Fatalf("verify created a restore store: %v", err)
-			}
+			assertNoRestoreStore(t, filepath.Join(root, "state"))
 			if err := os.WriteFile(target, []byte("before first restore\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -524,4 +520,19 @@ func configVerifyFileBytes(t *testing.T, root string) map[string][]byte {
 		t.Fatal(err)
 	}
 	return files
+}
+
+// assertNoRestoreStore checks that verify made nothing in the state folder but the unpack folder, and
+// left that one empty.
+func assertNoRestoreStore(t *testing.T, folder string) {
+	t.Helper()
+	made, _ := os.ReadDir(folder)
+	for _, entry := range made {
+		if entry.Name() != filepath.Base(bundle.UnpackPlace()) {
+			t.Fatalf("verify created a restore store: %v", made)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Join(folder, filepath.Base(bundle.UnpackPlace()))); len(left) != 0 {
+		t.Fatalf("verify left files: %v", left)
+	}
 }

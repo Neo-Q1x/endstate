@@ -25,6 +25,20 @@ Capture SHALL write no address that holds a password or a token: neither as the 
 - **WHEN** an apply asks for the address that an installed package came from, and that address holds a login
 - **THEN** the package counts as installed
 
+### Requirement: A name alone before a web host is a token
+
+In an address with the scheme `http` or `https`, also after a prefix as in `git+https`, a name that stands alone before the host SHALL count as a token, unless it is `git` or equals a part of the path, with or without a `~` before it.
+
+#### Scenario: A name alone in a web address
+
+- **WHEN** a package comes from `https://word@host/tool`
+- **THEN** capture treats it like an address with a password
+
+#### Scenario: A web address that names the owner
+
+- **WHEN** a package comes from `https://owner@host/owner/tool`, `https://owner@host/~owner/tool` or `https://git@host/owner/tool`
+- **THEN** the setup file keeps the package with that address
+
 ### Requirement: A capture names what it leaves out for its address
 
 Capture SHALL leave the package or the Home Manager declaration out and report it with the warning `input_provenance_unavailable`. Of recorded Home Manager settings, only the program, the file or the field that holds the address SHALL be left out. The warning SHALL name what was left out. The setup file, the metadata, the result, the events and the warning SHALL NOT hold the address. A capture that left something out for this reason SHALL be marked as additive only.

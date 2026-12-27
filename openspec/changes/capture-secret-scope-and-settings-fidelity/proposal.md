@@ -12,6 +12,7 @@ Restore results also misled users. A preview said "settings restored". An option
 - The catalog loads every module tier. Windows settings modules capture the old PC's value type and data, and restore and verify use that data. A value that was absent at capture is not restored.
 - Verify checks a captured setting only when the same run restored it. Otherwise the item is skipped with the reason `not_restored`.
 - `capture --only` reads a token as a module ID only when the text before its first dot names a catalog tier.
+- Capture opens a file of the settings, judges the open file by its identity and its place, and copies from it. So a withheld file stays out under each of its names. A file that cannot be read no longer fails a captured folder: the rest is saved, and a warning names the file. A link to a folder inside a captured folder no longer fails the module: the rest is saved, and a warning names the link. A captured folder that is itself a link is not saved, and the answer says so.
 - Capture keeps one entry when rows of one package manager share a full install fingerprint, and prefers the default source.
 - Restore statuses keep their names, and each status has one meaning. An absent optional delete-glob directory reports `skipped_up_to_date`.
 - Restore-item messages use plain language. A preview says what would happen and never claims a restore.
@@ -22,6 +23,8 @@ Restore results also misled users. A preview said "settings restored". An option
 ### New Capabilities
 
 - `capture-registry-secrets`: registry capture honours a module's secret declaration without failing the module.
+- `capture-linked-settings`: a link in the settings counts as what it leads to.
+- `capture-withholding-patterns`: the patterns that keep files out of a save match at every depth, and each shipped one can match.
 
 ### Modified Capabilities
 

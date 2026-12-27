@@ -4,7 +4,8 @@
   "sensitivity": "none",
 
   "matches": {
-    "winget": ["yt-dlp.FFmpeg"],
+    // The last has patches for yt-dlp
+    "winget": ["Gyan.FFmpeg", "Gyan.FFmpeg.Essentials", "Gyan.FFmpeg.Shared", "yt-dlp.FFmpeg"],
     "exe": ["ffmpeg.exe"]
   },
 
@@ -16,10 +17,15 @@
   "capture": { "files": [] },
 
   "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Built by gyan.dev, not by the FFmpeg project, which links to this build.",
+      "install": { "ref": "Gyan.FFmpeg", "driver": "winget" }
+    },
     "linux": {
       "class": "exact",
       "install": { "ref": "ffmpeg" },
-      "equivalents": { "dnf": ["ffmpeg"] }
+      "equivalents": { "dnf": ["ffmpeg"], "zypper": ["ffmpeg"] }
     }
   }
 }

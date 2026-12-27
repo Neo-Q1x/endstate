@@ -1,7 +1,7 @@
 {
   // Config Module: Transmission
-  // Provides verify/restore/capture configuration for the Transmission BitTorrent client
-  // Curated module - captures the JSON preferences file, excludes torrent/resume state and blocklist blobs
+  // BitTorrent client. settings.json can hold the password of the remote access, so "secrets"
+  // keeps it out of a save. The restore serves saves of earlier versions.
 
   "id": "apps.transmission",
   "displayName": "Transmission",
@@ -20,6 +20,14 @@
   "verify": [
     { "type": "file-exists", "path": "%LOCALAPPDATA%\\transmission\\settings.json" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.transmissionbt.Transmission", "driver": "flatpak" },
+      "equivalents": { "apt": ["transmission-gtk", "transmission-qt"], "dnf": ["transmission-gtk", "transmission-qt"], "pacman": ["transmission-gtk", "transmission-qt"], "zypper": ["transmission-gtk", "transmission-qt"] }
+    }
+  },
 
   "restore": [
     // Qt GUI client preferences
@@ -67,9 +75,9 @@
       "%LOCALAPPDATA%\\transmission\\settings.json",
       "%LOCALAPPDATA%\\transmission-daemon\\settings.json"
     ],
-    "warning": "settings.json can contain the RPC remote-access password under \"rpc-password\". Transmission hashes this value at rest (salted, prefixed with '{'), but a freshly-set value may be plaintext until the daemon rewrites it. Review before restoring to another user or machine; re-set the RPC password if exposure is a concern.",
+    "warning": "settings.json can hold the password of the remote access (rpc-password), as a hash or in plain text, together with the options. It is not captured. Set the options and the password again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the Transmission preferences file (settings.json) for both the Qt GUI (%LOCALAPPDATA%\\transmission) and the daemon/CLI (%LOCALAPPDATA%\\transmission-daemon) config dirs. Excludes per-machine torrent/resume state, re-downloadable blocklist blobs, and session statistics. The Qt client persists all preferences to settings.json via libtransmission's JSON serializer - it does NOT use the Windows registry. settings.json may carry a (hashed) RPC password; flagged sensitive for review. Confidence: high - Qt config dir and settings.json layout confirmed by official Configuration-Files.md docs and qt/Prefs.cc source (JSON, not QSettings)."
+  "notes": "Nothing is saved. Transmission keeps its options in settings.json, in %LOCALAPPDATA%\\transmission for the app and in %LOCALAPPDATA%\\transmission-daemon for the daemon. The file can hold the password of the remote access (rpc-password), so a save leaves it out. A save of an earlier version that has the files still brings them back. The torrents do not travel either. Set the options again on a new PC. Confidence: high - Qt config dir and settings.json layout confirmed by official Configuration-Files.md docs and qt/Prefs.cc source (JSON, not QSettings)."
 }

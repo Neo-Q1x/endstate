@@ -1,9 +1,10 @@
 {
   // Config Module: Adobe After Effects
   // Provides verify/restore/capture configuration for After Effects
-  // Curated module - captures presets, workspaces, keyboard shortcuts
+  // Curated module - captures the workspaces of the person
   // Note: No winget ID - manual install only. Config folder is version-specific.
 
+  "moduleSchemaVersion": 2,
   "id": "apps.after-effects",
   "displayName": "Adobe After Effects",
   "sensitivity": "low",
@@ -17,50 +18,44 @@
     ]
   },
 
-  "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Adobe\\After Effects*\\Presets" }
-  ],
-
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/after-effects/Presets",
-      "target": "%APPDATA%\\Adobe\\After Effects*\\Presets",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/after-effects/Workspaces",
-      "target": "%APPDATA%\\Adobe\\After Effects*\\Workspaces",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/after-effects/aeks",
-      "target": "%APPDATA%\\Adobe\\After Effects*\\aeks",
-      "backup": true,
-      "optional": true
-    }
-  ],
-
-  "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Adobe\\After Effects*\\Presets", "dest": "apps/after-effects/Presets", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\After Effects*\\Workspaces", "dest": "apps/after-effects/Workspaces", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\After Effects*\\aeks", "dest": "apps/after-effects/aeks", "optional": true }
+  "config": {
+    "instanceDetectors": [
+      {
+        // A folder has the name of the version alone, for example 25.0
+        "id": "versions",
+        "type": "path",
+        "glob": "%APPDATA%\\Adobe\\After Effects\\*",
+        "versionPattern": "^(?P<version>[0-9]+\\.[0-9]+)$"
+      }
     ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\Media Cache\\**",
-      "**\\Disk Cache\\**",
-      "**\\GPUCache\\**"
+    "sets": [
+      {
+        "id": "preferences",
+        "displayName": "Settings",
+        "generations": [
+          {
+            "id": "g1",
+            "order": 1,
+            "capture": {
+              "files": [
+                // Workspaces of the person
+                { "source": "${instance.root}\\ModifiedWorkspaces", "dest": "workspaces", "optional": true, "includeGlobs": ["*.xml"] }
+              ]
+            },
+            "restore": [
+              { "type": "copy", "source": "workspaces", "target": "${instance.root}\\ModifiedWorkspaces", "backup": true, "optional": true }
+            ],
+            "validate": [
+              // A save without this file passes over the check
+              { "type": "file-exists", "path": "workspaces/example.xml" }
+            ]
+          }
+        ]
+      }
     ]
   },
 
-  "notes": "Captures Adobe After Effects presets, workspaces, and keyboard shortcuts (aeks/ folder). Config folder is version-specific (%APPDATA%\\Adobe\\After Effects <version>\\). Media cache and disk cache excluded. No winget ID - manual install.",
+  "notes": "Captures the workspaces of the person from %APPDATA%\\Adobe\\After Effects\\<version>\\ModifiedWorkspaces. The folder of every version is saved. On the new PC each goes back into the same version, and the newest settings go into the newest folder, if no other one fits. Install After Effects and start it once before that, because it makes its folder at the first start. Close it before the save and before the restore. Nothing else of the folder travels. Keyboard shortcuts are in the same folder, but Adobe names neither the files nor what else they hold. The animation presets of the person are in the folder After Effects of the documents, whose place Adobe does not name in full. Copy both yourself. Media cache and disk cache are never captured. No winget ID - manual install. Confidence: high - Adobe help for the workspaces: they are XML files with the places of the panels and windows, in this folder, and can be moved to another computer (helpx.adobe.com/after-effects/using/workspaces-panels-viewers.html).",
 
   "curation": {
     "seed": {

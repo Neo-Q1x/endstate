@@ -25,11 +25,11 @@ func TestRestoreRowsOfConfigSets(t *testing.T) {
 	}}
 	yes, no := true, false
 	want := []RestoreEntryRow{
-		{Type: "config-set", Source: "configs/capture-a", CaptureID: "capture-a", ConfigSetID: "settings", Module: "apps.alpha", Selected: &yes},
+		{Type: "config-set", Source: "configs/capture-a", CaptureID: "capture-a", ConfigSetID: "settings", Module: "apps.alpha", DisplayName: "Example Alpha", Selected: &yes},
 		{Type: "config-set", Source: "configs/capture-b", CaptureID: "capture-b", ConfigSetID: "settings", ClaimedModule: "apps.beta", Selected: &no},
 	}
 	selection := &restoreSelection{captures: map[string]bool{"capture-a": true, "capture-b": false}}
-	owners := newRestoreEntryOwners(map[string]*modules.Module{"apps.alpha": {ID: "apps.alpha"}}, "manifest.jsonc", "")
+	owners := newRestoreEntryOwners(map[string]*modules.Module{"apps.alpha": {ID: "apps.alpha", DisplayName: "Example Alpha"}}, "manifest.jsonc", "")
 	if got := hostRestoreRows(mf, owners, selection); !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %+v\nwant   %+v", got, want)
 	}
@@ -166,8 +166,8 @@ func TestRestoreListInApplyRestoreAndRebuild(t *testing.T) {
 	t.Cleanup(func() { loadPlacementCatalogFn = original })
 	loadPlacementCatalogFn = func(string) (map[string]*modules.Module, error) {
 		return map[string]*modules.Module{
-			"apps.alpha": {ID: "apps.alpha", Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/alpha/a", Target: "$ENDSTATE_TEST_CONFIG/a"}}},
-			"apps.beta":  {ID: "apps.beta"},
+			"apps.alpha": {ID: "apps.alpha", DisplayName: "Example Alpha", Restore: []modules.RestoreDef{{Type: "copy", Source: "./payload/apps/alpha/a", Target: "$ENDSTATE_TEST_CONFIG/a"}}},
+			"apps.beta":  {ID: "apps.beta", DisplayName: "Example Beta"},
 		}, nil
 	}
 	config := t.TempDir()
@@ -191,7 +191,7 @@ func TestRestoreListInApplyRestoreAndRebuild(t *testing.T) {
 	}
 	yes, no := true, false
 	want := []RestoreEntryRow{
-		{Type: "copy", Target: filepath.Join(config, "a"), Source: "./configs/alpha/a", Module: "apps.alpha", Selected: &yes},
+		{Type: "copy", Target: filepath.Join(config, "a"), Source: "./configs/alpha/a", Module: "apps.alpha", DisplayName: "Example Alpha", Selected: &yes},
 		{Type: "copy", Target: filepath.Join(config, "b"), Source: "./configs/beta/b", ClaimedModule: "apps.beta", Selected: &no},
 		{Type: "copy", Target: filepath.Join(config, "c"), Source: "./own/c", Selected: &no},
 	}

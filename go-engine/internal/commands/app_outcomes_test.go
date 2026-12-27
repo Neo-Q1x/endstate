@@ -444,6 +444,43 @@ func TestAnEmptyFactsFileChangesNoPlan(t *testing.T) {
 	}
 }
 
+// Every module of the shipped catalogue that names a Linux install gets it in
+// one plan of a save from Windows.
+func TestShippedWindowsAppsGetTheirLinuxInstall(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ENDSTATE_ROOT", root)
+	catalog, err := modules.GetCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]*modules.Module{}
+	var apps, choices []string
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
+		m := catalog[id]
+		p := m.PlatformFor(modules.PlatformLinux)
+		// A packagekit install is a separate administrator step, not a row of the plan.
+		if p == nil || p.Install == nil || p.Install.Driver == modules.NativeDriver || len(m.Matches.Winget) == 0 {
+			continue
+		}
+		app := modules.InventoryAppID(id)
+		want[app] = m
+		apps = append(apps, fmt.Sprintf(`{"id":%q,"refs":{"windows":%q}}`, app, m.Matches.Winget[0]))
+		if lossy := p.Class == modules.ClassLossy; lossy || p.Install.RequiresUnfree {
+			choices = append(choices, fmt.Sprintf(`"winget:%s":{"allowLossy":%t,"allowUnfree":%t}`, m.Matches.Winget[0], lossy, p.Install.RequiresUnfree))
+		}
+	}
+	r := outcomePlan(t, "linux", strings.Join(choices, ","), apps...)
+	for app, m := range want {
+		a, p := r.row(app), m.PlatformFor(modules.PlatformLinux)
+		if a.PlannedAction != "install" || a.Mapping == nil || a.Mapping.ModuleID != m.ID || a.Driver != p.Install.Driver && p.Install.Driver != "" {
+			t.Errorf("%s: %+v %+v", app, a, a.Mapping)
+		}
+	}
+}
+
 // Mullvad Browser and npm arrive whole, so nobody has to accept a loss.
 func TestShippedAppsThatArriveWhole(t *testing.T) {
 	root, err := filepath.Abs("../../..")

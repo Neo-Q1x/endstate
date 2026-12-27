@@ -711,27 +711,27 @@ func TestMatchesExcludeGlobs(t *testing.T) {
 }
 
 func TestConfigPathMatchesExcludeGlobMatchesWildcardDirectorySegments(t *testing.T) {
-	matched, err := ConfigPathMatchesExcludeGlob("profiles/CrashReports/report.dmp", "**/Crash*/**")
+	matched, err := ConfigPathMatchesExcludeGlob("", "profiles/CrashReports/report.dmp", "**/Crash*/**")
 	if err != nil || !matched {
 		t.Fatalf("CrashReports wildcard directory match = %t, %v; want true, nil", matched, err)
 	}
-	matched, err = ConfigPathMatchesExcludeGlob("profiles/CrashReports", "**/Crash*/**")
+	matched, err = ConfigPathMatchesExcludeGlob("", "profiles/CrashReports", "**/Crash*/**")
 	if err != nil || !matched {
 		t.Fatalf("CrashReports directory node match = %t, %v; want true, nil", matched, err)
 	}
-	matched, err = ConfigPathMatchesExcludeGlob("profiles/cache/CrashReports/report.dmp", "**/cache/Crash*/**")
+	matched, err = ConfigPathMatchesExcludeGlob("", "profiles/cache/CrashReports/report.dmp", "**/cache/Crash*/**")
 	if err != nil || !matched {
 		t.Fatalf("multi-component wildcard directory match = %t, %v; want true, nil", matched, err)
 	}
 
-	matched, err = ConfigPathMatchesExcludeGlob("profiles/Crash/Reports/report.dmp", "**/Crash*Reports/**")
+	matched, err = ConfigPathMatchesExcludeGlob("", "profiles/Crash/Reports/report.dmp", "**/Crash*Reports/**")
 	if err != nil || matched {
 		t.Fatalf("wildcard directory crossing separator = %t, %v; want false, nil", matched, err)
 	}
-	if _, err := ConfigPathMatchesExcludeGlob("profiles", "**/cache/Crash[/**"); err == nil {
+	if _, err := ConfigPathMatchesExcludeGlob("", "profiles", "**/cache/Crash[/**"); err == nil {
 		t.Fatal("malformed directory component was accepted without scanning a candidate")
 	}
-	matched, err = ConfigPathMatchesExcludeGlob("", "*/**")
+	matched, err = ConfigPathMatchesExcludeGlob("", "", "*/**")
 	if err != nil || matched {
 		t.Fatalf("empty candidate directory match = %t, %v; want false, nil", matched, err)
 	}
@@ -746,19 +746,19 @@ func TestConfigPathMatchesExcludeGlobIgnoresLetterCase(t *testing.T) {
 		{`profile\crash reports\1.dmp`, `**\Crash Reports\**`},
 		{`keys\B7.key`, `**\[A-F]7.KEY`},
 	} {
-		matched, err := ConfigPathMatchesExcludeGlob(tc.path, tc.glob)
+		matched, err := ConfigPathMatchesExcludeGlob("", tc.path, tc.glob)
 		if err != nil || !matched {
 			t.Errorf("ConfigPathMatchesExcludeGlob(%q, %q) = %t, %v; want true, nil", tc.path, tc.glob, matched, err)
 		}
 	}
-	matched, err := ConfigPathMatchesExcludeGlob(`Security\Id.PFX2`, `**\*.pfx`)
+	matched, err := ConfigPathMatchesExcludeGlob("", `Security\Id.PFX2`, `**\*.pfx`)
 	if err != nil || matched {
 		t.Errorf("a longer extension matched: %t, %v; want false, nil", matched, err)
 	}
 }
 
 func TestConfigPathMatchesExcludeGlobNormalizesMixedCatalogSeparators(t *testing.T) {
-	matched, err := ConfigPathMatchesExcludeGlob(`profiles\Cache/mixed\entry.json`, `**/Cache\**`)
+	matched, err := ConfigPathMatchesExcludeGlob("", `profiles\Cache/mixed\entry.json`, `**/Cache\**`)
 	if err != nil || !matched {
 		t.Fatalf("mixed-separator catalog glob match = %t, %v; want true, nil", matched, err)
 	}

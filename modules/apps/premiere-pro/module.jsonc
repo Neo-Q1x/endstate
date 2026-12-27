@@ -1,7 +1,6 @@
 {
   // Config Module: Adobe Premiere Pro
-  // Provides verify/restore/capture configuration for Premiere Pro
-  // Curated module - captures presets, workspaces, keyboard shortcuts
+  // Install-only: the notes say why nothing is captured
   // Note: No winget ID - manual install only. Config folder is version-specific.
 
   "id": "apps.premiere-pro",
@@ -17,51 +16,18 @@
     ]
   },
 
+  // The folder of the program has the version in its name, and a check follows no wildcard: this is the folder with the settings of all versions
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Win" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\Documents\\Adobe\\Premiere Pro" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/premiere-pro/Effect Presets and Custom Items.prfpset",
-      "target": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Effect Presets and Custom Items.prfpset",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/premiere-pro/Layouts",
-      "target": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Layouts",
-      "backup": true,
-      "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/premiere-pro/Win",
-      "target": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Win",
-      "backup": true,
-      "optional": true
-    }
-  ],
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Effect Presets and Custom Items.prfpset", "dest": "apps/premiere-pro/Effect Presets and Custom Items.prfpset", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Layouts", "dest": "apps/premiere-pro/Layouts", "optional": true },
-      { "source": "%APPDATA%\\Adobe\\Premiere Pro*\\Profile-*\\Win", "dest": "apps/premiere-pro/Win", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\*.log",
-      "**\\*.tmp",
-      "**\\Media Cache\\**",
-      "**\\Media Cache Files\\**",
-      "**\\Peak Files\\**",
-      "**\\GPUCache\\**"
-    ]
+    "files": []
   },
 
-  "notes": "Captures Adobe Premiere Pro effect presets, workspace layouts, and keyboard shortcuts (Win/ folder). Config folder is version-specific (%APPDATA%\\Adobe\\Premiere Pro <version>\\). Media cache and peak files excluded. No winget ID - manual install.",
+  "notes": "Install-only. Premiere Pro keeps the keyboard shortcuts in Documents\\Adobe\\Premiere Pro\\<version>\\Profile-<user name>\\Win\\*.kys. Two folder names of this path change, the version and the profile, and Endstate finds a folder by one name that changes. It does not guess the profile. Adobe does not say what the other files of the profile hold, so nothing is captured. Copy the .kys files yourself into the same folder of the new PC, as the help of Adobe describes, and set up the workspaces and the effect presets again. No winget ID - manual install. Confidence: high - helpx.adobe.com/premiere/desktop, copy keyboard shortcuts from one computer to another.",
 
   "curation": {
     "seed": {

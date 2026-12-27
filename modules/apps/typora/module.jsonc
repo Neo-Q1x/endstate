@@ -8,7 +8,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["Typora.Typora"],
+    "winget": ["appmakes.Typora"],
     "exe": ["Typora.exe"],
     "uninstallDisplayName": ["^Typora"],
     "pathExists": [
@@ -19,6 +19,13 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\Typora\\conf\\conf.user.json" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "io.typora.Typora", "driver": "flatpak" }
+    }
+  },
 
   "restore": [
     {
@@ -41,8 +48,8 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\Typora\\conf\\conf.user.json", "dest": "apps/typora/conf.user.json", "optional": true },
-      { "source": "%APPDATA%\\Typora\\themes", "dest": "apps/typora/themes", "optional": true }
+      { "source": "%APPDATA%\\Typora\\conf\\conf.user.json", "dest": "apps/typora/conf.user.json", "optional": true, "across": { "linux": "~/.var/app/io.typora.Typora/config/Typora/conf/conf.user.json" } },
+      { "source": "%APPDATA%\\Typora\\themes", "dest": "apps/typora/themes", "optional": true, "across": { "linux": "~/.var/app/io.typora.Typora/config/Typora/themes" } }
     ],
     "excludeGlobs": [
       // Binary state (recent folders/files), logs
@@ -64,5 +71,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Typora advanced settings (%APPDATA%\\Typora\\conf\\conf.user.json) and custom CSS themes (%APPDATA%\\Typora\\themes). Excludes history.data (binary recent-files state), logs, and the picgo folder (PicGo-Core binary + image-host credentials). License/activation lives in the Windows Registry as an activation blob and is intentionally not captured. Confidence: high - conf.user.json and themes paths confirmed by official Typora support docs plus multiple GitHub issues and community config repos."
+  "notes": "Captures Typora advanced settings (%APPDATA%\\Typora\\conf\\conf.user.json) and custom CSS themes (%APPDATA%\\Typora\\themes). Excludes history.data (binary recent-files state), logs, and the picgo folder (PicGo-Core binary + image-host credentials). License/activation lives in the Windows Registry as an activation blob and is intentionally not captured. A save from Windows brings both to Linux, to ~/.var/app/io.typora.Typora/config/Typora. No page of the maker names that folder. A hosted run of the app on Linux on 25 December 2026 read an invented conf.user.json there, before its first start and after it, and looked into the folder themes, which gives the menu Themes (https://support.typora.io/About-Themes/). At its first start in an empty home the app makes a conf.user.json, and it keeps one that is there. It also writes its own themes, so a saved theme with the name of one of these gives way to it at the first start. Confidence: high - conf.user.json and themes paths confirmed by official Typora support docs plus multiple GitHub issues and community config repos."
 }

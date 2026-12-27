@@ -210,6 +210,10 @@ func TestVerifySharePathTriesTheEndingsOfACommand(t *testing.T) {
 	if err := os.Symlink("//files.example/setups/tool.exe", filepath.Join(dir, "tool.exe")); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
+	if err := os.Symlink("//files.example/apps", filepath.Join(dir, "apps")); err != nil {
+		t.Fatal(err)
+	}
+	versions := filepath.Join(dir, "apps", "Studio *", "studio.exe")
 	t.Setenv("PATHEXT", ".COM;.exe")
 	tool := filepath.Join(dir, "tool")
 	for _, test := range []struct {
@@ -221,6 +225,7 @@ func TestVerifySharePathTriesTheEndingsOfACommand(t *testing.T) {
 		{manifest.VerifyEntry{Type: "command-exists", Command: "tool"}, ""},
 		{manifest.VerifyEntry{Type: "file-exists", Path: tool}, ""},
 		{manifest.VerifyEntry{Type: "file-exists", Path: tool + ".exe"}, tool + ".exe"},
+		{manifest.VerifyEntry{Type: "file-exists", Path: versions}, versions},
 		{manifest.VerifyEntry{Type: "registry-key-exists", Path: tool + ".exe"}, ""},
 	} {
 		if got := verifySharePath(test.entry); got != test.want {
@@ -296,8 +301,9 @@ func TestAnExportIsNotLookedUpOnAShare(t *testing.T) {
 	data, items := answers(func() (any, *envelope.Error) {
 		return RunExport(ExportFlags{Manifest: path, DryRun: true, Events: "jsonl"})
 	})
-	planned := "would_export " + restore.ReasonNetworkPathNotChecked
-	if want := []string{planned, planned, planned}; !slices.Equal(items, want) || data.(*ExportData).ExportCount != 3 {
+	// The links lead out of the export folder, so the run writes nothing through them.
+	outside := "skipped " + reasonOutsideExport
+	if want := []string{"would_export " + restore.ReasonNetworkPathNotChecked, outside, outside}; !slices.Equal(items, want) || data.(*ExportData).ExportCount != 1 {
 		t.Errorf("the preview of an export says %q, %+v", items, data)
 	}
 	data, items = answers(func() (any, *envelope.Error) {
@@ -518,4 +524,43 @@ func TestRunPlan_NamesTheChecksOnANetworkShare(t *testing.T) {
 			t.Errorf("warnings = %+v, want one that names %v", got, paths)
 		}
 	})
+}
+
+// The check after a run contacts these places, so the preview of the run names them as plan
+// does, whatever --only and a filter select. The run itself does not contact them.
+func TestApplyPreviewNamesTheChecksOnANetworkShare(t *testing.T) {
+	text, paths := checksOnShare(t)
+	path := writeTempManifest(t, strings.Replace(text, `"apps": []`, `"apps": [{"id": "tool", "refs": {"windows": "Demo.Tool", "linux": "tool", "darwin": "tool"}}]`, 1))
+	want := verifyShareWarning(paths)
+	if len(want) != 1 {
+		t.Fatalf("warnings of a plan = %+v, want one", want)
+	}
+	for name, run := range map[string]struct {
+		flags ApplyFlags
+		want  []CommandWarning
+	}{
+		"preview":               {ApplyFlags{DryRun: true}, want},
+		"preview with settings": {ApplyFlags{DryRun: true, EnableRestore: true}, want},
+		"preview with --only":   {ApplyFlags{DryRun: true, Only: "tool"}, want},
+		"run":                   {ApplyFlags{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withMockDriver(&mockDriver{installed: map[string]bool{"Demo.Tool": true, "tool": true}}, func() {
+				run.flags.Manifest = path
+				raw, envErr := RunApply(run.flags)
+				if envErr != nil {
+					t.Fatal(envErr)
+				}
+				var got []CommandWarning
+				for _, warning := range raw.(*ApplyResult).Warnings {
+					if warning.Code == restore.ReasonNetworkPathNotChecked {
+						got = append(got, warning)
+					}
+				}
+				if !slices.EqualFunc(got, run.want, sameWarning) {
+					t.Errorf("warnings = %+v, want %+v", got, run.want)
+				}
+			})
+		})
+	}
 }

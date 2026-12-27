@@ -8,14 +8,33 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["TimKosse.FileZilla.Client"],
+    // Winget has had no FileZilla since September 2022
+    "winget": [],
+    "chocolatey": ["filezilla"],
     "exe": ["filezilla.exe"],
-    "uninstallDisplayName": ["^FileZilla"]
+    // Not FileZilla Server
+    "uninstallDisplayName": ["^FileZilla( Client)?( \\d|$)"],
+    "pathExists": [
+      "%ProgramFiles%\\FileZilla FTP Client\\filezilla.exe"
+    ]
   },
 
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\FileZilla\\layout.xml" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "filezilla", "driver": "chocolatey" }
+    },
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.filezillaproject.Filezilla", "driver": "flatpak" },
+      "equivalents": { "apt": ["filezilla"], "dnf": ["filezilla"], "pacman": ["filezilla"], "zypper": ["filezilla"] }
+    }
+  },
 
   "restore": [
     {

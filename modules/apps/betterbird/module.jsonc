@@ -1,9 +1,8 @@
 {
   // Config Module: Betterbird
   // Install-only: Betterbird (a soft fork of Thunderbird) shares the profile folder
-  // %APPDATA%\Thunderbird with Thunderbird. The module apps.thunderbird owns the files that
-  // both can restore. The one file that is left, prefs.js, can hold logins of the person,
-  // so nothing is captured or restored here.
+  // %APPDATA%\Thunderbird with Thunderbird. Its files can hold logins of the person,
+  // and apps.thunderbird captures none of them either.
 
   "id": "apps.betterbird",
   "displayName": "Betterbird",
@@ -22,6 +21,13 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Betterbird\\betterbird.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "eu.betterbird.Betterbird", "driver": "flatpak" }
+    }
+  },
+
   "restore": [],
 
   "capture": {
@@ -33,14 +39,16 @@
       // calendar.registry.<id>.uri: a secret calendar address opens the calendar;
       // toolkit.telemetry.cachedClientID: the identity of this installation
       "%APPDATA%\\Thunderbird\\Profiles\\*\\prefs.js",
+      // The person can write each option of prefs.js here, also such an address
+      "%APPDATA%\\Thunderbird\\Profiles\\*\\user.js",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\key4.db",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\key3.db",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\logins.json",
       "%APPDATA%\\Thunderbird\\Profiles\\*\\cert9.db"
     ],
-    "warning": "prefs.js can hold the secret address of a calendar and the identity of the installation. logins.json holds saved passwords, key4.db and key3.db hold their key, and cert9.db holds certificates. None of them is captured or restored. Set up the accounts, the calendars and the options again after a rebuild.",
+    "warning": "prefs.js and user.js can hold the secret address of a calendar, and prefs.js the identity of the installation. logins.json holds saved passwords, key4.db and key3.db hold their key, and cert9.db holds certificates. None of them is captured or restored. Set up the accounts, the calendars and the options again after a rebuild.",
     "restorer": "block"
   },
 
-  "notes": "Install-only. Betterbird keeps its options in prefs.js of the profile, in the folder %APPDATA%\\Thunderbird\\Profiles that it shares with Thunderbird. The file names the accounts and the calendars, and the secret address of a calendar opens that calendar (calendar.registry.<id>.uri). So the file is not captured. The module apps.thunderbird names user.js, the filter rules and the extensions of the same profile, but it saves none of them today: the name of the profile is random, and Endstate does not follow a wildcard in these paths yet. Copy these files yourself. Mail, indexes, caches, saved passwords and certificates are never captured. Set up the accounts and the calendars again on a new PC. Confidence: medium - Thunderbird source (calendar documentation); not checked with a build of Betterbird."
+  "notes": "Install-only. Betterbird keeps its options in prefs.js of the profile, in the folder %APPDATA%\\Thunderbird\\Profiles that it shares with Thunderbird. The file names the accounts and the calendars, and the secret address of a calendar opens that calendar (calendar.registry.<id>.uri). The person can write the same options in user.js. So neither file is captured. The module apps.thunderbird captures nothing of the same profile either, and its notes say why. Mail, indexes, caches, saved passwords and certificates are never captured. Set up the accounts and the calendars again on a new PC. Confidence: medium - Thunderbird source (calendar documentation); not checked with a build of Betterbird."
 }

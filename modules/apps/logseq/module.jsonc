@@ -1,7 +1,7 @@
 {
   // Config Module: Logseq
   // Provides verify/restore/capture configuration for Logseq (knowledge management)
-  // Curated module - captures app-level config, preferences, and custom CSS
+  // Curated module - captures the options for every graph and the preferences of the plug-ins
 
   "id": "apps.logseq",
   "displayName": "Logseq",
@@ -17,11 +17,18 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.logseq\\preferences.json" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "logseq_2" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
       "source": "./payload/apps/logseq/config.edn",
-      "target": "%USERPROFILE%\\.logseq\\config.edn",
+      "target": "%USERPROFILE%\\.logseq\\config\\config.edn",
       "backup": true,
       "optional": true
     },
@@ -31,21 +38,13 @@
       "target": "%USERPROFILE%\\.logseq\\preferences.json",
       "backup": true,
       "optional": true
-    },
-    {
-      "type": "copy",
-      "source": "./payload/apps/logseq/custom.css",
-      "target": "%USERPROFILE%\\.logseq\\custom.css",
-      "backup": true,
-      "optional": true
     }
   ],
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.logseq\\config.edn", "dest": "apps/logseq/config.edn", "optional": true },
-      { "source": "%USERPROFILE%\\.logseq\\preferences.json", "dest": "apps/logseq/preferences.json", "optional": true },
-      { "source": "%USERPROFILE%\\.logseq\\custom.css", "dest": "apps/logseq/custom.css", "optional": true }
+      { "source": "%USERPROFILE%\\.logseq\\config\\config.edn", "dest": "apps/logseq/config.edn", "optional": true },
+      { "source": "%USERPROFILE%\\.logseq\\preferences.json", "dest": "apps/logseq/preferences.json", "optional": true }
     ],
     "excludeGlobs": [
       "**\\Cache\\**",
@@ -57,7 +56,7 @@
     ]
   },
 
-  "notes": "Captures Logseq app-level configuration (config.edn, preferences.json, custom.css). Graph-specific settings travel with the graph directory and are NOT captured here. Graph data (pages, journals) excluded - that is user content. Config at %USERPROFILE%\\.logseq\\.",
+  "notes": "Captures the options that hold for every graph (%USERPROFILE%\\.logseq\\config\\config.edn) and the theme and the toolbar of the plug-ins (preferences.json). The options and the custom.css of one graph are in the folder of that graph and travel with it. The graphs, the plug-ins with their options, and configs.edn of the desktop program with its proxy are not captured. Confidence: high - Logseq source (global_config.cljs).",
 
   "curation": {
     "seed": {

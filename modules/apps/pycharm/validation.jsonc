@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.pycharm",
-  "moduleRevision": "8314999e5f3d3b05c8a7a5d1aded583a64b5e8a6c98561dfa04219c40867e337",
+  "moduleRevision": "1ae338852f13bbe02294b5a7ecd9dbc1e7e735d6349e7659a949dc8e7fd48178",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/pycharm/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "bc9a46e23c54ca047468e7c74bfde0084ac0412a58a05db6ee0ec7a9569a081c"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

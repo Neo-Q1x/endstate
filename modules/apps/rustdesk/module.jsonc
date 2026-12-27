@@ -8,7 +8,9 @@
   "sensitivity": "high",
 
   "matches": {
+    // Winget has had no RustDesk since March 2026. Saves can have this ID
     "winget": ["RustDesk.RustDesk"],
+    "chocolatey": ["rustdesk"],
     "exe": ["rustdesk.exe"],
     "uninstallDisplayName": ["^RustDesk"],
     "pathExists": [
@@ -19,6 +21,20 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\RustDesk\\config\\RustDesk2.toml" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "note": "Volunteers maintain the Chocolatey package, not the maker.",
+      "install": { "ref": "rustdesk", "driver": "chocolatey" }
+    },
+    "linux": {
+      "class": "lossy",
+      "note": "This computer cannot be reached while the program is closed, unattended or at the login screen.",
+      "install": { "ref": "com.rustdesk.RustDesk", "driver": "flatpak" },
+      "equivalents": { "pacman": ["rustdesk"] }
+    }
+  },
 
   "restore": [],
 

@@ -26,8 +26,12 @@ const (
 	CopyUnknown = "unknown" // the Flatpak apps are not known, so neither is the copy in use
 )
 
-// xdgConfig starts a path in the person's configuration directory.
-const xdgConfig = "${xdg.config}/"
+// xdgConfig and xdgData start a path in the person's configuration directory and data
+// directory.
+const (
+	xdgConfig = "${xdg.config}/"
+	xdgData   = "${xdg.data}/"
+)
 
 // placement is where one copy of an app keeps one target.
 type placement struct {
@@ -36,12 +40,12 @@ type placement struct {
 	since  string // the first version of the app that reads the file
 	module *modules.Module
 	nix    bool // the file of the app's Nix package
+	// personal is a file outside of a Flatpak on Linux.
+	personal bool
 }
 
 // placements lists where the copies of an app keep target: as the module
-// declares it, and for a file inside a Flatpak's configuration directory also in
-// the person's. Flatpak gives an app its own directory as XDG_CONFIG_HOME, so
-// the path below it is the same for every copy.
+// declares it, and for a file inside a Flatpak's own folder also in the person's.
 func placements(m *modules.Module, platform string, target modules.SettingTarget) []placement {
 	declared := placement{target: target, older: m.PortableSettingsOlderFiles[target.File], since: m.PortableSettingsSince, module: m}
 	if target.Format == "xdg-default" {
@@ -55,7 +59,7 @@ func placements(m *modules.Module, platform string, target modules.SettingTarget
 		return []placement{declared}
 	}
 	personal := declared
-	personal.target.File = file
+	personal.target.File, personal.personal = file, true
 	if older, _, ok := personalFile(personal.older.File); ok {
 		personal.older.File = older
 	}
@@ -65,23 +69,30 @@ func placements(m *modules.Module, platform string, target modules.SettingTarget
 	return []placement{personal}
 }
 
-// personalFile gives a declared Linux file its path in the person's
-// configuration directory, and says whether the module declared it inside a
-// Flatpak's.
+// personalFile gives a declared Linux file its path outside of a Flatpak, and says
+// whether the module declared it inside a Flatpak's folder. Flatpak gives an app its own
+// config and data as XDG_CONFIG_HOME and XDG_DATA_HOME, and a persisted dot folder in
+// place of the one in HOME. So the path below them is the same for every copy.
 func personalFile(file string) (path string, inFlatpak, ok bool) {
 	if rest, found := strings.CutPrefix(file, ".config/"); found {
 		return xdgConfig + rest, false, true
 	}
-	if app, found := strings.CutPrefix(file, ".var/app/"); found {
-		if _, rest, found := strings.Cut(app, "/config/"); found {
+	if _, inside, found := strings.Cut(strings.TrimPrefix(file, ".var/app/"), "/"); found && strings.HasPrefix(file, ".var/app/") {
+		if rest, found := strings.CutPrefix(inside, "config/"); found {
 			return xdgConfig + rest, true, true
+		}
+		if rest, found := strings.CutPrefix(inside, "data/"); found {
+			return xdgData + rest, true, true
+		}
+		if strings.HasPrefix(inside, ".") {
+			return inside, true, true
 		}
 	}
 	return "", false, false
 }
 
 // PersonalPath gives the file that a copy of an app reads outside of a Flatpak in
-// place of file, a path below HOME inside a Flatpak's configuration directory.
+// place of file or folder, a path below HOME inside a Flatpak's own folder.
 func PersonalPath(home, file string) (string, bool) {
 	file, inFlatpak, _ := personalFile(file)
 	if !inFlatpak {
@@ -158,15 +169,15 @@ func isFlatpak(app manifest.App) bool {
 }
 
 // locate splits a target's file into a directory that exists and a path below
-// it. The engine's one XDG resolver finds the configuration directory, so an
-// absolute XDG_CONFIG_HOME outside HOME works and a relative one is ignored, as
+// it. The engine's one XDG resolver finds the directory, so an absolute
+// XDG_CONFIG_HOME outside HOME works and a relative one is ignored, as
 // the XDG Base Directory specification requires.
 func locate(home, file string) (base, name string, err error) {
-	rest, personal := strings.CutPrefix(file, xdgConfig)
-	if !personal {
+	root, rest, personal := strings.Cut(file, "/")
+	if !personal || !strings.HasPrefix(root, "${") {
 		return home, file, nil
 	}
-	root, err := config.ResolveEnginePath(strings.TrimSuffix(xdgConfig, "/"), xdgEnvironment(home))
+	root, err = config.ResolveEnginePath(root, xdgEnvironment(home))
 	if err != nil {
 		return "", "", err
 	}
@@ -178,10 +189,16 @@ func locate(home, file string) (base, name string, err error) {
 	return root, rest, nil
 }
 
+// inXDG reports a file in the person's configuration or data directory, which the
+// environment can move.
+func inXDG(file string) bool {
+	return strings.HasPrefix(file, xdgConfig) || strings.HasPrefix(file, xdgData)
+}
+
 // bindingFor identifies the file and key that a change was made to. A record
 // keeps it, so that an undo writes only where the apply did.
 func bindingFor(home string, target modules.SettingTarget) string {
-	if strings.HasPrefix(target.File, xdgConfig) {
+	if inXDG(target.File) {
 		base, name, _ := locate(home, target.File)
 		target.File = filepath.Join(base, filepath.FromSlash(name))
 	}
@@ -215,7 +232,7 @@ func (p placement) waits(home string) (bool, error) {
 // real app has shown that LibreOffice and Krita take a file that Endstate made only
 // for a distribution's package. A Nix package has the same file and no such run.
 func (p placement) needsStart() bool {
-	return p.target.AppMakesFile() && (p.nix || !strings.HasPrefix(p.target.File, xdgConfig))
+	return p.target.AppMakesFile() && (p.nix || !p.personal)
 }
 
 // readBy reports whether version of the app reads p's file. An unknown version

@@ -216,13 +216,66 @@ func TestRollbackAcceptsOnlyDeterministicDirectoryCommitPrefixes(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeTestFile(t, filepath.Join(target, "a-change.txt"), "desired")
-		if _, err := rollbackTransactionAction(context.Background(), intent.Actions()[0], nil, false); err != nil {
+		if _, err := rollbackTransactionAction(context.Background(), intent.Actions()[0], nil, false, true); err != nil {
 			t.Fatalf("rollback valid commit prefix: %v", err)
 		}
 		assertTestFile(t, filepath.Join(target, "a-change.txt"), "prior")
 		assertTestFile(t, filepath.Join(target, "untouched.txt"), "keep")
 		if _, err := os.Lstat(filepath.Join(target, "z-added.txt")); !os.IsNotExist(err) {
 			t.Fatalf("uncommitted later path exists: %v", err)
+		}
+	})
+
+	// Another program can hold a file open that the restore did not change, so the rollback must
+	// not write it.
+	t.Run("unchanged file is not written again", func(t *testing.T) {
+		transactionRoot := t.TempDir()
+		source, target := filepath.Join(t.TempDir(), "source"), filepath.Join(t.TempDir(), "target")
+		changed, unchanged := filepath.Join(target, "a.txt"), filepath.Join(target, "busy", "one.txt")
+		writeTestFile(t, changed, "prior")
+		writeTestFile(t, unchanged, "prior")
+		writeTestFile(t, filepath.Join(source, "a.txt"), "desired")
+		writeTestFile(t, filepath.Join(source, "busy", "two.txt"), "desired")
+		before, err := os.Stat(unchanged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := PrepareSnapshots(context.Background(), SnapshotRequest{
+			Set: &MaterializedSet{Actions: []Action{{
+				Kind: ActionCopy, Strategy: "copy", Source: source, Target: target,
+				SourceIsDirectory: true, SnapshotRequired: true,
+			}}},
+			TransactionRoot: transactionRoot,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		intent, err := PersistJournalIntent(context.Background(), JournalIntentRequest{
+			Prepared: prepared, TransactionRoot: transactionRoot, Lineage: testJournalLineage(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		primary := errors.New("force rollback")
+		executor := NewTransactionExecutor()
+		executor.checkpoint = func(_ context.Context, phase transactionPhase, _ int, _ string) error {
+			if phase == transactionPhaseBeforeCommittedMarker {
+				return primary
+			}
+			return nil
+		}
+		result, err := executor.Execute(context.Background(), TransactionRequest{Prepared: prepared, Intent: intent})
+		assertPrimaryCause(t, result, err, primary)
+		if result.Status() != TransactionRolledBack {
+			t.Fatalf("status = %q, %v", result.Status(), result.RollbackError())
+		}
+		assertTestFile(t, changed, "prior")
+		assertTestFile(t, unchanged, "prior")
+		if after, err := os.Stat(unchanged); err != nil || !os.SameFile(before, after) {
+			t.Errorf("the unchanged file was written again: %v", err)
+		}
+		if _, err := os.Lstat(filepath.Join(target, "busy", "two.txt")); !os.IsNotExist(err) {
+			t.Errorf("the new file stays: %v", err)
 		}
 	})
 

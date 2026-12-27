@@ -10,7 +10,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["TheCodeBlocksTeam.CodeBlocks"],
+    "winget": ["CodeBlocks.CodeBlocks", "CodeBlocks.CodeBlocks.MinGW"],
     "exe": ["codeblocks.exe"],
     "uninstallDisplayName": ["^Code::Blocks"]
   },
@@ -18,6 +18,19 @@
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\CodeBlocks\\codeblocks.exe" }
   ],
+
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "CodeBlocks.CodeBlocks", "driver": "winget" }
+    },
+    "linux": {
+      "class": "exact",
+      "note": "The Flatpak cannot start the tools installed on your system.",
+      "install": { "ref": "org.codeblocks.codeblocks", "driver": "flatpak" },
+      "equivalents": { "apt": ["codeblocks"], "dnf": ["codeblocks"], "pacman": ["codeblocks"] }
+    }
+  },
 
   "restore": [
     {

@@ -222,6 +222,10 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			if consent.StructuredEvents {
 				diagnostic = &installerDiagnosticBuffer{}
 				bs.ConfigureInstallerIO(os.Stdin, diagnostic, diagnostic)
+			} else if len(setup.Undo) > 0 {
+				// The password comes next, and what it allows stays after this run.
+				fmt.Fprintf(os.Stderr, "The setup happens once on this computer.%s To take this right back later, type:\n\n  %s\n\n",
+					lastingRight(setup), strings.Join(setup.Undo, "\n  "))
 			}
 			o := bs.Provision([]bootstrap.Backend{b})[b] // each backend remains independent
 			available[b] = o.Available()
@@ -234,7 +238,7 @@ func realEnsureBackends(needed []bootstrap.Backend, mutating bool, consent Conse
 			}
 			// Only a setup that broke is a defect. A closed window, which KDE
 			// reports as a refusal, and a waiting update are answers.
-			broke := failure == bootstrap.SetupFailed || failure == bootstrap.SetupSourcesUnavailable
+			broke := failure == bootstrap.SetupFailed || failure == bootstrap.SetupUnsupported || failure == bootstrap.SetupSourcesUnavailable
 			if diagnostic != nil && broke {
 				structuredDetail := &installerDiagnosticBuffer{}
 				if provisionErr := bs.ProvisionError(b); provisionErr != nil {

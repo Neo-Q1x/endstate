@@ -12,6 +12,7 @@
 package realizer
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -266,6 +267,21 @@ type Realizer interface {
 	Realize(toAdd []Installable) (Result, error)
 }
 
+// TimedReader is an OPTIONAL realizer capability: reading the installed set with
+// an end. When ctx ends, it ends the backend's processes and returns the error of ctx.
+type TimedReader interface {
+	CurrentWithin(ctx context.Context) (Set, error)
+}
+
+// Current reads the installed set of r, and only until the deadline of ctx if it has one.
+func Current(ctx context.Context, r Realizer) (Set, error) {
+	timed, ok := r.(TimedReader)
+	if _, limited := ctx.Deadline(); !ok || !limited {
+		return r.Current()
+	}
+	return timed.CurrentWithin(ctx)
+}
+
 // Pruner is an OPTIONAL realizer capability: whole-set convergence by removing
 // installed-but-undeclared elements ("drift") from the engine-managed set. It is
 // discovered by type-assertion on a Realizer (like the rollback capability), so
@@ -296,11 +312,13 @@ type AvailabilityChecker interface {
 const ReasonSourceUnreadable = "source_unreadable"
 
 // Unavailability is why a backend cannot realize an installable. Source and Cause
-// belong to ReasonSourceUnreadable: the package source, and what the backend said.
+// belong to ReasonSourceUnreadable: the package source, and what the backend said. Offline
+// says that the backend reached no server.
 type Unavailability struct {
-	Reason string
-	Source string
-	Cause  string
+	Reason  string
+	Source  string
+	Cause   string
+	Offline bool
 }
 
 // HomeActivator is an OPTIONAL realizer capability: activating a declared

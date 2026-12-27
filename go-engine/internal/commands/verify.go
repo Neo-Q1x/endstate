@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/events"
@@ -68,6 +69,9 @@ type VerifyFlags struct {
 	// restoredRegistryValues holds the registry-set values that the same run
 	// restored. Only rebuild sets it; a standalone verify restored nothing.
 	restoredRegistryValues []registryValueIdentity
+	// waitingFolders are the folders that an app makes at a first start for which the
+	// same run waits. Only rebuild sets them.
+	waitingFolders []waitingFolder
 	// sideLanes carries the Linux Flatpak lane and host-provided apps.
 	sideLanes sideLanes
 	// nixUnavailable is set when the pre-step found no working Nix.
@@ -93,6 +97,7 @@ type VerifyResult struct {
 	Summary  VerifySummary     `json:"summary"`
 	Results  []VerifyItem      `json:"results"`
 	Warnings []CommandWarning  `json:"warnings,omitempty"`
+	flags    *VerifyFlags      // as the person gave them, for the commands of the text
 }
 
 // VerifyManifestRef identifies the manifest that was verified.
@@ -151,7 +156,15 @@ var runVerifierFn = verifier.RunVerifyWithValidation
 // reflects whether the command ran and produced a valid result (it is false only
 // for a non-nil *envelope.Error, e.g. infrastructure/command errors); per-item
 // outcomes live in summary.fail and each result's status/reason.
-func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
+func RunVerify(flags VerifyFlags) (interface{}, *envelope.Error) {
+	result, err := runVerify(flags)
+	if v, ok := result.(*VerifyResult); ok && v != nil {
+		v.flags = &flags
+	}
+	return result, err
+}
+
+func runVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	// Build a run-scoped emitter. Streaming is enabled only when --events jsonl
 	// was passed. The emitter is a no-op when disabled, so no guard is needed.
 	runID := buildRunID("verify")
@@ -169,14 +182,23 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 		return nil, validationErr
 	}
 	if !flags.includesNamed {
-		outside := outsideIncludes(mf)
+		outside := aboutTheSave(mf)
 		defer func() { appendCommandWarnings(result, outside) }()
 	}
 	leaveOutHomeManager(mf, flags.RestoreFilter)
+	if !flags.includesNamed && !flags.NoRestore {
+		defer func() { appendCommandWarnings(result, outsideHomeFiles(mf, placementGOOS())) }()
+	}
+	release, busy := usePackageManagers(emitter, "verify")
+	if busy != nil {
+		return nil, busy
+	}
+	defer release()
 
 	// --- 1b. The module catalog and the rows of modules without a package (non-fatal) ---
 	repoRoot := resolveRepoRootFn()
 	placementCatalog := placementCatalogOf(mf, flags.Choices, repoRoot, placementGOOS())
+	takeSaved(mf, placementCatalog, placementGOOS(), newRestoreEntryOwners(placementCatalog, flags.Manifest, ""))
 	wholeCatalog := placementCatalog
 	if wholeCatalog == nil && (flags.Only != "" || flags.RestoreFilter != "") {
 		wholeCatalog = hostCatalog(nil, repoRoot) // the lists name modules, also those of another system
@@ -341,6 +363,7 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 				installed = br.Installed
 				displayName = br.DisplayName
 				installedVersion = br.Version
+				detectErr = br.Err
 			}
 		} else if sourceDriver, ok := route.drv.(driver.SourceDriver); ok && route.source != "" {
 			installed, displayName, detectErr = sourceDriver.DetectSource(ref, route.source)
@@ -386,25 +409,11 @@ func RunVerify(flags VerifyFlags) (result interface{}, envErr *envelope.Error) {
 	}
 
 	// --- 4. Run manifest verify entries through verifier dispatcher ---
-	verifyEntries, notChecked := scopeVerifies(mf.Verify, flags)
-	if len(verifyEntries) > 0 {
-		verifyResults, verifyErr := runVerifierFn(verifyEntries, currentValidationMode)
-		if verifyErr != nil {
-			return nil, validationRuntimeIsolationFailure("verify.execution", "verifier", verifyErr)
-		}
-		for _, vr := range verifyResults {
-			item := VerifyItem{
-				Type:    vr.Type,
-				Status:  "fail",
-				Message: vr.Message,
-			}
-			if vr.Pass {
-				item.Status = "pass"
-			}
-			results = append(results, item)
-		}
+	manifestResults, verifyErr := manifestVerifies(mf.Verify, flags)
+	if verifyErr != nil {
+		return nil, verifyErr
 	}
-	results = append(results, notChecked...)
+	results = append(results, manifestResults...)
 
 	configResults, configErr := verifyCapturedConfigurations(flags, mf, emitter)
 	if configErr != nil {
@@ -480,7 +489,7 @@ func loadManifestFor(path, host string) (*manifest.Manifest, *envelope.Error) {
 	// Capture bundles are valid baselines anywhere the shared command loader is
 	// used, while authored manifest files retain their ordinary validation.
 	mf, err := manifest.LoadManifestOrBundle(path)
-	return finishManifestLoad(path, host, mf, err)
+	return finishManifestLoad(path, host, bundle.IsBundle(path), mf, err)
 }
 
 // loadValidationCommandManifest is reserved for the rebuild/verify validation
@@ -510,17 +519,55 @@ func loadCommandInput(path string, bundleOS *string) (*manifest.Manifest, *envel
 	} else {
 		mf, err = manifest.LoadManifestOrBundle(path)
 	}
-	return finishManifestLoad(path, placementGOOS(), mf, err)
+	return finishManifestLoad(path, placementGOOS(), bundleOS != nil || bundle.IsBundle(path), mf, err)
 }
 
-func finishManifestLoad(path, host string, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
+// saveNotUnpacked gives the error for a person when a save is damaged or over the limits, when two of its
+// entries are one file that Endstate reads, or when this computer has no room for it or for one of its
+// names, and nil for any other err.
+func saveNotUnpacked(path string, err error) *envelope.Error {
+	refused := (*bundle.NameError)(nil)
+	switch {
+	case errors.As(err, &refused):
+		other := "a shorter name"
+		if refused.Reason == bundle.NameNotOnWindows {
+			other = "another name"
+		}
+		return envelope.NewError(envelope.ErrInternalError, refused.Error()).
+			WithDetail(map[string]string{"path": path, "reason": refused.Reason, "name": refused.Name}).
+			WithRemediation("Give the file " + other + " on the computer where the save was made, and save it again.")
+	case errors.Is(err, bundle.ErrNoSpace):
+		return envelope.NewError(envelope.ErrInternalError, "There is not enough free space to unpack this save.").
+			WithDetail(map[string]string{"path": path, "reason": "not_enough_space", "error": err.Error()}).
+			WithRemediation("Free some space on the disk with the folder " + bundle.UnpackPlace() + ", then try again.")
+	case errors.Is(err, manifest.ErrBundleDamaged):
+		return envelope.NewError(envelope.ErrManifestParseError, "Endstate cannot read this save.").
+			WithDetail(map[string]string{"path": path, "error": err.Error()}).
+			WithRemediation("Use another copy of the save, or make a new one.")
+	case errors.Is(err, manifest.ErrBundleEntries):
+		return envelope.NewError(envelope.ErrManifestValidationError,
+			"The setup file holds two entries for its manifest or for its metadata.").
+			WithDetail(map[string]string{"path": path, "error": err.Error()}).
+			WithRemediation("Create the setup file again, so that it holds one of each.")
+	}
+	return nil
+}
+
+// finishManifestLoad gives the setup, or why it cannot be read. save says that it comes from an archive:
+// a person does not write that one, so the advice is about the save and not about its text.
+func finishManifestLoad(path, host string, save bool, mf *manifest.Manifest, err error) (*manifest.Manifest, *envelope.Error) {
 	if err != nil {
-		if errors.Is(err, manifest.ErrBundleEntries) {
-			return nil, envelope.NewError(
-				envelope.ErrManifestValidationError,
-				"The setup file holds two entries for its manifest or for its metadata, or a name of only dots and spaces.",
-			).WithDetail(map[string]string{"path": path, "error": err.Error()}).
-				WithRemediation("Create the setup file again, so that it holds one of each and no such name.")
+		if refused := saveNotUnpacked(path, err); refused != nil {
+			return nil, refused
+		}
+		if save {
+			code := envelope.ErrManifestParseError
+			if errors.Is(err, manifest.ErrValidation) {
+				code = envelope.ErrManifestValidationError
+			}
+			return nil, envelope.NewError(code, "Endstate cannot read this save.").
+				WithDetail(map[string]string{"path": path, "error": err.Error()}).
+				WithRemediation("Use another copy of the save, or make a new one.")
 		}
 		if errors.Is(err, manifest.ErrValidation) {
 			return nil, envelope.NewError(

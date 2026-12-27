@@ -178,7 +178,7 @@ func TargetText(goos string, declared RestoreDef) string {
 	if kind != "registry-import" && kind != "registry-set" && kind != "delete-glob" {
 		kind = "file" // how a file is written makes no difference
 	}
-	place := targetPlace(declared.Target)
+	place := TargetPlace(declared.Target)
 	if goos != PlatformLinux || kind == "registry-import" {
 		place = strings.ToLower(place)
 	}
@@ -191,10 +191,11 @@ var targetRoots = map[string]string{
 	"~": "~", "${home}": "~", "%userprofile%": "~",
 	"%appdata%": "~/AppData/Roaming", "${windows.appdata}": "~/AppData/Roaming",
 	"%localappdata%": "~/AppData/Local", "${windows.localappdata}": "~/AppData/Local",
-	"${xdg.config}": "~/.config",
+	"${xdg.config}": "~/.config", "${xdg.data}": "~/.local/share",
 }
 
-func targetPlace(target string) string {
+// TargetPlace gives one spelling to the folders of a person in a target, and "/" between its names.
+func TargetPlace(target string) string {
 	root, rest, _ := strings.Cut(strings.ReplaceAll(target, `\`, "/"), "/")
 	if known, ok := targetRoots[strings.ToLower(root)]; ok {
 		root = known
@@ -229,7 +230,7 @@ func (f FormerTarget) Check() error {
 		}
 		return nil // one named value, not what is below the key
 	}
-	place := targetPlace(declared)
+	place := TargetPlace(declared)
 	root, rest, _ := strings.Cut(place, "/")
 	wanted := []string{"~", "%programdata%"}
 	if f.Type == "registry-import" {

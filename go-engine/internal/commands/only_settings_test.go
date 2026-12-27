@@ -49,13 +49,60 @@ func leftOut(t *testing.T, warnings []CommandWarning) (ids []string) {
 		if w.Code != WarningOnlySettingsLeftOut {
 			continue
 		}
-		if w.ModuleID != "" && (!strings.Contains(w.Message, "Add "+w.ModuleID+" to --only") || !strings.Contains(w.Message, "Example ")) {
+		// An app shows the message word for word to people who never see a command line.
+		if !strings.HasPrefix(w.Message, "This run ") || !strings.Contains(w.Message, "in the setup") || strings.Contains(w.Message, "--") || strings.Contains(w.Message, manifestEntriesWord) {
+			t.Errorf("the message is not in plain words: %+v", w)
+		}
+		if w.ModuleID != "" && (!strings.Contains(w.TerminalHint, "Add "+w.ModuleID+" to --only") || !strings.Contains(w.Message, "Example ")) ||
+			w.ModuleID == "" && !strings.Contains(w.TerminalHint, manifestEntriesWord+" in --restore-filter") {
 			t.Errorf("the warning does not say how to bring the settings: %+v", w)
 		}
 		ids = append(ids, w.ModuleID)
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+func TestSettingsLeftOutAreSaidInPlainWords(t *testing.T) {
+	mf := &manifest.Manifest{HomeManager: &manifest.HomeManagerConfig{}, ConfigCaptures: []manifest.ConfigCapture{{ModuleID: "desktop.clock"}}}
+	own := []manifest.RestoreEntry{{Type: "copy", Source: "./a", Target: "~/.a"}, {Type: "copy", Source: "./b", Target: "~/.b"}}
+	for entries, count := range map[int]string{1: "1 other setting ", 2: "2 other settings "} {
+		chosen := onlySettings{modules: map[string]bool{}, catalog: map[string]*modules.Module{"desktop.clock": {ID: "desktop.clock", DisplayName: "Example clock"}}}
+		chosen.leftOut(mf, own[:entries], map[string][]string{}, false)
+		if len(leftOut(t, chosen.warnings)) != 3 {
+			t.Fatalf("warnings = %+v, want one for the module, the entries and Home Manager", chosen.warnings)
+		}
+		if !strings.Contains(chosen.warnings[1].Message, count) {
+			t.Errorf("message = %q, want %q", chosen.warnings[1].Message, count)
+		}
+		if one := strings.HasSuffix(chosen.warnings[1].Message, " It stays in the setup, and you can copy it from there yourself.") && strings.HasSuffix(chosen.warnings[1].TerminalHint, "to bring it too."); one != (entries == 1) {
+			t.Errorf("%d settings: %+v", entries, chosen.warnings[1])
+		}
+	}
+	// A setting counts only when the setup has it. One from elsewhere on the computer counts too.
+	folder := t.TempDir()
+	writeTree(t, folder, map[string]string{"a": "saved"})
+	entries := append(own[:2:2], manifest.RestoreEntry{Type: "copy", Source: filepath.Join(t.TempDir(), "c"), Target: "~/.c"})
+	chosen := onlySettings{modules: map[string]bool{}, owners: newRestoreEntryOwners(map[string]*modules.Module{}, filepath.Join(folder, "setup.jsonc"), "")}
+	chosen.leftOut(&manifest.Manifest{}, entries, map[string][]string{}, false)
+	if len(chosen.warnings) != 1 || !strings.Contains(chosen.warnings[0].Message, "2 other settings ") ||
+		!strings.HasSuffix(chosen.warnings[0].Message, "they belong to. 1 of them stays in the setup, and you can copy it from there yourself.") {
+		t.Errorf("warnings = %+v, want one that counts a and c, of which only a is in the setup", chosen.warnings)
+	}
+	// Nothing stays in the setup of what is not there.
+	away := map[string]manifest.RestoreEntry{"elsewhere": entries[2], "only deletes": {Type: "delete-glob", Target: "~/.d", Pattern: "*.tmp"}}
+	outside := filepath.Join(t.TempDir(), "e")
+	putFile(t, outside, "elsewhere")
+	if err := os.Symlink(outside, filepath.Join(folder, "e")); err == nil { // Windows allows a link only to some users
+		away["a link out of the setup"] = manifest.RestoreEntry{Type: "copy", Source: "./e", Target: "~/.e"}
+	}
+	for name, entry := range away {
+		chosen := onlySettings{modules: map[string]bool{}, owners: chosen.owners}
+		chosen.leftOut(&manifest.Manifest{}, []manifest.RestoreEntry{entry}, map[string][]string{}, false)
+		if len(chosen.warnings) != 1 || !strings.HasSuffix(chosen.warnings[0].Message, "Endstate does not know which app it belongs to.") {
+			t.Errorf("%s: warnings = %+v, want one that promises nothing", name, chosen.warnings)
+		}
+	}
 }
 
 // The invariant of --only for settings: a run writes the files of exactly the modules

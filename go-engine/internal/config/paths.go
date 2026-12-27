@@ -4,10 +4,12 @@
 package config
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 )
 
 // ResolveRepoRoot returns the absolute path to the Endstate repo root.
@@ -42,7 +44,11 @@ func resolveRepoRoot() (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	return rootOf(exe)
+}
 
+// rootOf is the root that the engine exe finds without ENDSTATE_ROOT.
+func rootOf(exe string) (root string, installed bool) {
 	start := filepath.Dir(exe)
 
 	if root := walkUpFor(start, func(dir string) bool {
@@ -61,7 +67,7 @@ func resolveRepoRoot() (string, bool) {
 	// still win and existing behaviour is unchanged. Without this step a
 	// PATH-invoked binary resolves no root at all, and capture silently emits an
 	// app-list-only manifest with none of the config modules that are the point.
-	root := walkUpFor(start, hasInstalledCatalog)
+	root = walkUpFor(start, hasInstalledCatalog)
 	return root, root != ""
 }
 
@@ -112,11 +118,31 @@ func DefaultStateRoot() string {
 	return resolveStateRoot("", "")
 }
 
+// StateRootOfRun is the state root of `exe schedule run --root <root>` as a native scheduler starts it. An
+// engine alone, without a catalog, has the root "".
+func StateRootOfRun(exe, root string) string {
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	if own, installed := rootOf(exe); root == "" || filepath.Clean(root) == own {
+		if state := stateRootOfEngine(own, installed, ""); state != "" {
+			return state
+		}
+	}
+	return filepath.Join(root, "state")
+}
+
 func resolveStateRoot(override, xdgStateHome string) string {
 	if override != "" {
 		return override
 	}
-	if root, installed := resolveRepoRoot(); root != "" && (!installed || runtime.GOOS == "windows") {
+	root, installed := resolveRepoRoot()
+	return stateRootOfEngine(root, installed, xdgStateHome)
+}
+
+// stateRootOfEngine is the state root of an engine that found root by itself, or found none.
+func stateRootOfEngine(root string, installed bool, xdgStateHome string) string {
+	if root != "" && (!installed || runtime.GOOS == "windows") {
 		return filepath.Join(root, "state")
 	}
 	home, err := os.UserHomeDir()
@@ -182,14 +208,73 @@ var windowsEnvVarPattern = regexp.MustCompile(`%([^%]+)%`)
 // the corresponding environment variable. Unknown variables are left as-is
 // (matching cmd.exe behaviour).
 func ExpandWindowsEnvVars(s string) string {
-	return windowsEnvVarPattern.ReplaceAllStringFunc(s, func(match string) string {
-		// Strip the surrounding percent signs.
-		name := match[1 : len(match)-1]
-		if val, ok := os.LookupEnv(name); ok {
-			return val
+	return expandWindowsEnvVarsWith(s, os.LookupEnv, func(text string) string { return text })
+}
+
+// expandWindowsEnvVarsWith puts lookup(name) for each variable that lookup has, and between(t) for each
+// text t before, between and after these variables.
+func expandWindowsEnvVarsWith(s string, lookup func(name string) (string, bool), between func(string) string) string {
+	var expanded strings.Builder
+	done := 0
+	for _, at := range windowsEnvVarPattern.FindAllStringIndex(s, -1) {
+		if value, ok := lookup(s[at[0]+1 : at[1]-1]); ok {
+			expanded.WriteString(between(s[done:at[0]]))
+			expanded.WriteString(value)
+			done = at[1]
 		}
-		return match
+	}
+	expanded.WriteString(between(s[done:]))
+	return expanded.String()
+}
+
+// ExpandVariables replaces $VAR and ${VAR} in s, and on Windows %VAR% too. It reads s once: a value is
+// text, whatever it holds, so what it gives is not to be expanded again.
+func ExpandVariables(s string) string {
+	return expandVariablesFor(runtime.GOOS, s, os.LookupEnv)
+}
+
+// expandVariablesFor is ExpandVariables for the given OS, with the values of lookup.
+func expandVariablesFor(goos, s string, lookup func(name string) (string, bool)) string {
+	dollar := func(text string) string {
+		return Expand(text, func(name string) string {
+			value, _ := lookup(name)
+			return value
+		})
+	}
+	if goos == "windows" {
+		return expandWindowsEnvVarsWith(s, lookup, dollar)
+	}
+	return dollar(s)
+}
+
+// LiteralPattern gives the pattern that matches only text.
+func LiteralPattern(text string) string {
+	return strings.NewReplacer("[", "[[]", "*", "[*]", "?", "[?]").Replace(text)
+}
+
+// ExpandPattern expands the variables of a pattern for file names: an engine coordinate at its
+// start, the environment variables as a path has them, and "~/". The values are literal text, so
+// it writes a "[", "*" or "?" in them as a class of one character. It gives "" for a coordinate
+// that this computer does not have.
+func ExpandPattern(pattern string) string {
+	literal := LiteralPattern
+	if coordinate, suffix, ok := SplitEnginePath(pattern); ok {
+		root, err := ResolveHostEnginePath(coordinate)
+		if err != nil {
+			return ""
+		}
+		return literal(root) + suffix
+	}
+	pattern = expandVariablesFor(runtime.GOOS, pattern, func(name string) (string, bool) {
+		value, found := os.LookupEnv(name)
+		return literal(value), found
 	})
+	if strings.HasPrefix(pattern, "~/") || strings.HasPrefix(pattern, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			pattern = filepath.Join(literal(home), pattern[2:])
+		}
+	}
+	return pattern
 }
 
 // ExpandEnvVars expands environment-variable references in s using the host
@@ -205,5 +290,81 @@ func expandEnvVarsFor(goos, s string) string {
 	if goos == "windows" {
 		return ExpandWindowsEnvVars(s)
 	}
-	return os.ExpandEnv(s)
+	return Expand(s, os.Getenv)
+}
+
+// ExpandPath expands the variables in a path of a restore entry: %VAR% on Windows, and $VAR and ${VAR} on
+// each system. Of the forms with "~" it expands only the home folder of the current user, so that
+// "~alice" is not read against the wrong home.
+func ExpandPath(p string) string {
+	expanded, _ := ExpandPathWithin(p, math.MaxInt)
+	return expanded
+}
+
+// ExpandPathWithin is ExpandPath for a path of at most limit bytes. It says false for a longer one, and
+// stops before it builds that text.
+func ExpandPathWithin(p string, limit int) (string, bool) {
+	values := valueLimit{limit}
+	expanded := expandVariablesFor(runtime.GOOS, p, values.lookup)
+	if expanded == "~" || strings.HasPrefix(expanded, "~/") || strings.HasPrefix(expanded, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			expanded = home + expanded[1:]
+		}
+	}
+	if values.left < 0 || len(expanded) > limit {
+		return "", false
+	}
+	return expanded, true
+}
+
+// ExpandEnvWithin expands $VAR and ${VAR} in a text of at most limit bytes, as ExpandPathWithin is ExpandPath.
+func ExpandEnvWithin(text string, limit int) (string, bool) {
+	values := valueLimit{limit}
+	expanded := Expand(text, func(name string) string {
+		value, _ := values.lookup(name)
+		return value
+	})
+	if values.left < 0 || len(expanded) > limit {
+		return "", false
+	}
+	return expanded, true
+}
+
+// valueLimit gives the values of variables until they are more than left bytes, and nothing after that. It
+// does not ask for another value then, because Windows gives a new copy each time.
+type valueLimit struct{ left int }
+
+func (l *valueLimit) lookup(name string) (string, bool) {
+	if l.left < 0 {
+		return "", false
+	}
+	value, found := os.LookupEnv(name)
+	if l.left -= len(value); l.left < 0 {
+		return "", false
+	}
+	return value, found
+}
+
+// UserDir returns the folder for the few files that every run of one user must find:
+// a run from the terminal, from the app and from the scheduler. Their environments
+// differ, so no setting moves it, not ENDSTATE_STATE_ROOT and no XDG variable.
+//
+// Returns an empty string if the home folder is unknown.
+func UserDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return userDirFor(runtime.GOOS, home, os.Getenv("LOCALAPPDATA"))
+}
+
+// userDirFor writes separators for the target OS, as stateRootFor does.
+func userDirFor(goos, home, localAppData string) string {
+	if goos != "windows" {
+		return home + "/.local/share/endstate"
+	}
+	if localAppData == "" {
+		localAppData = home + `\AppData\Local`
+	}
+	return localAppData + `\Endstate`
 }

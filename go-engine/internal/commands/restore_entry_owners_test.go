@@ -260,10 +260,12 @@ func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
     { "type": "copy", "source": "./configs/demo/old", "target": "$ENDSTATE_TEST_CONFIG/demo/old", "fromModule": "apps.demo", "optional": true },
     { "type": "copy", "source": "./configs/demo/older", "target": "$ENDSTATE_TEST_CONFIG/demo/older", "fromModule": "apps.demo", "optional": true },
     { "type": "copy", "source": "./configs/other/b", "target": "$ENDSTATE_TEST_CONFIG/other/b", "fromModule": "apps.other", "optional": true },
-    { "type": "copy", "source": "./own/inline", "target": "$ENDSTATE_TEST_CONFIG/inline", "optional": true }
+    { "type": "copy", "source": "./own/inline", "target": "$ENDSTATE_TEST_CONFIG/inline", "optional": true },
+    { "type": "copy", "source": "./own/absent", "target": "$ENDSTATE_TEST_CONFIG/absent", "optional": true }
   ]
 }`)
-	const text = "This run does not restore 3 of the settings in the setup, because Endstate does not know them as settings of an app. The setup names apps.demo for them. They stay in the setup, and you can copy them from there yourself. On the command line, _manifest in --restore-filter restores them too."
+	writeTree(t, filepath.Dir(path), map[string]string{"configs/demo/a": "a", "configs/demo/old": "b", "configs/demo/older": "c", "configs/other/b": "d", "own/inline": "e"})
+	const text = "This run does not restore 3 of the settings in the setup, because Endstate does not know them as settings of an app. The setup names apps.demo for them. They stay in the setup, and you can copy them from there yourself."
 	for name, test := range map[string]struct {
 		filter  string
 		restore bool
@@ -281,6 +283,9 @@ func TestARestoreSaysWhichEntriesNeedTheReservedWord(t *testing.T) {
 					for _, warning := range warnings {
 						if warning.Code == WarningRestoreEntriesNotSelected {
 							got = append(got, warning.Message)
+							if warning.TerminalHint != "Add _manifest to --restore-filter to restore them too." {
+								t.Errorf("%s: hint = %q", command, warning.TerminalHint)
+							}
 						}
 					}
 					if !slices.Equal(got, test.want) {

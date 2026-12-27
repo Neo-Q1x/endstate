@@ -1,12 +1,152 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.cinema-4d",
-  "moduleRevision": "e6f0815705bf38fedfcc819c3ccf77f4f373b94f12def68073cfde886a5c4a73",
+  "moduleRevision": "4907847b3ee49d0795e3a19d4ff4166f7e92b0e5e63ab031b6961316a8ff360e",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-layouts-r21-0f5294729cb2",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-r21.jsonc",
+          "sha256": "69fdcdcbfbba82af270b9d6fa98fbab36896ea0448910037a830ff71f469c3f6"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "r21",
+          "fingerprint": "0f5294729cb24e3bdb1e61668afc18474d945a3f8e1de1738eb619772692e75c"
+        }
+      },
+      {
+        "id": "generation-layouts-r23-eb45d5d68c5b",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-r23.jsonc",
+          "sha256": "196ae0de58e19593e3cdbce2cf8c33a0fb8c5221294832af2594a138992a0ca9"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "r23",
+          "fingerprint": "eb45d5d68c5be1cf7ad444f9ed322fa659b08232b3d4812b85fe663912344cc4"
+        }
+      },
+      {
+        "id": "generation-layouts-r25-3b54bdcb92b3",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-r25.jsonc",
+          "sha256": "6e8dfadb3f30b4635b93e18e15eefe7b531998bb1903ea355761912a3f63c454"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "r25",
+          "fingerprint": "3b54bdcb92b341c5581263f4ce6a2167e571b901be60906532466acc72b3a98a"
+        }
+      },
+      {
+        "id": "generation-layouts-r26-d5d20a6e10eb",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-r26.jsonc",
+          "sha256": "ebea02b11ec0f7b3db26ea3006a95f466b1c9d77aca978b7eafb9dafd9c401e9"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "r26",
+          "fingerprint": "d5d20a6e10eb2948ab2142b970356e016365e13e861f5d3b2b836d92ce68ce02"
+        }
+      },
+      {
+        "id": "generation-layouts-y2023-6f0557f43824",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-y2023.jsonc",
+          "sha256": "214b2cbe91b1b0a273c830144c29aac7b656906a753f06182e36284fed73fa15"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "y2023",
+          "fingerprint": "6f0557f438240171870eace047a92b2272640baf15b5cdfdfa91da63fcd2e6f7"
+        }
+      },
+      {
+        "id": "generation-layouts-y2024-b376bcb81161",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-y2024.jsonc",
+          "sha256": "7208c27e1537fe0d3cea8c293a283ba409f4c082e1ff7cac3addc3b837239eff"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "y2024",
+          "fingerprint": "b376bcb811616a71ffe3020ee2fc1436cb311f868aaab7547c15ed974795b196"
+        }
+      },
+      {
+        "id": "generation-layouts-y2025-7c6830e815db",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-y2025.jsonc",
+          "sha256": "4e5608ad711bd47f8c96d9fd95bbf621d2b8fea27601b0928d592582a19b0011"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "y2025",
+          "fingerprint": "7c6830e815db4f1dc3accc7fdc609bf4cd47492adecd91b424a96d4cedfc2203"
+        }
+      },
+      {
+        "id": "generation-layouts-y2026-7dd7dccf909b",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-layouts-y2026.jsonc",
+          "sha256": "e9a983e91417c38117101757057e62aa1d20b8a640a870c6f65ff839ae9e1550"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "layouts",
+          "generationId": "y2026",
+          "fingerprint": "7dd7dccf909b9431da78e4700c6fe158f09db1fca7396e74bb86bf1b9ebb1910"
+        }
+      },
+      {
+        "id": "generation-scripts-g1-8d5cff53243e",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/cinema-4d/validation-fixtures/generation-scripts-g1.jsonc",
+          "sha256": "d515b1d4106a7d09d617433bcabbc6fc82283f78b1836c054fbf3f62b3af7fdc"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "scripts",
+          "generationId": "g1",
+          "fingerprint": "8d5cff53243e319e369c9fbe900cb82e6f15ad8bd0e583b50a44be430677aa17"
+        }
       }
     ]
   },

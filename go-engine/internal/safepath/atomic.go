@@ -11,13 +11,16 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Artexis10/endstate/go-engine/internal/checkpoint"
 )
 
 var ErrByteLimit = errors.New("regular file exceeds byte limit")
 
-var openAtomicCopySource = os.Open
+var openAtomicCopySource = openAny
 
 // TemporaryPrefix starts the name of each temporary file of this package.
 const TemporaryPrefix = ".endstate-write-"
@@ -25,6 +28,34 @@ const TemporaryPrefix = ".endstate-write-"
 // OwnedTemporaryPrefix starts the name of each temporary file that owner writes, so that a
 // later command can find the file of a write that was stopped.
 func OwnedTemporaryPrefix(owner string) string { return TemporaryPrefix + owner + "-" }
+
+// Mine is a pattern for os.CreateTemp and os.MkdirTemp that has this process in the name, so that a later
+// run can see that nobody needs the file any more.
+func Mine(prefix string) string { return prefix + strconv.Itoa(os.Getpid()) + "-*" }
+
+// MakerOf gives the process that made a file with a name of Mine or AtomicWriteFileFor, or 0.
+func MakerOf(name string, prefixes ...string) int {
+	for _, prefix := range prefixes {
+		if rest, ok := strings.CutPrefix(name, prefix); ok {
+			if id, _, ok := strings.Cut(rest, "-"); ok {
+				if maker, err := strconv.Atoi(id); err == nil && strconv.Itoa(maker) == id {
+					return maker
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// Insist repeats a change of a file for a moment: Windows refuses it while another run reads the file.
+func Insist(change func() error) error {
+	err := change()
+	for tries := 0; err != nil && tries < 50; tries++ {
+		time.Sleep(20 * time.Millisecond)
+		err = change()
+	}
+	return err
+}
 
 func AtomicWriteFile(destination string, data []byte, mode os.FileMode) error {
 	return atomicWriteFile(TemporaryPrefix, destination, data, mode)
@@ -38,6 +69,16 @@ func AtomicWriteFileFor(owner, destination string, data []byte, mode os.FileMode
 func atomicWriteFile(prefix, destination string, data []byte, mode os.FileMode) error {
 	return atomicWrite(prefix, destination, mode, func(file *os.File) error {
 		_, err := file.Write(data)
+		return err
+	})
+}
+
+// AtomicWriteFrom is AtomicWriteFile for the content that source gives, for a copy that can be made again. It
+// does not wait until the disk has the content. On a disk that refuses mode, the file is for its owner alone.
+func AtomicWriteFrom(destination string, source io.Reader, mode os.FileMode) error {
+	return writeThenRename(TemporaryPrefix, destination, func(file *os.File) error {
+		_ = file.Chmod(mode.Perm()) // the temporary file has 0600
+		_, err := io.Copy(file, source)
 		return err
 	})
 }
@@ -63,6 +104,74 @@ func atomicCopyFile(prefix, source, destination string, mode os.FileMode) error 
 		}
 		return verifyAtomicCopySource(source, openedInfo)
 	})
+}
+
+// ReadAtMost is os.ReadFile, but it stops with ErrByteLimit before it has read more than maxBytes+1.
+func ReadAtMost(path string, maxBytes int64) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return readAtMost(file, path, maxBytes)
+}
+
+func readAtMost(file *os.File, path string, maxBytes int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err == nil && int64(len(data)) > maxBytes {
+		err = fmt.Errorf("%s: %w", path, ErrByteLimit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// IsOrdinary says that a file is no folder, pipe, device or socket. A file that a cloud program keeps has an
+// irregular mode on Windows, and is an ordinary file.
+func IsOrdinary(info os.FileInfo) bool {
+	return info.Mode()&(os.ModeDir|os.ModeNamedPipe|os.ModeSocket|os.ModeDevice|os.ModeCharDevice) == 0
+}
+
+// ErrNotOrdinary is the error of OpenOrdinary for a pipe, a device, a socket or a folder. It is an
+// ErrUnsafePath too.
+var ErrNotOrdinary error = notOrdinary{}
+
+type notOrdinary struct{}
+
+func (notOrdinary) Error() string { return "is no ordinary file" }
+func (notOrdinary) Unwrap() error { return ErrUnsafePath }
+
+// OpenOrdinary opens an ordinary file to read. It follows links, and it asks the opened file and
+// not the path what it is, so anything else gives ErrNotOrdinary at once and no content.
+func OpenOrdinary(path string) (*os.File, os.FileInfo, error) {
+	file, err := openAny(path)
+	if err != nil {
+		// A socket, and a device without the right to it, cannot be opened to ask.
+		if info, statErr := os.Stat(path); statErr == nil && !IsOrdinary(info) {
+			return nil, nil, fmt.Errorf("%s %w", path, ErrNotOrdinary)
+		}
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err == nil && !IsOrdinary(info) {
+		err = fmt.Errorf("%s %w", path, ErrNotOrdinary)
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	return file, info, nil
+}
+
+// ReadOrdinaryFile is ReadAtMost for what OpenOrdinary opens.
+func ReadOrdinaryFile(path string, maxBytes int64) ([]byte, error) {
+	file, _, err := OpenOrdinary(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return readAtMost(file, path, maxBytes)
 }
 
 func ReadRegularFile(source string) ([]byte, os.FileMode, error) {
@@ -207,7 +316,20 @@ func AtomicRename(source, destination string) error {
 	return atomicReplace(source, destination)
 }
 
-func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.File) error) (resultErr error) {
+func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.File) error) error {
+	return writeThenRename(prefix, destination, func(temporary *os.File) error {
+		if err := temporary.Chmod(mode.Perm()); err != nil {
+			return err
+		}
+		if err := write(temporary); err != nil {
+			return err
+		}
+		return checkpoint.Flush(temporary.Sync)
+	})
+}
+
+// writeThenRename gives write a new file beside destination, which then takes its place.
+func writeThenRename(prefix, destination string, write func(*os.File) error) (resultErr error) {
 	temporary, err := os.CreateTemp(filepath.Dir(destination), prefix+"*")
 	if err != nil {
 		return err
@@ -219,13 +341,7 @@ func atomicWrite(prefix, destination string, mode os.FileMode, write func(*os.Fi
 			_ = os.Remove(temporaryPath)
 		}
 	}()
-	if err := temporary.Chmod(mode.Perm()); err != nil {
-		return err
-	}
 	if err := write(temporary); err != nil {
-		return err
-	}
-	if err := checkpoint.Flush(temporary.Sync); err != nil {
 		return err
 	}
 	if err := temporary.Close(); err != nil {

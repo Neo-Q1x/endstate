@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.dxo-photolab",
-  "moduleRevision": "d1e2ce8a0e50d06dc0c31d58f78b52d8dfe76364e53ff957c174914bb91663e7",
+  "moduleRevision": "06c397c544ab9f3e4b0fe79f8b2468e52e51e2f008084c041caf752ba6f093b7",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "install-v1",
+        "mode": "install-contract"
       }
     ]
   },

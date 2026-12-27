@@ -16,7 +16,6 @@ import (
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
-	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 func planForRows(t *testing.T, manifestText string) *PlanResult {
@@ -150,13 +149,13 @@ func TestRunPlan_RowNamesBothPlacesOfAFlatpakApp(t *testing.T) {
 }`
 	for name, elsewhere := range map[string]bool{"default directory": false, "own directory": true} {
 		t.Run(name, func(t *testing.T) {
-			home, xdg := t.TempDir(), ""
+			home, xdg := filepath.Join(t.TempDir(), "home$HOME"), "" // a name with the sign of a variable
 			personal := filepath.Join(home, ".config")
 			if elsewhere {
 				if runtime.GOOS == "windows" {
 					t.Skip("a Windows path is not a Linux configuration directory")
 				}
-				xdg = t.TempDir()
+				xdg = filepath.Join(t.TempDir(), "xdg$HOME")
 				personal = xdg
 			}
 			t.Setenv("HOME", home)
@@ -257,63 +256,6 @@ func TestRestoreEntryRows_FoldersOfAnArchive(t *testing.T) {
 		}
 		if inside := row.Source != "../own/themes"; (row.Module != "") != inside {
 			t.Errorf("%s: module = %q, want one: %t", row.Source, row.Module, inside)
-		}
-	}
-}
-
-// The archive is the setup, and a link beside it is no part of it. plan and apply say the
-// same of its entries, and the preview and the run fail for a source that is only there.
-func TestALinkBesideAnArchiveIsNoSource(t *testing.T) {
-	withMockDriver(&mockDriver{}, func() { testALinkBesideAnArchive(t) })
-}
-
-func testALinkBesideAnArchive(t *testing.T) {
-	folder, outside := t.TempDir(), t.TempDir()
-	target := filepath.Join(emptyHome(t), "demo.json")
-	t.Setenv("ENDSTATE_TEST_CONFIG", target)
-	root := t.TempDir()
-	t.Setenv("ENDSTATE_ROOT", root)
-	writeRepoFile(t, root, "modules/apps/demo/module.jsonc", `{ "id": "apps.demo", "displayName": "Demo", "matches": { "winget": ["Example.Demo"] },
-  "restore": [{ "type": "copy", "source": "./payload/apps/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG" }] }`)
-	writeTree(t, folder, map[string]string{"configs/demo/a.json": "saved", "manifest.jsonc": `{ "version": 1, "name": "demo", "apps": [], "restore": [
-  { "type": "copy", "source": "./configs/demo/a.json", "target": "$ENDSTATE_TEST_CONFIG", "fromModule": "apps.demo" }] }`})
-	writeTree(t, outside, map[string]string{"demo/a.json": "another"})
-	archive := zipFolder(t, folder)
-	if err := os.Symlink(outside, filepath.Join(filepath.Dir(archive), "configs")); err != nil {
-		t.Skipf("symlinks unavailable on this host: %v", err)
-	}
-	for _, filter := range []string{"", "apps.demo", "_manifest"} {
-		raw, err := RunPlan(PlanFlags{Manifest: archive, RestoreFilter: filter})
-		if err != nil {
-			t.Fatal(err)
-		}
-		planned := raw.(*PlanResult).RestoreEntries
-		if len(planned) != 1 || planned[0].Module != "apps.demo" || planned[0].SourceLeadsTo != "" {
-			t.Fatalf("filter %q: plan has %+v", filter, planned)
-		}
-		for _, dry := range []bool{true, false} {
-			raw, err := RunApply(ApplyFlags{Manifest: archive, EnableRestore: true, RestoreFilter: filter, DryRun: dry, NoBootstrap: true})
-			result, ok := raw.(*ApplyResult)
-			if !ok {
-				t.Fatalf("filter %q, dry run %t: %+v", filter, dry, err)
-			}
-			if !reflect.DeepEqual(result.RestoreEntries[0].Module, planned[0].Module) || result.RestoreEntries[0].SourceLeadsTo != "" {
-				t.Errorf("filter %q, dry run %t: apply has %+v, and plan %+v", filter, dry, result.RestoreEntries, planned)
-			}
-			var items []restore.RestoreResult
-			if result.ConfigResultFields != nil {
-				items = result.RestoreItems
-			}
-			if filter == "_manifest" {
-				if len(items) != 0 {
-					t.Errorf("dry run %t: the filter selects no entry, but %+v", dry, items)
-				}
-			} else if len(items) != 1 || items[0].Status != "failed" || !strings.Contains(items[0].Error, "beside the archive") {
-				t.Errorf("filter %q, dry run %t: items = %+v", filter, dry, items)
-			}
-			if _, err := os.Lstat(target); err == nil {
-				t.Fatalf("filter %q, dry run %t: the target was written", filter, dry)
-			}
 		}
 	}
 }

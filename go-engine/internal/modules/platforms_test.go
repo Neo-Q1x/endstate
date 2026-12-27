@@ -196,3 +196,31 @@ func TestPlatformEntries_LinuxNeverEmitsWindowsPaths(t *testing.T) {
 		t.Fatalf("windows entries = %+v, want the module's own entries", got)
 	}
 }
+
+// Only a name that a variable can have between two "%" is a path of Windows. The bytes of a
+// percent-encoded file name are none.
+func TestWindowsVariables(t *testing.T) {
+	for value, want := range map[string][]string{
+		`%APPDATA%\App\a.ini`:               {"APPDATA"},
+		`%ProgramFiles(x86)%\%_own1%`:       {"ProgramFiles(x86)", "_own1"},
+		"~/%C3%A9/%APPDATA%/a":              {"APPDATA"},
+		`%ADDRESS%\a`:                       {"ADDRESS"},
+		`%MY-APP%/a.ini`:                    {"MY-APP"},
+		`~/%ONE TWO%/%1ST%`:                 {"ONE TWO", "1ST"},
+		`C:\%DB%\a`:                         {"DB"},
+		`%äöü%\a`:                           {"äöü"},
+		"%A%%B%":                            {"A", "B"},
+		"~/a%/b%/c":                         nil,
+		"~/one%MY-APP%":                     nil,
+		"~/caf%C3%A9 one%20two":             nil,
+		"~/caf%C3%A9one%20two%C3%A9b%C3%A9": nil,
+		"~/file%3A%2F%2Fa":                  nil,
+		"~/100% and 50% more":               nil,
+		"~/%%":                              nil,
+		"~/100%":                            nil,
+	} {
+		if got := WindowsVariables(value); !slices.Equal(got, want) || HasWindowsVariable(value) != (len(want) > 0) {
+			t.Errorf("%s: %q, want %q", value, got, want)
+		}
+	}
+}

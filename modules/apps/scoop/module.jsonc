@@ -1,8 +1,7 @@
 {
   // Config Module: Scoop
-  // Provides verify/capture/restore configuration for Scoop (Windows package manager)
-  // Captures the user config.json (settings, aliases, configured buckets).
-  // WARNING: config.json may hold proxy credentials / tokens inline — see sensitive block.
+  // Package manager for Windows. config.json can hold the login of a proxy or a token, so
+  // "secrets" keeps it out of a save. The restore serves saves of earlier versions.
 
   "id": "apps.scoop",
   "displayName": "Scoop",
@@ -45,9 +44,9 @@
     "files": [
       "%USERPROFILE%\\.config\\scoop\\config.json"
     ],
-    "warning": "Scoop's config.json can contain inline secrets: a `proxy` value (which may embed user:password), and optional `virustotal_token` / `gh_token` API tokens. Review and strip these before sharing the captured bundle. The file is restored with backup but should be inspected for credentials.",
+    "warning": "config.json can hold the login of a proxy (proxy) and the tokens of VirusTotal and GitHub (virustotal_token, gh_token), together with the options. It is not captured. Set the options again with scoop config after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Scoop's user config.json (settings, alias definitions, configured-bucket metadata) from the default %USERPROFILE%\\.config\\scoop\\ location (overridable via the SCOOP env var or a portable root). The config.json may hold inline secrets — a proxy string with embedded credentials and optional virustotal_token / gh_token — so the file is flagged sensitive (warn-only); review and strip secrets before sharing. Installed apps/buckets are re-added with `scoop bucket add` / `scoop install`. Confidence: high - %USERPROFILE%\\.config\\scoop\\config.json default location confirmed by official Scoop documentation; proxy/token fields documented in Scoop settings."
+  "notes": "Nothing is saved. Scoop keeps its options and aliases in %USERPROFILE%\\.config\\scoop\\config.json. The file can hold the login of a proxy and the tokens of VirusTotal and GitHub (virustotal_token, gh_token), so a save leaves it out. A save of an earlier version that has it still brings it back. On a new PC, set the options again with `scoop config`, and add the buckets and the apps with `scoop bucket add` and `scoop install`. Confidence: high - %USERPROFILE%\\.config\\scoop\\config.json default location confirmed by official Scoop documentation; proxy/token fields documented in Scoop settings."
 }

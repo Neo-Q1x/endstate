@@ -7,7 +7,6 @@
     "debian": ["alacritty"],
     "rpm": ["alacritty"],
     "arch": ["alacritty"],
-    "flatpak": ["org.alacritty.Alacritty"],
     "desktop": ["Alacritty.desktop"],
     "executable": ["alacritty"]
   },

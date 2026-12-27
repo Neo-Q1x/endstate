@@ -12,11 +12,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Artexis10/endstate/go-engine/internal/config"
@@ -65,6 +67,10 @@ func CollectConfigFiles(module *modules.Module, stagingDir string) ([]string, in
 // production the registry collectors handle that boundary entry by entry, so
 // it never blocks file capture.
 func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string, context *validationmode.Context) ([]string, int, error) {
+	return collectConfigFiles(module, stagingDir, context, nil)
+}
+
+func collectConfigFiles(module *modules.Module, stagingDir string, context *validationmode.Context, left *[]leftOut) ([]string, int, error) {
 	if context != nil {
 		if err := validateRegistryCaptureBoundary(module); err != nil {
 			return nil, 0, registryCaptureBoundaryFailure(module, context, err)
@@ -85,12 +91,16 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 	if module.Secrets != nil {
 		secretsFiles = module.Secrets.Files
 	}
-	resolvedSecrets, err := resolveCaptureSecretPatterns(context, module.ID, secretsFiles, validationmode.HostPathPolicy{})
+	resolvedSecrets, err := resolveCaptureSecretPatterns(context, module.ID, secretsFiles, modules.ConfigInstance{})
 	if err != nil {
 		return nil, 0, err
 	}
 	var collected []string
 	secretsExcluded := 0
+	links := newLinkedSettings(resolvedSecrets, excludeGlobs, context != nil, left)
+	for _, fileEntry := range module.Capture.Files {
+		links.captures(expandPath(fileEntry.Source), fileEntry.IncludeGlobs)
+	}
 
 	for index, fileEntry := range module.Capture.Files {
 		sourcePath := expandPath(fileEntry.Source)
@@ -114,8 +124,14 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 		}
 
 		// Secret files declared in the module's secrets block are never bundled.
-		if captureMatchesSecrets(sourcePath, secretsFiles, resolvedSecrets, context != nil) {
-			secretsExcluded++
+		if named := links.secrets.match(sourcePath); named || links.secret(sourcePath) {
+			info, err := os.Lstat(sourcePath)
+			if !named && err == nil && info.IsDir() {
+				links.leave(filepath.Base(sourcePath), whyPrivateLink)
+			}
+			if !errors.Is(err, fs.ErrNotExist) { // a file that is not there was not held back
+				secretsExcluded++
+			}
 			continue
 		}
 
@@ -127,11 +143,24 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 			continue
 		}
 
-		// Check if source exists.
 		info, err := os.Stat(sourcePath)
+		if isConnection(sourcePath) {
+			err = errConnection
+		} else if err == nil && info.IsDir() && links.linkedFolder(sourcePath) {
+			err = errLinkedFolder
+		} else if err == nil {
+			err = links.unsearched()
+		}
 		if err != nil {
+			lost := isLostLink(sourcePath, err)
 			if fileEntry.Optional {
+				if lost || !errors.Is(err, fs.ErrNotExist) {
+					links.leave(filepath.Base(sourcePath), whyNot(sourcePath, err))
+				}
 				continue
+			}
+			if collectionFailureReason(err, stagingDir) == CaptureReasonUnsafeLocation {
+				return collected, secretsExcluded, inModule(fmt.Errorf("%s: %w", sourcePath, err), sourcePath, fileEntry.Source)
 			}
 			if context != nil {
 				if os.IsNotExist(err) {
@@ -139,7 +168,7 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 				}
 				return collected, secretsExcluded, captureIsolation(module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", fileEntry.Source, validationmode.ErrUnsafePath)
 			}
-			return collected, secretsExcluded, &requiredFileError{fmt.Errorf("missing required file: %s (module: %s)", sourcePath, module.ID), err}
+			return collected, secretsExcluded, &requiredFileError{fmt.Errorf("missing required file: %s (module: %s)", fileEntry.Source, module.ID), err}
 		}
 
 		// Defense-in-depth: skip an oversized installer/executable even if the
@@ -157,31 +186,36 @@ func CollectConfigFilesWithValidation(module *modules.Module, stagingDir string,
 			return collected, secretsExcluded, fmt.Errorf("failed to create directory %s: %w", destDir, err)
 		}
 
+		judged, kind := takeFile, "file"
 		if info.IsDir() {
 			// Copy directory recursively, excluding secret files within.
-			n, err := copyDirWithValidation(sourcePath, destPath, excludeGlobs, fileEntry.IncludeGlobs, secretsFiles, resolvedSecrets, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
-			if err != nil {
-				if context != nil {
-					var isolation *CaptureIsolationError
-					if errors.As(err, &isolation) {
-						return collected, secretsExcluded, err
-					}
-					return collected, secretsExcluded, captureIsolation(module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", fileEntry.Source, validationmode.ErrUnsafePath)
-				}
-				return collected, secretsExcluded, fmt.Errorf("failed to copy directory %s: %w", sourcePath, err)
-			}
+			var n int
+			kind = "directory"
+			n, err = copyDirWithValidation(links, sourcePath, destPath, fileEntry.IncludeGlobs, context, module.ID, fmt.Sprintf("capture.files[%d].source", index), fileEntry.Source)
 			secretsExcluded += n
-		} else {
-			// Copy single file.
-			if err := copyFile(sourcePath, destPath); err != nil {
-				if context != nil {
-					return collected, secretsExcluded, captureIsolation(module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", fileEntry.Source, validationmode.ErrUnsafePath)
-				}
-				return collected, secretsExcluded, fmt.Errorf("failed to copy file %s: %w", sourcePath, err)
-			}
+		} else if judged, err = links.save("", sourcePath, destPath, nil); judged == withholdFile {
+			secretsExcluded++
 		}
-
-		collected = append(collected, relativePath)
+		if err != nil {
+			if context != nil {
+				var isolation *CaptureIsolationError
+				if errors.As(err, &isolation) {
+					return collected, secretsExcluded, err
+				}
+				return collected, secretsExcluded, captureIsolation(module.ID, fmt.Sprintf("capture.files[%d].source", index), "path", fileEntry.Source, validationmode.ErrUnsafePath)
+			}
+			var unread *readError
+			if fileEntry.Optional && errors.As(err, &unread) {
+				if !errors.Is(err, errNothingRead) && !isGone(sourcePath) { // else each file has its own words
+					links.leave(filepath.Base(sourcePath), whyNot(sourcePath, err))
+				}
+				continue
+			}
+			return collected, secretsExcluded, inModule(fmt.Errorf("failed to copy %s %s: %w", kind, sourcePath, err), sourcePath, fileEntry.Source)
+		}
+		if judged == takeFile {
+			collected = append(collected, relativePath)
+		}
 	}
 
 	return collected, secretsExcluded, nil
@@ -654,76 +688,78 @@ func collectRegistryValueCapture(module *modules.Module, stagingDir string, cont
 
 // matchesExcludeGlobs checks if a path matches any of the exclude glob patterns.
 func matchesExcludeGlobs(path string, excludeGlobs []string) bool {
-	if len(excludeGlobs) == 0 {
-		return false
-	}
+	return excludedBelow("", path, excludeGlobs)
+}
 
-	normalizedPath := catalogPath(path)
-
+// excludedBelow reports whether a pattern leaves out relPath below the captured folder.
+func excludedBelow(folder, relPath string, excludeGlobs []string) bool {
 	for _, glob := range excludeGlobs {
-		matched, err := ConfigPathMatchesExcludeGlob(normalizedPath, glob)
-		if err == nil && matched {
+		if matched, err := ConfigPathMatchesExcludeGlob(folder, relPath, glob); err == nil && matched {
 			return true
 		}
 	}
-
 	return false
 }
 
-// ConfigPathMatchesExcludeGlob exposes the exact production capture matcher
-// with strict malformed-pattern reporting for validation fixture proof. Letter
-// case is ignored, as in the secrets matcher, because Windows file names keep
-// the case that a person typed: Id.PFX is the same kind of file as id.pfx. The
-// collector preserves authored compatibility by treating malformed patterns
-// as non-matches through matchesExcludeGlobs.
-func ConfigPathMatchesExcludeGlob(value, glob string) (bool, error) {
-	normalizedPath := strings.ToLower(catalogPath(value))
-	pattern := strings.ToLower(catalogPath(glob))
-	stripped := strings.TrimPrefix(pattern, "**/")
-	if strings.HasSuffix(stripped, "/**") {
-		directoryPattern := strings.Trim(strings.TrimSuffix(stripped, "/**"), "/")
-		if directoryPattern == "" {
-			return false, fmt.Errorf("exclude glob %q has no directory segment", glob)
-		}
-		directorySegments := strings.Split(directoryPattern, "/")
-		for _, segment := range directorySegments {
-			if _, err := path.Match(segment, ""); err != nil {
-				return false, err
-			}
-		}
-		trimmedPath := strings.Trim(normalizedPath, "/")
-		if trimmedPath == "" {
-			return false, nil
-		}
-		pathSegments := strings.Split(trimmedPath, "/")
-		for start := 0; start+len(directorySegments) <= len(pathSegments); start++ {
-			allMatched := true
-			for index, segment := range directorySegments {
-				matched, err := path.Match(segment, pathSegments[start+index])
-				if err != nil {
-					return false, err
-				}
-				if !matched {
-					allMatched = false
-					break
-				}
-			}
-			if allMatched {
-				return true, nil
-			}
-		}
+// ConfigPathMatchesExcludeGlob is the one matcher for what a save, a restore
+// and the validation leave out, with strict malformed-pattern reporting; the
+// collector takes a malformed pattern as one that matches nothing. value is a
+// path below folder, or a file that stands alone, without a folder.
+//
+// A pattern names one or more successive names, at any depth: it matches such a
+// file or folder and all that lies below. ** between them stands for any number
+// of folders. Letter case is ignored, as in the secrets matcher, because Windows
+// file names keep the case that a person typed: Id.PFX is the same kind of file
+// as id.pfx.
+//
+// A pattern can also begin with the last names of folder itself, one for one and
+// without a wildcard. It then has to name something below folder: a folder above
+// never decides alone.
+func ConfigPathMatchesExcludeGlob(folder, value, glob string) (bool, error) {
+	pattern, err := excludeNames(glob)
+	if err != nil {
+		return false, err
+	}
+	place := strings.Trim(strings.ToLower(catalogPath(value)), "/")
+	if place == "" || place == "." {
 		return false, nil
 	}
-	for _, segment := range strings.Split(normalizedPath, "/") {
-		matched, err := path.Match(stripped, segment)
-		if err != nil {
-			return false, err
-		}
-		if matched {
+	below := strings.Split(place, "/")
+	if matchesAtAnyDepth(pattern, below) {
+		return true, nil
+	}
+	if len(pattern) == 1 || strings.ContainsAny(pattern[0], "*?[") {
+		return false, nil // it cannot begin above, and a long folder takes time to read
+	}
+	above := strings.Split(strings.Trim(strings.ToLower(catalogPath(folder)), "/"), "/")
+	for count := 1; count < len(pattern) && count <= len(above) && !strings.ContainsAny(pattern[count-1], "*?["); count++ {
+		if slices.Equal(pattern[:count], above[len(above)-count:]) && matchesSegments(append(slices.Clone(pattern[count:]), "**"), below) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// excludeNames gives the names of an exclude pattern, one after the other.
+func excludeNames(glob string) ([]string, error) {
+	names, isFolder := strings.CutSuffix(strings.TrimPrefix(strings.ToLower(catalogPath(glob)), "**/"), "/**")
+	names = strings.Trim(names, "/")
+	if isFolder && names == "" {
+		return nil, fmt.Errorf("exclude glob %q has no directory segment", glob)
+	}
+	pattern := strings.Split(names, "/")
+	for _, segment := range pattern {
+		if _, err := path.Match(segment, ""); err != nil {
+			return nil, err
+		}
+	}
+	return pattern, nil
+}
+
+// matchesAtAnyDepth reports whether pattern matches successive segments
+// somewhere, or a folder above them.
+func matchesAtAnyDepth(pattern, segments []string) bool {
+	return matchesSegments(append(append([]string{"**"}, pattern...), "**"), segments)
 }
 
 // ConfigPathIncluded reports whether includeGlobs let the file at relPath below a
@@ -749,18 +785,35 @@ func ConfigPathIncluded(relPath string, includeGlobs []string) bool {
 	return false
 }
 
+// matchesSegments compares name by name, and "**" stands for any number of segments. Its work is at
+// most the number of names times the number of segments.
 func matchesSegments(pattern, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
+	at, retry := 0, 0 // the next name of pattern, and the next segment for the last "**"
+	last := -1        // the place of that "**"
+	for next := 0; next < len(segments); {
+		if at < len(pattern) && pattern[at] == "**" {
+			last, retry = at, next
+			at++
+			continue
+		}
+		if at < len(pattern) {
+			if matched, err := path.Match(pattern[at], segments[next]); err == nil && matched {
+				at++
+				next++
+				continue
+			}
+		}
+		if last < 0 {
+			return false
+		}
+		// The last "**" takes one more segment. An earlier one never needs to take more.
+		retry++
+		at, next = last+1, retry
 	}
-	if pattern[0] == "**" {
-		return matchesSegments(pattern[1:], segments) || len(segments) > 0 && matchesSegments(pattern, segments[1:])
+	for at < len(pattern) && pattern[at] == "**" {
+		at++
 	}
-	if len(segments) == 0 {
-		return false
-	}
-	matched, err := path.Match(pattern[0], segments[0])
-	return err == nil && matched && matchesSegments(pattern[1:], segments[1:])
+	return at == len(pattern)
 }
 
 // captureBloatDirs are directory names (matched case-insensitively, any depth)
@@ -835,35 +888,81 @@ func isOversizedInstaller(path string, size int64) bool {
 		size > captureBloatBinaryMaxBytes
 }
 
-// copyFile copies a single file from src to dst.
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+// isGone reports whether the name path is there no more, not even as a link.
+func isGone(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// errNothingRead is the failure of a captured folder of which no file could be read.
+var errNothingRead = errors.New("none of its files can be read")
+
+// save copies the captured file at path to dst when the module lets it travel. The copy is made
+// from the very file that open judged.
+func (l *linkedSettings) save(root, path, dst string, include []string) (verdict, error) {
+	in, judged, err := l.open(root, path, include)
 	if err != nil {
-		return err
+		return leaveFile, &readError{err}
+	} else if judged != takeFile {
+		return judged, nil
 	}
 	defer in.Close()
+	if err := copySettings(in, dst); err != nil {
+		return leaveFile, err
+	}
+	return takeFile, nil
+}
 
+// copySettings copies the open and judged file in to dst. A failure to read in is a readError.
+func copySettings(in io.Reader, dst string) error {
 	out, err := os.Create(dst)
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return err
+	source := &settingsReader{file: in}
+	_, err = io.Copy(out, source)
+	if closed := out.Close(); err == nil {
+		err = closed
 	}
+	if err != nil {
+		_ = os.Remove(dst) // half a file is no setting
+	}
+	if source.failed != nil {
+		return &readError{source.failed}
+	}
+	return err
+}
 
-	return out.Close()
+// settingsReader keeps apart what fails at the settings and what fails at the save.
+type settingsReader struct {
+	file   io.Reader
+	failed error
+}
+
+func (r *settingsReader) Read(p []byte) (int, error) {
+	n, err := r.file.Read(p)
+	if err != nil && err != io.EOF {
+		r.failed = err
+	}
+	return n, err
 }
 
 // copyDir recursively copies a directory, respecting excludeGlobs and the
 // module's secrets.files patterns. Returns the number of entries skipped
 // because they matched a secrets pattern.
 func copyDir(src, dst string, excludeGlobs, secretsFiles []string) (int, error) {
-	return copyDirWithValidation(src, dst, excludeGlobs, nil, secretsFiles, secretsFiles, nil, "", "", "")
+	resolvedSecrets, err := expandSecretPatterns(secretsFiles, modules.ConfigInstance{})
+	if err != nil {
+		return 0, err
+	}
+	links := newLinkedSettings(resolvedSecrets, excludeGlobs, false, nil)
+	links.captures(src, nil)
+	return copyDirWithValidation(links, src, dst, nil, nil, "", "", "")
 }
 
-func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsFiles, resolvedSecrets []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, error) {
+// copyDirWithValidation copies what the module lets travel. A file or folder below src that
+// cannot be read stays out by its name; only when no file is left does the whole folder fail.
+func copyDirWithValidation(links *linkedSettings, src, dst string, includeGlobs []string, context *validationmode.Context, moduleID, coordinate, authored string) (int, error) {
 	// Remove existing destination to prevent nesting (matches PS behaviour).
 	if _, err := os.Stat(dst); err == nil {
 		if err := os.RemoveAll(dst); err != nil {
@@ -871,10 +970,28 @@ func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsF
 		}
 	}
 
-	secretsExcluded := 0
-	err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+	secretsExcluded, files := 0, 0
+	unread := false
+	place, err := safepath.PlaceOf(src)
+	behindLink := !links.off && (err != nil || place != filepath.Clean(src))
+	err = filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			return err
+			if context != nil {
+				return err
+			} else if path == src {
+				return &readError{err}
+			}
+			relPath, _ := filepath.Rel(src, path)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+			case links.secrets.match(path) || links.secret(path):
+				secretsExcluded++
+			case excludedBelow(src, relPath, links.excludes) || isBloatDirSegment(relPath):
+			default:
+				links.leave(belowName(src, relPath), whyUnreadable)
+				unread = true
+			}
+			return nil
 		}
 		if context != nil {
 			if validationErr := context.ValidateSandboxPath(filepath.Clean(path)); validationErr != nil {
@@ -886,7 +1003,8 @@ func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsF
 		}
 
 		// Secret files/dirs declared in the module's secrets block are never bundled.
-		if captureMatchesSecrets(path, secretsFiles, resolvedSecrets, context != nil) {
+		isLink := !info.IsDir() && !info.Mode().IsRegular()
+		if links.secrets.match(path) || (isLink || behindLink && info.IsDir()) && links.secret(path) {
 			secretsExcluded++
 			if info.IsDir() {
 				return filepath.SkipDir
@@ -901,7 +1019,7 @@ func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsF
 
 		// Exclusions are scoped to descendants of the declared directory, not
 		// absolute host ancestors outside that capture entry.
-		if matchesExcludeGlobs(relPath, excludeGlobs) {
+		if excludedBelow(src, relPath, links.excludes) {
 			if info.IsDir() {
 				return filepath.SkipDir
 			}
@@ -916,6 +1034,9 @@ func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsF
 			}
 			return nil
 		}
+		if isLink && links.unfollowed(src, path, includeGlobs) {
+			return nil
+		}
 		if !info.IsDir() && (isOversizedInstaller(path, info.Size()) || !ConfigPathIncluded(relPath, includeGlobs)) {
 			return nil
 		}
@@ -926,60 +1047,46 @@ func copyDirWithValidation(src, dst string, excludeGlobs, includeGlobs, secretsF
 			return os.MkdirAll(destPath, 0755)
 		}
 
-		return copyFile(path, destPath)
+		judged, err := links.save(src, path, destPath, includeGlobs)
+		var read *readError
+		switch {
+		case err != nil && context == nil && isGone(path):
+			return nil // a temporary file of a program that runs
+		case err != nil && context == nil && errors.As(err, &read):
+			links.leave(belowName(src, relPath), whyNot(path, err))
+			unread = true
+			return nil
+		case err != nil:
+			return err
+		case judged == withholdFile:
+			secretsExcluded++
+		case judged == takeFile:
+			files++
+		case isLink && len(includeGlobs) > 0 && !isBloatDirSegment(relPath):
+			links.leave(belowName(src, relPath), whyOtherName) // the name of the link itself is one of those
+		}
+		return nil
 	})
+	if err == nil && unread && files == 0 {
+		_ = os.RemoveAll(dst)
+		err = &readError{errNothingRead}
+	}
 	return secretsExcluded, err
 }
 
 // expandPath expands %VAR% / $VAR environment variables and a leading ~ in a path.
 func expandPath(p string) string {
-	s := config.ExpandEnvVars(p)
-	s = os.ExpandEnv(s)
+	return inHome(config.ExpandVariables(p))
+}
+
+// inHome puts the home folder for a leading ~ of an expanded path.
+func inHome(s string) string {
 	if strings.HasPrefix(s, "~/") || strings.HasPrefix(s, "~\\") {
 		if home, err := os.UserHomeDir(); err == nil {
 			s = filepath.Join(home, s[2:])
 		}
 	}
 	return s
-}
-
-// matchesSecrets reports whether path matches any of the module's secrets.files
-// patterns. Patterns may be absolute (env- or ~-rooted) file/dir paths, single-
-// glob patterns (*, ?, []), or contain "**" wildcards. Matching is
-// case-insensitive (Windows paths are case-insensitive).
-func matchesSecrets(filePath string, patterns []string) bool {
-	if len(patterns) == 0 {
-		return false
-	}
-	target := strings.ToLower(catalogPath(filePath))
-	for _, raw := range patterns {
-		p := strings.ToLower(catalogPath(expandPath(raw)))
-		if p == "" {
-			continue
-		}
-		switch {
-		case strings.Contains(p, "**"):
-			// Ordered-substring match of the literal parts around "**".
-			if containsOrdered(target, strings.Split(p, "**")) {
-				return true
-			}
-		case strings.ContainsAny(p, "*?["):
-			if m, _ := path.Match(p, target); m {
-				return true
-			}
-			if !strings.Contains(strings.Trim(p, "/"), "/") {
-				if m, _ := path.Match(path.Base(p), path.Base(target)); m {
-					return true
-				}
-			}
-		default:
-			// Literal file, or directory prefix (path lives under the secret dir).
-			if target == p || strings.HasPrefix(target, p+"/") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // CapturePathMatchesSecrets applies the same production secret matcher used by
@@ -990,13 +1097,6 @@ func CapturePathMatchesSecrets(filePath string, patterns []string) bool {
 
 func catalogPath(value string) string {
 	return strings.ReplaceAll(value, `\`, "/")
-}
-
-func captureMatchesSecrets(path string, authored, resolved []string, validation bool) bool {
-	if validation {
-		return matchesSecrets(path, resolved)
-	}
-	return matchesSecrets(path, filesystemSecretPatterns(authored))
 }
 
 func filesystemSecretPatterns(patterns []string) []string {

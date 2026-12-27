@@ -211,6 +211,50 @@ func libreOfficeTarget(os, kind string, target SettingTarget) bool {
 		libreOfficePreferences[target.Section+"/"+target.Key]
 }
 
+// At its first start LibreOffice copies its presets into the profile, also over files that
+// are there already. Then it sets this property to true in the same file, and it copies them
+// no more. The property is no preference: a setup that writes it would stop the copy.
+const libreOfficeSetup, libreOfficeStarted = "/org.openoffice.Setup/Office", "ooSetupInstCompleted"
+
+// LibreOfficeOptions gives the file that holds this sign when target, as a restore entry has
+// it, is in a normal user profile on goos. The file has the spelling of target.
+func LibreOfficeOptions(goos, target string) (string, bool) {
+	target = strings.TrimRight(target, `/\`)
+	place := TargetPlace(target)
+	for _, file := range libreOfficeProfiles[goos] {
+		profile := "~/" + path.Dir(file)
+		below := len(place) - len(profile)
+		if below < 0 || below > 0 && place[len(profile)] != '/' {
+			continue
+		}
+		if found := place[:len(profile)]; found == profile || goos != PlatformLinux && strings.EqualFold(found, profile) {
+			return target[:len(target)-below] + "/" + path.Base(file), true
+		}
+	}
+	return "", false
+}
+
+// LibreOfficeStarted reports whether data, the content of that file, has the sign. It gives
+// an error for content that Endstate does not understand.
+func LibreOfficeStarted(data []byte) (bool, error) {
+	doc, err := configdoc.ParseXCU(data)
+	if err != nil {
+		return false, err
+	}
+	value, _, err := doc.Value(libreOfficeSetup, libreOfficeStarted)
+	return value == "true", err
+}
+
+// LibreOfficeAfterStart is a file that has the sign and nothing else.
+func LibreOfficeAfterStart() ([]byte, error) {
+	doc, err := configdoc.ParseXCU(configdoc.NewXCU())
+	if err != nil {
+		return nil, err
+	}
+	value := "true"
+	return doc.Replace(libreOfficeSetup, libreOfficeStarted, &value)
+}
+
 // hasSettingsFile reports whether a preference of the module lives in file.
 func (m *Module) hasSettingsFile(file string) bool {
 	for _, def := range m.PortableSettings {

@@ -1,12 +1,24 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.android-studio",
-  "moduleRevision": "c53d3ce39f38e9a9fc6484add3c3ec7322ae6f29228a2a58a705f7a6c4d625a7",
+  "moduleRevision": "fcb0c1ab8007c8c7abab314f7b45c2e728955169f084319c3de6932670e201fc",
   "synthetic": {
     "scenarios": [
       {
-        "id": "default-v1",
-        "mode": "config-roundtrip-v1"
+        "id": "generation-preferences-g1-c74464326a15",
+        "mode": "config-generation-v2",
+        "fixture": {
+          "type": "declarative",
+          "path": "modules/apps/android-studio/validation-fixtures/generation-preferences-g1.jsonc",
+          "sha256": "47555994e3582ac8c305f8f85113b0e1085307724cecb65f0169c825417d37ff"
+        },
+        "expected": {
+          "identityMode": "derived-from-fixture",
+          "detectorId": "versions",
+          "configSetId": "preferences",
+          "generationId": "g1",
+          "fingerprint": "c74464326a1592c732bceeec456c7d70deb7b2f600addec5b718031983a918ee"
+        }
       }
     ]
   },

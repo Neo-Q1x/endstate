@@ -21,6 +21,13 @@
     { "type": "file-exists", "path": "%USERPROFILE%\\.config\\joplin-desktop" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "net.cozic.joplin_desktop", "driver": "flatpak" }
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -54,12 +61,12 @@
 
   "capture": {
     "files": [
-      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\keymap-desktop.json", "dest": "apps/joplin/keymap-desktop.json", "optional": true },
+      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\keymap-desktop.json", "dest": "apps/joplin/keymap-desktop.json", "optional": true, "across": { "linux": "~/.config/joplin-desktop/keymap-desktop.json" } },
       // Custom UI / rendering stylesheets (created on demand by the user)
-      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\userstyle.css", "dest": "apps/joplin/userstyle.css", "optional": true },
-      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\userchrome.css", "dest": "apps/joplin/userchrome.css", "optional": true },
+      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\userstyle.css", "dest": "apps/joplin/userstyle.css", "optional": true, "across": { "linux": "~/.config/joplin-desktop/userstyle.css" } },
+      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\userchrome.css", "dest": "apps/joplin/userchrome.css", "optional": true, "across": { "linux": "~/.config/joplin-desktop/userchrome.css" } },
       // Installed plugin packages (.jpl); plugin-data/ runtime state is excluded below
-      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\plugins", "dest": "apps/joplin/plugins", "optional": true, "includeGlobs": ["*.jpl"] }
+      { "source": "%USERPROFILE%\\.config\\joplin-desktop\\plugins", "dest": "apps/joplin/plugins", "optional": true, "across": { "linux": "~/.config/joplin-desktop/plugins" }, "includeGlobs": ["*.jpl"] }
     ],
     "excludeGlobs": [
       // Notes database — holds note content AND clear-text sync passwords / master keys (sensitive)
@@ -90,5 +97,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the shortcuts (keymap-desktop.json), the two style sheets (userstyle.css, userchrome.css) and the installed plugins (plugins) of Joplin from %USERPROFILE%\\.config\\joplin-desktop. The options file settings.json is not captured, because it can hold the token of the local web clipper service (api.token), and this token opens every note. Set the options again on a new PC. The notes database (database.sqlite), the attachments, the caches and the logs are never captured. The notes come back through the sync of Joplin. From the folder plugins only the plugins themselves (.jpl) travel. Confidence: high - Joplin documentation and source."
+  "notes": "Captures the shortcuts (keymap-desktop.json), the two style sheets (userstyle.css, userchrome.css) and the installed plugins (plugins) of Joplin from %USERPROFILE%\\.config\\joplin-desktop. The options file settings.json is not captured, because it can hold the token of the local web clipper service (api.token), and this token opens every note. Set the options again on a new PC. The notes database (database.sqlite), the attachments, the caches and the logs are never captured. The notes come back through the sync of Joplin. From the folder plugins only the plugins themselves (.jpl) travel. An older save can hold more of this folder, and only the plugins of it come to Linux. A save from Windows brings these files to Linux, to the same folder ~/.config/joplin-desktop (https://github.com/laurent22/joplin/blob/a0341e1787/readme/dev/spec/user_profile.md#L9-L29). The Flatpak opens this folder of the person and not its own (https://github.com/flathub/net.cozic.joplin_desktop/blob/f0a252825a/net.cozic.joplin_desktop.yml#L20). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. What it makes beside them (settings.json, database.sqlite, ipc_secret_key.txt, internal) stays behind. Confidence: high - Joplin documentation and source."
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -69,13 +70,24 @@ func (b *capturedHomeBackend) Realize(toAdd []realizer.Installable) (realizer.Re
 	return b.fakeRealizer.Realize(toAdd)
 }
 
+// generatedFolder gives the folder of a generated address, as Nix reads it.
+func generatedFolder(t *testing.T, flake string) string {
+	t.Helper()
+	address, _, _ := strings.Cut(strings.TrimPrefix(flake, "path:"), "#")
+	folder, err := url.PathUnescape(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
 func (b *capturedHomeBackend) PrepareHome(flake string, build bool) (*realizer.HomePreparation, error) {
 	b.prepared++
 	b.built = b.built || build
 	if build && b.onFreeze != nil {
 		b.onFreeze()
 	}
-	directory, _, _ := strings.Cut(strings.TrimPrefix(flake, "path:"), "#")
+	directory := generatedFolder(b.t, flake)
 	output := filepath.Join(b.root, fmt.Sprintf("output-%d", b.prepared))
 	if err := os.MkdirAll(output, 0700); err != nil {
 		b.t.Fatal(err)
@@ -426,6 +438,39 @@ func TestCapturedHomeManagerPreviewPreparesWithoutBuildingActivatingOrClaimingCo
 		t.Fatalf("preview did not stay a no-build, no-activation preparation: prepared=%d built=%v activated=%d home=%+v", backend.prepared, backend.built, backend.activated, result.HomeManager)
 	}
 	assertNoFile(t, backend.targets...)
+	assertNoFile(t, generatedFolder(t, result.HomeManager.Flake))
+}
+
+func TestCapturedHomeManagerPreviewKeepsTheModuleToImport(t *testing.T) {
+	path, _, _, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{})
+	backend.homeObservation.Generation, backend.active = 7, "/nix/store/external-owner"
+	raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, DryRun: true, NoBootstrap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	importModuleIn(t, resolutionFor(t, raw.(*ApplyResult).ConfigResultFields, "apps.ripgrep").Remediation)
+}
+
+// The declared files and the captured ones go into one configuration, so they have one limit.
+func TestCapturedHomeManagerFilesCountToTheLimitOfTheConfiguration(t *testing.T) {
+	path, _, _, _, _ := capturedStrategyFixture(t, capturedFixtureOptions{})
+	if err := os.WriteFile(filepath.Join(filepath.Dir(path), "big"), make([]byte, 8<<20), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, name := range strings.Split("abcdefgh", "") {
+		files["."+name] = "./big" // together exactly the limit
+	}
+	declareInManifest(t, path, map[string]any{"homeManager": map[string]any{"settings": map[string]any{"files": files}}})
+	raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, DryRun: true, NoBootstrap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolution := resolutionFor(t, raw.(*ApplyResult).ConfigResultFields, "apps.ripgrep")
+	assertResolution(t, resolution, planner.StatusSkipped, planner.ReasonSettingsStrategyUnavailable)
+	if text, _ := json.Marshal(resolution); !strings.Contains(string(text), nix.ErrHomeSourcesTooLarge.Error()) {
+		t.Errorf("the answer does not say why: %s", text)
+	}
 }
 
 func TestCapturedHomeManagerStandaloneRestoreSkipsWriterAndKeepsDirectSet(t *testing.T) {
@@ -553,6 +598,8 @@ func TestCapturedHomeManagerRejectsDuplicateExplicitOwnerBeforeComposition(t *te
 
 func TestCapturedHomeManagerObservedExternalOwnerRequiresImport(t *testing.T) {
 	path, _, home, _, backend := capturedStrategyFixture(t, capturedFixtureOptions{sibling: true})
+	stateRoot := filepath.Join(t.TempDir(), "C#%20", "endstate")
+	t.Setenv("ENDSTATE_STATE_ROOT", stateRoot)
 	backend.homeObservation.Generation, backend.active = 7, "/nix/store/external-owner"
 	raw, err := RunApply(ApplyFlags{Manifest: path, EnableRestore: true, NoBootstrap: true})
 	if err != nil {
@@ -567,7 +614,7 @@ func TestCapturedHomeManagerObservedExternalOwnerRequiresImport(t *testing.T) {
 	if result.HomeManager == nil || result.HomeManager.Activated || result.HomeManager.OwnershipAction == nil || result.HomeManager.OwnershipAction.Owner != "external" {
 		t.Fatalf("observed external owner lost its inactive ownership action: %+v", result.HomeManager)
 	}
-	if module := importModuleIn(t, hm.Remediation); module != result.HomeManager.OwnershipAction.ModulePath {
+	if module := importModuleIn(t, hm.Remediation); !strings.HasPrefix(module, stateRoot) || module != result.HomeManager.OwnershipAction.ModulePath {
 		t.Fatalf("remediation names %q, ownership action names %q", module, result.HomeManager.OwnershipAction.ModulePath)
 	}
 	if inputs, err := releaseinputs.Load(); err != nil || !strings.Contains(*hm.Remediation, inputs.HomeManager.Revision) {

@@ -4,8 +4,7 @@
 package planner
 
 import (
-	"encoding/json"
-
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 )
 
@@ -62,6 +61,7 @@ const (
 	ReasonSourceGenerationUnknown           ResolutionReason = "source_generation_unknown"
 	ReasonSourceGenerationDefinitionChanged ResolutionReason = "source_generation_definition_changed"
 	ReasonAppRunning                        ResolutionReason = "app_running"
+	ReasonProcessObservationFailed          ResolutionReason = "process_observation_failed"
 	ReasonRecoveryRequired                  ResolutionReason = "recovery_required"
 	ReasonRestoreFiltered                   ResolutionReason = "restore_filtered"
 	ReasonRestoreNotEnabled                 ResolutionReason = "restore_not_enabled"
@@ -81,6 +81,16 @@ const (
 	// ReasonNotChecked is for settings that the options leave out and that only a look
 	// outside this computer could answer for.
 	ReasonNotChecked ResolutionReason = "not_checked"
+	// ReasonOtherVersionChosen is for a saved version whose folder got another saved version.
+	ReasonOtherVersionChosen ResolutionReason = "other_version_chosen"
+	// ReasonOnlyAnotherFolderFits is for settings that do not fit the folder that they would
+	// go into by themselves, and that fit another one.
+	ReasonOnlyAnotherFolderFits ResolutionReason = "only_another_folder_fits"
+	// ReasonFirstStartNeeded is for an app that makes its settings folder at its first start.
+	ReasonFirstStartNeeded ResolutionReason = "first_start_needed"
+	// ReasonAppNotInSetup is for the settings of an app that the setup does not install and
+	// that was not found.
+	ReasonAppNotInSetup ResolutionReason = "app_not_in_setup"
 )
 
 func (r ResolutionReason) String() string { return string(r) }
@@ -144,6 +154,36 @@ type TargetInstance struct {
 	// Root is host-local detection data used to expand current trusted restore
 	// declarations. It must never enter a portable envelope.
 	Root string `json:"-"`
+	// Installed says that this is a folder of the only installed version of the app.
+	Installed bool `json:"-"`
+	// InstalledVersion is the only installed version of the app when one of the targets is
+	// its folder. InstalledWithoutFolder is that version when none of them is.
+	InstalledVersion, InstalledWithoutFolder string `json:"-"`
+}
+
+// VersionFacts says what happened to the versions and folders of an app that has a settings
+// folder for each version. An empty field means that the engine does not say it.
+type VersionFacts struct {
+	// FolderVersion is the version of the folder that the settings go into, when it is
+	// another one than theirs.
+	FolderVersion          string `json:"folderVersion,omitempty"`
+	InstalledVersion       string `json:"installedVersion,omitempty"`
+	InstalledWithoutFolder bool   `json:"installedWithoutFolder,omitempty"`
+	// SavedVersions has the versions of all saved copies when there are several.
+	SavedVersions []string `json:"savedVersions,omitempty"`
+	// UnfilledFolders has the folders that get nothing although a person can expect it.
+	UnfilledFolders []VersionFolder `json:"unfilledFolders,omitempty"`
+	// FolderChoices has the folders that a person can choose instead.
+	FolderChoices []VersionFolder `json:"folderChoices,omitempty"`
+	// TerminalHint is one more sentence for a person at a terminal.
+	TerminalHint string `json:"terminalHint,omitempty"`
+}
+
+// VersionFolder is a settings folder with the finished value of --restore-target for it.
+type VersionFolder struct {
+	TargetInstanceID string `json:"targetInstanceId"`
+	Version          string `json:"version,omitempty"`
+	RestoreTarget    string `json:"restoreTarget,omitempty"`
 }
 
 // ConfigResolution is the stable envelope-facing result for one captured
@@ -173,13 +213,23 @@ type ConfigResolution struct {
 	Label                       string            `json:"label"`
 	Message                     string            `json:"message"`
 	Remediation                 *string           `json:"remediation"`
+	VersionFacts
 	// Selected is set when the command also lists what its options leave out.
 	Selected *bool `json:"selected,omitempty"`
+	// OtherVersion is the message for settings that go into a folder of another version.
+	OtherVersion string `json:"-"`
+	// OtherFolders is the sentence for each folder that gets nothing and that a person can
+	// expect to be filled. OtherFoldersRemedy has the option for it.
+	OtherFolders, OtherFoldersRemedy string `json:"-"`
+	// Superseded says that this version stayed out and that nothing is missing: one that is
+	// not older came back, or a person chose another one.
+	Superseded bool `json:"-"`
 }
 
 // WithReason gives the resolution of settings that are left alone for reason.
 func (r ConfigResolution) WithReason(reason ResolutionReason) ConfigResolution {
-	r.Reason, r.Status = &reason, StatusSkipped
+	r.Reason, r.Status, r.VersionFacts = &reason, StatusSkipped, VersionFacts{}
+	r.Label = resolutionLabel(r.Resolution)
 	r.Message, r.Remediation = resolutionPresentation(r)
 	return r
 }
@@ -197,7 +247,7 @@ func (r ConfigResolution) MarshalJSON() ([]byte, error) {
 	if r.ResolvedTargets == nil {
 		r.ResolvedTargets = []string{}
 	}
-	return json.Marshal(wireResolution(r))
+	return jsontext.Marshal(wireResolution(r))
 }
 
 // ConfigPlan groups normalized per-set planning inputs and their resolutions.
@@ -258,7 +308,7 @@ func SummarizeConfigResolutions(resolutions []ConfigResolution) ConfigResolution
 type PlanSet struct {
 	SettingsStrategy     string           `json:"-"`
 	ExecutionRemediation string           `json:"-"`
-	CauseDetail          string           `json:"-"` // sanitized cause of a target-detection failure, a refused desktop change, a desktop release that the set does not serve or an interrupted restore that holds a target; shown only in the resolution message
+	CauseDetail          string           `json:"-"` // sanitized cause of a target-detection failure, a refused desktop change, a desktop release that the set does not serve, a file that is too large or an interrupted restore that holds a target; shown only in the resolution message
 	ExecutionDetail      string           `json:"-"` // names what withheld a settings writer; shown only in the resolution message
 	Source               SourceCapture    `json:"source"`
 	TargetInstances      []TargetInstance `json:"targetInstances"`

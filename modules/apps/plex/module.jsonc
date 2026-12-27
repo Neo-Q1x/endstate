@@ -1,87 +1,45 @@
 {
   // Config Module: Plex Media Server
-  // Provides verify/restore/capture configuration for Plex (media server)
-  // Curated module - captures server preferences ONLY, NOT media database or cache
+  // Install-only: on Windows the server keeps its settings in one registry key together
+  // with the token of the Plex account, so nothing is captured or restored.
 
   "id": "apps.plex",
   "displayName": "Plex Media Server",
-  "sensitivity": "medium",
+  "sensitivity": "high",
 
   "matches": {
-    "winget": ["Plex.Plex"],
+    // The server. Plex.Plex is the player, another program
+    "winget": ["Plex.PlexMediaServer"],
     "exe": ["Plex Media Server.exe"],
     "uninstallDisplayName": ["^Plex Media Server"]
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml" }
+    { "type": "registry-key-exists", "path": "HKCU:\\Software\\Plex, Inc.\\Plex Media Server" }
   ],
 
-  "restore": [
-    {
-      "type": "copy",
-      "source": "./payload/apps/plex/Preferences.xml",
-      "target": "%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml",
-      "backup": true,
-      "optional": true
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "note": "The Linux package requires approval for nonfree software. It supplies the server. It does not start by itself; set it up to start if you want it in the background.",
+      "install": { "ref": "plex", "requiresUnfree": true }
     }
-  ],
+  },
+
+  "restore": [],
 
   "capture": {
-    "files": [
-      { "source": "%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml", "dest": "apps/plex/Preferences.xml", "optional": true }
-    ],
-    "excludeGlobs": [
-      "**\\Cache\\**",
-      "**\\Codecs\\**",
-      "**\\Crash Reports\\**",
-      "**\\Logs\\**",
-      "**\\Media\\**",
-      "**\\Metadata\\**",
-      "**\\Plug-in Support\\**",
-      "**\\Plug-ins\\**",
-      "**\\Updates\\**",
-      "**\\*.db",
-      "**\\*.db-*",
-      "**\\*.bif",
-      "**\\*.log",
-      "**\\Transcode\\**"
-    ]
+    "files": []
   },
 
   "secrets": {
-    "files": [
-      "%LOCALAPPDATA%\\Plex Media Server\\Preferences.xml"
+    "registryKeys": [
+      "HKCU\\Software\\Plex, Inc.\\Plex Media Server"
     ],
-    "warning": "Plex Preferences.xml may contain authentication tokens (PlexOnlineToken). Review before sharing. Media database, cache, and transcoding data are excluded from capture.",
+    "files": [],
+    "warning": "The registry key HKCU\\Software\\Plex, Inc.\\Plex Media Server holds the server settings together with the token of the Plex account (PlexOnlineToken) and the identity of the server. It is neither captured nor restored. Sign in to the server again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures Plex Media Server preferences (Preferences.xml) ONLY. Media database (.db files), cache, codecs, metadata, plug-ins, transcoding data, and logs are explicitly excluded. Preferences.xml may contain auth tokens - marked sensitive. Config at %LOCALAPPDATA%\\Plex Media Server\\.",
-
-  "curation": {
-    "seed": {
-      "type": "script",
-      "script": "seed.ps1"
-    },
-    "snapshotRoots": [
-      "%LOCALAPPDATA%"
-    ],
-    "excludePatterns": [
-      "**/*.log",
-      "**/*.db",
-      "**/*.db-*",
-      "**/*.bif",
-      "**/Cache/**",
-      "**/Codecs/**",
-      "**/Crash Reports/**",
-      "**/Logs/**",
-      "**/Media/**",
-      "**/Metadata/**",
-      "**/Plug-in Support/**",
-      "**/Plug-ins/**",
-      "**/Updates/**",
-      "**/Transcode/**"
-    ]
-  }
+  "notes": "Install-only. On Windows Plex Media Server keeps its settings in the registry key HKCU\\Software\\Plex, Inc.\\Plex Media Server. The key also holds the token of the Plex account, so the module neither captures nor restores it. The libraries and their data are in %LOCALAPPDATA%\\Plex Media Server and stay behind too. Set the server up again on a new PC, or follow the steps of Plex for moving a server. Confidence: high - the Plex support pages name the registry key and the folder."
 }

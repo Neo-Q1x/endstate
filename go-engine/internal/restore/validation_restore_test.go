@@ -227,7 +227,7 @@ func TestValidationLegacyFilesystemStrategiesUseContainedSourcesAndSemanticTarge
 	jsonTarget, _ := context.ResolveHostPath(targets[1], validationmode.HostPathPolicy{})
 	assertFileBytes(t, jsonTarget, []byte("{\n  \"keep\": 1,\n  \"new\": 2\n}\n"))
 	iniTarget, _ := context.ResolveHostPath(targets[2], validationmode.HostPathPolicy{})
-	assertFileBytes(t, iniTarget, []byte("[section]\nkeep=1\nnew=2"))
+	assertFileBytes(t, iniTarget, []byte("[section]\nkeep=1\nnew=2\n"))
 	appendTarget, _ := context.ResolveHostPath(targets[3], validationmode.HostPathPolicy{})
 	assertFileBytes(t, appendTarget, []byte("alpha\nbeta\n"))
 	deletedRoot, _ := context.ResolveHostPath(targets[4], validationmode.HostPathPolicy{})

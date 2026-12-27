@@ -21,6 +21,14 @@ func TestCaptureContractAllOptionalAbsentIsExactAndCannotMintPositiveEvidence(t 
 	if failure := validateCaptureContractOptionalAbsentOutcome(raw, events, runtime, artifact); failure != nil {
 		t.Fatalf("valid all-optional negative: %+v", failure)
 	}
+	var named map[string]any
+	if err := json.Unmarshal(raw, &named); err != nil {
+		t.Fatal(err)
+	}
+	named["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)["files"] = captureContractDestinations(runtime)
+	if failure := validateCaptureContractOptionalAbsentOutcome(mustV2JSON(t, named), events, runtime, artifact); failure == nil {
+		t.Fatal("a capture that names files which the save does not hold is accepted")
+	}
 
 	positiveRaw, positiveEvents := captureContractEvidenceFixture(t, runtime)
 	if failure := validateCaptureContractOptionalAbsentOutcome(positiveRaw, positiveEvents, runtime, artifact); failure == nil {
@@ -135,6 +143,12 @@ func TestOptionalCaptureManifestAppIsExact(t *testing.T) {
 				app["display_name"] = runtime.Inventory.DisplayName
 			})
 		}},
+		{"wrong app source", func(values map[string][]byte) {
+			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["seenSource"] = "other" })
+		}},
+		{"app version that nothing reported", func(values map[string][]byte) {
+			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["seenVersion"] = "1.2" })
+		}},
 		{"foreign app field", func(values map[string][]byte) {
 			mutateCaptureManifest(t, values, func(value map[string]any) { value["apps"].([]any)[0].(map[string]any)["future"] = true })
 		}},
@@ -186,13 +200,15 @@ func captureContractOptionalFixture(t *testing.T, runtime *scenarioRuntime) ([]b
 	module["paths"], module["filesCaptured"], module["status"], module["reason"] = []any{}, float64(0), "skipped", "not_found"
 	delete(module, "byHand")
 	moduleName := strings.TrimPrefix(runtime.Module.ID, "apps.")
+	declared := data["configCapture"].(map[string]any)["modules"].([]any)[0].(map[string]any)
+	declared["entries"], declared["files"] = float64(0), []any{}
 	data["configsIncluded"], data["configsSkipped"] = []any{}, []any{moduleName}
 	data["outputPath"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	data["manifest"].(map[string]any)["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	events[5]["path"] = "$ENDSTATE_ROOT/manifests/optional-absent.zip"
 	captured := manifest.Manifest{
 		Version: 1, Name: "captured", CaptureOS: "windows", AdditiveOnly: true, Captured: time.Now().UTC().Format(time.RFC3339),
-		Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}}},
+		Apps: []manifest.App{{ID: runtime.Inventory.AppID, DisplayName: runtime.Inventory.DisplayName, Refs: map[string]string{"windows": runtime.Inventory.Ref}, SeenSource: "winget"}},
 	}
 	metadata := bundle.BundleMetadata{
 		SchemaVersion: "1.0", CapturedAt: time.Now().UTC().Format(time.RFC3339), MachineName: "validation-host", EndstateVersion: "test", OS: "windows",

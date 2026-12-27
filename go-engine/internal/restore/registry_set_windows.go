@@ -150,8 +150,7 @@ func RestoreRegistrySet(entry RestoreAction, opts RestoreOptions) (*RestoreResul
 	}
 
 	// Record the prior value BEFORE writing (backup-before-overwrite). This is
-	// unconditional for registry-set: the value-level default is
-	// backup-and-overwrite (see design.md), distinct from file-restore's skip.
+	// unconditional for registry-set: the default is to back up and overwrite.
 	backup := registrySetBackup{
 		Key:       entry.Key,
 		ValueName: entry.ValueName,

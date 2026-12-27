@@ -110,6 +110,7 @@ func projectLegacyConfigRestores(
 		if lane.selected && restoreEnabled && blocked {
 			block.mark(&set)
 		} else {
+			set.CauseDetail, set.ExecutionRemediation = lane.cause, lane.remedy
 			set.Resolution = planner.ProjectConfigResolution(set)
 		}
 		projection.Plan.Sets = append(projection.Plan.Sets, set)

@@ -1,68 +1,44 @@
 {
-  // Config Module: RedisInsight
-  // Provides verify/capture configuration for RedisInsight (Redis GUI client by Redis Ltd.)
-  // CAPTURE-ONLY: no shipped payload; restore array is empty by design.
-  // The primary data store (redisinsight.db) is a SQLite file that holds connection
-  // definitions, Redis AUTH passwords, TLS certificates, and cloud API keys — it is
-  // machine-tied and credential-bearing and MUST NOT be auto-restored.
+  // Config Module: Redis Insight
+  // Install-only: one SQLite file holds the connections with their passwords, the TLS
+  // keys and the options, so nothing is captured or restored.
 
   "id": "apps.redisinsight",
   "displayName": "RedisInsight",
-  "sensitivity": "medium",
+  "sensitivity": "high",
 
   "matches": {
-    "winget": ["Redis.RedisInsight"],
-    "exe": ["RedisInsight.exe"],
-    "uninstallDisplayName": ["^RedisInsight"]
+    "winget": ["RedisInsight.RedisInsight"],
+    "exe": ["Redis Insight.exe", "RedisInsight.exe"],
+    "uninstallDisplayName": ["^Redis ?Insight"]
   },
 
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\RedisInsight\\redisinsight.db" }
+    { "type": "file-exists", "path": "%USERPROFILE%\\.redis-insight\\redisinsight.db" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.redis.RedisInsight", "driver": "flatpak" }
+    }
+  },
 
   "restore": [],
 
   "capture": {
-    "files": [
-      // RedisInsight stores all application data (connections, settings, workbench history)
-      // in a single SQLite database. Only the database file itself lives here; the rest
-      // of the directory is Electron runtime state and logs.
-      // NOTE: redisinsight.db is listed to make it discoverable during capture audits,
-      // but the secrets block below marks it warn-only so it is never blindly restored.
-      { "source": "%APPDATA%\\RedisInsight\\redisinsight.db", "dest": "apps/redisinsight/redisinsight.db", "optional": true }
-    ],
-    "excludeGlobs": [
-      // Electron / Chromium runtime caches
-      "**\\Cache\\**",
-      "**\\Code Cache\\**",
-      "**\\GPUCache\\**",
-      "**\\DawnCache\\**",
-      "**\\DawnGraphiteCache\\**",
-      "**\\DawnWebGPUCache\\**",
-      // Crash reporting and diagnostics
-      "**\\Crashpad\\**",
-      "**\\crash-reports\\**",
-      // Logs
-      "**\\logs\\**",
-      "**\\*.log",
-      // Session / local storage (Electron window state, not user config)
-      "**\\Local Storage\\**",
-      "**\\Session Storage\\**",
-      "**\\Network\\**",
-      "**\\blob_storage\\**",
-      // Lock files and temp artifacts
-      "**\\*.lock",
-      "**\\*.tmp"
-    ]
+    "files": []
   },
 
   "secrets": {
     "files": [
-      "%APPDATA%\\RedisInsight\\redisinsight.db"
+      "%USERPROFILE%\\.redis-insight",
+      // The folder of earlier versions
+      "%USERPROFILE%\\.redisinsight-app"
     ],
-    "warning": "redisinsight.db is a SQLite database that stores Redis connection definitions including AUTH passwords, TLS private keys, and Redis Cloud API credentials. It MUST NOT be auto-restored; re-create connections on the target machine after install.",
+    "warning": "redisinsight.db holds the Redis connections with their passwords, TLS private keys and the keys of Redis Cloud. It is neither captured nor restored. Enter the connections again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Capture-only module for RedisInsight. Settings and connections live in a single SQLite file (%APPDATA%\\RedisInsight\\redisinsight.db); no separate portable config file exists. The database is credential-bearing (AUTH passwords, TLS keys, cloud API tokens) and blocked from auto-restore. Confidence: medium — path confirmed via RedisInsight v2 docs; SQLite-only storage model means there is nothing safe to ship as a payload."
+  "notes": "Install-only. Redis Insight keeps its connections, its options and the history of its workbench in one SQLite file, %USERPROFILE%\\.redis-insight\\redisinsight.db. Earlier versions used %USERPROFILE%\\.redisinsight-app. The file holds passwords, TLS private keys and cloud keys, so the module neither captures nor restores it. Export the connections in Redis Insight and keep that file private, or enter them again on a new PC. Confidence: high - the place is named in the Redis Insight source."
 }

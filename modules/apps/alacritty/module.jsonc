@@ -48,11 +48,11 @@
 
   "capture": {
     "files": [
-      { "source": "%APPDATA%\\alacritty\\alacritty.toml", "dest": "apps/alacritty/alacritty.toml", "optional": true },
+      { "source": "%APPDATA%\\alacritty\\alacritty.toml", "dest": "apps/alacritty/alacritty.toml", "optional": true, "across": { "linux": "${xdg.config}/alacritty/alacritty.toml" } },
       // Legacy YAML config for older Alacritty installs
       { "source": "%APPDATA%\\alacritty\\alacritty.yml", "dest": "apps/alacritty/alacritty.yml", "optional": true },
       // Imported themes/keybinding fragments (convention: %APPDATA%\alacritty\themes)
-      { "source": "%APPDATA%\\alacritty\\themes", "dest": "apps/alacritty/themes", "optional": true }
+      { "source": "%APPDATA%\\alacritty\\themes", "dest": "apps/alacritty/themes", "optional": true, "across": { "linux": "${xdg.config}/alacritty/themes" } }
     ],
     "excludeGlobs": [
       "**\\*.log",
@@ -68,5 +68,5 @@
     }
   },
 
-  "notes": "Captures Alacritty's hand-edited TOML config (fonts, colors, keybindings, window, shell) from %APPDATA%\\alacritty\\, plus the legacy alacritty.yml and an optional themes/ directory of imported color schemes. Alacritty stores no settings in the Windows Registry and keeps no credentials, caches, or session state in its config directory, so there is nothing sensitive to exclude beyond stray logs/.git. Confidence: high - config path %APPDATA%\\alacritty\\alacritty.toml and registry-free design confirmed by official Alacritty documentation."
+  "notes": "Captures Alacritty's hand-edited TOML config (fonts, colors, keybindings, window, shell) from %APPDATA%\\alacritty\\, plus the legacy alacritty.yml and an optional themes/ directory of imported color schemes. Alacritty stores no settings in the Windows Registry and keeps no credentials, caches, or session state in its config directory, so there is nothing sensitive to exclude beyond stray logs/.git. A save from Windows brings alacritty.toml and themes to Linux, to alacritty in the configuration folder (https://alacritty.org/config-alacritty.html). alacritty.yml stays, because version 0.13 replaced that format: run `alacritty migrate` on the old computer first. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - config path %APPDATA%\\alacritty\\alacritty.toml and registry-free design confirmed by official Alacritty documentation."
 }

@@ -16,6 +16,12 @@ func TestHoldsLogin(t *testing.T) {
 		"https://ghp_example@example.com/tool",
 		"https://glpat-exampleexample@example.com/tool",
 		"https://abcdefghij0123456789@example.com/tool",
+		"https://word@example.com/tool",
+		"git+https://word@example.com:8443/owner/tool?ref=main#default",
+		"HTTP://w%6Frd@example.com",
+		"https://word@example.com/~words/tool", "https://word@example.com/a~word/tool",
+		"https://word@example.com/tool?name=/word",
+		`text before "tarball+https://word@example.com/tool.tar.gz" and after`,
 		"https://example.com/tool.tar.gz?access_token=word",
 		"https://example.com/tool.tar.gz?narHash=x&private-token=word#default",
 		"https://example.com/tool.tar.gz?X-Amz-Signature=word",
@@ -29,6 +35,8 @@ func TestHoldsLogin(t *testing.T) {
 		`text before "https://user:word@example.com/tool" and after`,
 		`http:\\user:word@example.com\tool`,
 		"tarball+https://user:word@[2001:db8::1]:8443/tool",
+		"https:/user:word@example.com/tool", "https:user:word@example.com/tool", "git+https:/user:word@example.com/tool",
+		"https://example.com/tool;token=word",
 	} {
 		if !HoldsLogin(address) {
 			t.Errorf("%q: want a login", address)
@@ -38,6 +46,13 @@ func TestHoldsLogin(t *testing.T) {
 		"", "ripgrep", "org.example.App", "cask:python@3.12", "homebrew/core/openssl@3",
 		"git@example.com:owner/tool.git",
 		"ssh://git@example.com/owner/tool",
+		"ssh://owner@example.com/tool",
+		"https://git@example.com/owner/tool.git",
+		"git+https://Owner@example.com/owner/tool#default",
+		"https://owner@example.com/area/owner",
+		"https://owner@example.com/scm/~Owner/tool.git", "https://owner@example.com/%7Eowner/tool",
+		"https://@example.com/tool",
+		"sftp://owner@example.com/tool", "//owner@example.com/tool",
 		"git+ssh://git@example.com:2222/owner/tool?ref=main&rev=0123456789abcdef0123456789abcdef01234567#default",
 		"github:NixOS/nixpkgs/0123456789abcdef0123456789abcdef01234567?narHash=sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D#legacyPackages.x86_64-linux.ripgrep^out",
 		"https://example.com:8443/tool.tar.gz?dir=nix&submodules=1&lastModified=1",
@@ -45,6 +60,7 @@ func TestHoldsLogin(t *testing.T) {
 		"https://[2001:db8::1]:8443/@scope/tool",
 		"https://example.com/tool?token=",
 		"https://example.com/tool?publicKey=word&keytype=ssh-ed25519",
+		"https:/example.com/tool", "https://example.com/tool;v=1",
 		"nixpkgs#gnome-keyring", "nixpkgs#pass", "/home/example/key=word",
 	} {
 		if HoldsLogin(address) {

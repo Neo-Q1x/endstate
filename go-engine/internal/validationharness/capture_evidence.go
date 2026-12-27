@@ -15,7 +15,7 @@ import (
 
 const (
 	captureContractWarningCode    = "inventory_union_skipped"
-	captureContractWarningMessage = "Installed-software inventory union skipped because a package-manager row lacks an authoritative ARP binding."
+	captureContractWarningMessage = "The installed-software list was not added, because without an answer from Winget nobody can say which of its entries belong to a package."
 )
 
 func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any, runtime *scenarioRuntime, artifactBase string) *Failure {
@@ -23,7 +23,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		return fail(CodeEnvelopeContract, "capture", "data", "capture contract runtime authority is absent")
 	}
 	var data map[string]json.RawMessage
-	fields := []string{"appsIncluded", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
+	fields := []string{"appsIncluded", "modulesWithoutApp", "configModules", "configModuleMap", "packageModuleMap", "outputPath", "outputFormat",
 		"configsIncluded", "configsSkipped", "configsCaptureErrors", "sanitized", "isExample", "counts", "captureWarnings", "warnings", "configCapture", "manifest"}
 	if runtime.CapturePlan.generationPlan != nil {
 		fields = append(fields, "bundleSchemaVersion", "manifestVersion")
@@ -35,7 +35,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		return failure
 	}
 	wantArtifact := "$ENDSTATE_ROOT/manifests/" + artifactBase
-	if failure := validateCaptureContractApp(data["appsIncluded"], runtime); failure != nil {
+	if failure := validateCaptureContractApp(data["appsIncluded"], data["modulesWithoutApp"], runtime); failure != nil {
 		return failure
 	}
 	if failure := validateCaptureContractModule(data["configModules"], runtime); failure != nil {
@@ -64,7 +64,7 @@ func validateCaptureContractCommandEvidence(raw []byte, events []map[string]any,
 		counts.FilteredRuntimes != 0 || counts.Included != 1 || counts.TotalFound != 1 || counts.SensitiveExcludedCount != 0 || counts.FilteredStoreApps != 0 || counts.Skipped != 0 {
 		return fail(CodeEnvelopeContract, "capture", "counts", "capture inventory counts are not the exact singleton")
 	}
-	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime); failure != nil {
+	if failure := validateCaptureContractDeclaration(data["configCapture"], runtime, false); failure != nil {
 		return failure
 	}
 	var manifestRef map[string]json.RawMessage
@@ -120,20 +120,26 @@ func validateCaptureContractWarnings(raw json.RawMessage) *Failure {
 	return nil
 }
 
-func validateCaptureContractApp(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
+func validateCaptureContractApp(raw, withoutApp json.RawMessage, runtime *scenarioRuntime) *Failure {
 	var values []map[string]json.RawMessage
-	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "source", "name", "id", "manifestId") {
+	if json.Unmarshal(raw, &values) != nil || len(values) != 1 || !exactRawFields(values[0], "source", "name", "id", "manifestId", "excludeId", "names", "moduleIds") {
 		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app evidence is not an exact singleton")
 	}
-	var app struct{ Source, Name, ID, ManifestID string }
+	var app struct {
+		Source, Name, ID, ManifestID, ExcludeID string
+		Names, ModuleIDs                        []string
+	}
 	value, _ := json.Marshal(values[0])
 	source := runtime.Inventory.Source
 	if source == "" {
 		source = runtime.Inventory.Driver
 	}
 	if json.Unmarshal(value, &app) != nil || app.Source != source || app.Name != runtime.Inventory.DisplayName ||
-		app.ID != runtime.Inventory.Ref || app.ManifestID != runtime.Inventory.AppID {
+		app.ID != runtime.Inventory.Ref || app.ManifestID != runtime.Inventory.AppID || app.ExcludeID != source+":"+runtime.Inventory.Ref || !slices.Contains(app.Names, app.ExcludeID) {
 		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app identity differs from validation inventory")
+	}
+	if !exactStrings(app.ModuleIDs, []string{runtime.Module.ID}) || string(withoutApp) != "[]" {
+		return fail(CodeEnvelopeContract, "capture", "appsIncluded", "captured app does not own exactly its module")
 	}
 	return nil
 }
@@ -205,7 +211,9 @@ func captureContractDestinations(runtime *scenarioRuntime) []string {
 	return destinations
 }
 
-func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRuntime) *Failure {
+// validateCaptureContractDeclaration checks what the capture says that the save holds of the module: everything
+// that the module declares, or nothing when the computer has none of it.
+func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRuntime, absent bool) *Failure {
 	var summary map[string]json.RawMessage
 	fields := []string{"modules"}
 	if runtime.CapturePlan.generationPlan != nil {
@@ -224,8 +232,12 @@ func validateCaptureContractDeclaration(raw json.RawMessage, runtime *scenarioRu
 		Files           []string
 	}
 	rawValue, _ := json.Marshal(modules[0])
-	if json.Unmarshal(rawValue, &value) != nil || value.ID != runtime.Module.ID || value.DisplayName != runtime.Module.DisplayName || value.Entries != len(runtime.CapturePlan.Restores) ||
-		!exactStrings(value.Files, captureContractDestinations(runtime)) {
+	wantEntries, wantFiles := len(runtime.CapturePlan.Restores), captureContractDestinations(runtime)
+	if absent {
+		wantEntries, wantFiles = 0, []string{}
+	}
+	if json.Unmarshal(rawValue, &value) != nil || value.ID != runtime.Module.ID || value.DisplayName != runtime.Module.DisplayName || value.Entries != wantEntries ||
+		value.Files == nil || !exactStrings(value.Files, wantFiles) {
 		return fail(CodeEnvelopeContract, "capture", "configCapture", "capture declaration differs from production")
 	}
 	return nil

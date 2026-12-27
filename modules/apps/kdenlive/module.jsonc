@@ -15,6 +15,14 @@
 
   "verify": [],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.kde.kdenlive", "driver": "flatpak" },
+      "equivalents": { "apt": ["kdenlive"], "dnf": ["kdenlive"], "pacman": ["kdenlive"], "zypper": ["kdenlive"] }
+    }
+  },
+
   "restore": [
     {
       // Dock/workspace layout settings
@@ -55,7 +63,7 @@
       { "source": "%LOCALAPPDATA%\\kxmlgui5\\kdenlive\\kdenliveui.rc", "dest": "apps/kdenlive/kdenliveui.rc", "optional": true },
       // User content lives under %APPDATA%\kdenlive (effects, profiles, titles, library, presets);
       // %LOCALAPPDATA%\kdenlive is cache (thumbnails, proxy clips, venv) and is NOT captured.
-      { "source": "%APPDATA%\\kdenlive", "dest": "apps/kdenlive/data", "optional": true }
+      { "source": "%APPDATA%\\kdenlive", "dest": "apps/kdenlive/data", "optional": true, "across": { "linux": "~/.var/app/org.kde.kdenlive/data/kdenlive" } }
     ],
     "excludeGlobs": [
       "**\\.backup\\**",
@@ -73,11 +81,14 @@
   "secrets": {
     "files": [
       // [OAuth2Authentication...] access_token and refresh_token: the login of a media service
-      "%LOCALAPPDATA%\\kdenliverc"
+      "%LOCALAPPDATA%\\kdenliverc",
+      // clientkey: the key of an online media service that the person added. Kdenlive reads every
+      // file of this folder, whatever its name
+      "%APPDATA%\\kdenlive\\resourceproviders\\*"
     ],
-    "warning": "kdenliverc can hold the login of an online media service (access_token, refresh_token). It is not captured or restored. Set the options and sign in again after a rebuild.",
+    "warning": "kdenliverc can hold the login of an online media service (access_token, refresh_token), and a file in resourceproviders can hold the key of one that you added (clientkey). They are not captured. Set the options, add the services and sign in again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the layouts (kdenlive-layoutsrc) and the menus and shortcuts (kxmlgui5\\kdenlive\\kdenliveui.rc) of Kdenlive from %LOCALAPPDATA%, and the effects, render profiles, titles, library and presets from %APPDATA%\\kdenlive. The options file kdenliverc is not captured, because it can hold the login of an online media service (refresh_token). Set the options again on a new PC. Automatic saves, downloaded speech and tracking models, the Python environment, thumbnails and proxy clips are excluded. Kdenlive keeps nothing in the registry. Confidence: high - Kdenlive documentation and source."
+  "notes": "Captures the layouts (kdenlive-layoutsrc) and the menus and shortcuts (kxmlgui5\\kdenlive\\kdenliveui.rc) of Kdenlive from %LOCALAPPDATA%, and the effects, render profiles, titles, library and presets from %APPDATA%\\kdenlive. The options file kdenliverc is not captured, because it can hold the login of an online media service (refresh_token). Set the options again on a new PC. The online media services that a person added (resourceproviders) are not captured either, because such a file can hold a key (clientkey, https://github.com/KDE/kdenlive/blob/910b36245a/data/resourceproviders/README.md), and Kdenlive reads every file of the folder (https://github.com/KDE/kdenlive/blob/910b36245a/src/onlineresources/providersrepository.cpp#L51-L68). Automatic saves, downloaded speech and tracking models, the Python environment, thumbnails and proxy clips are excluded. A save from Windows brings the effects, render profiles, titles, library and presets to Linux, to the data folder of the app (https://github.com/KDE/kdenlive/blob/910b36245a/src/effects/effectsrepository.cpp#L210-L235, https://github.com/KDE/kdenlive/blob/910b36245a/src/profiles/profilerepository.cpp#L82-L98). Hosted runs of the app on Linux with invented files: https://github.com/substrate-systems/endstate/actions/runs/51701883792, https://github.com/substrate-systems/endstate/actions/runs/51704705431 and https://github.com/substrate-systems/endstate/actions/runs/51722881646. At its first start in an empty home the app makes no file at these places. The layouts and the menus stay behind, because they hold the state of the windows. Kdenlive keeps nothing in the registry. Confidence: high - Kdenlive documentation and source."
 }

@@ -8,7 +8,7 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Siber.GoodSync"],
+    "winget": ["SiberSystems.GoodSync"],
     "exe": ["GoodSync.exe", "gs-server.exe"],
     "uninstallDisplayName": ["^GoodSync"],
     "pathExists": [

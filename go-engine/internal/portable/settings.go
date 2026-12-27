@@ -283,7 +283,7 @@ func newChange(home string, target modules.SettingTarget, s manifest.PortableSet
 		c.SectionAdded = true
 		c.OpenEnd = len(text) > 0 && text[len(text)-1] != '\n'
 	}
-	if strings.HasPrefix(target.File, xdgConfig) {
+	if inXDG(target.File) {
 		c.Place = binding(target)
 	}
 	return c

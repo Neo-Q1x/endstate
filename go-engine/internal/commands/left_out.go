@@ -107,7 +107,7 @@ func runApplyOnce(flags ApplyFlags) (interface{}, *envelope.Error) {
 
 // manifestChanged is the error for a setup file that is not the one that somebody read.
 func manifestChanged(message, remediation, path, expected, actual string) *envelope.Error {
-	return envelope.NewError(envelope.ErrManifestChanged, message+" Nothing was changed.").
+	return envelope.NewError(envelope.ErrManifestChanged, message).
 		WithDetail(map[string]string{"path": path, "expected": expected, "actual": actual}).WithRemediation(remediation)
 }
 
@@ -162,7 +162,7 @@ func (r *ApplyResult) sayNotChecked() {
 	}
 	for i := range r.ConfigResolutions {
 		c := &r.ConfigResolutions[i]
-		if c.Reason != nil && *c.Reason == planner.ReasonTargetNotDetected &&
+		if c.Reason != nil && (*c.Reason == planner.ReasonTargetNotDetected || *c.Reason == planner.ReasonFirstStartNeeded) &&
 			slices.ContainsFunc(r.moduleRows[c.ModuleID], func(id string) bool { return unasked[id] }) {
 			*c = c.WithReason(planner.ReasonNotChecked)
 		}
@@ -206,8 +206,14 @@ func everyEntry(rows []RestoreEntryRow, restores bool) {
 // inFileOrder puts the apps of the file first, in its order, and leaves the rows that the
 // engine adds as they are.
 func inFileOrder[R any](file []string, id func(R) string, rows []R) []R {
+	first := make(map[string]int, len(file))
+	for i, app := range file {
+		if _, known := first[app]; !known {
+			first[app] = i
+		}
+	}
 	place := func(row R) int {
-		if i := slices.Index(file, id(row)); i >= 0 {
+		if i, known := first[id(row)]; known {
 			return i
 		}
 		return len(file)

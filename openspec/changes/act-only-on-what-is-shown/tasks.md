@@ -52,7 +52,7 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.18 An include that leads to a network share is not opened
 - [x] 5.19 One function answers for each path of a setup whether it leads to a network share; sources, includes, metadata, `verifyPath` and `verify` entries ask it
 - [x] 5.20 A preview of a `copy` whose source is a link gives the refusal of the run
-- [x] 5.21 Name the module of an entry in an archive by the archive alone, and read no source behind a link beside it
+- [x] 5.21 Name the module of an entry in an archive by the archive alone, and read no source beside it
 - [x] 5.22 Look up no path of an export on a network share in `export-config --dry-run` and `validate-export`
 - [x] 5.23 A dry run evaluates no `homeManager.flake` or `homeManager.config`, and says so in the row, the result and one warning
 - [x] 5.24 `validate-export` reports a source outside the export folder as an error, also for an optional entry
@@ -63,6 +63,20 @@ Each group starts with its failing tests. The contracts and `readme.md` change w
 - [x] 5.28 Give the reason for each setting of an older save that a restore leaves alone
 - [x] 5.29 Check a config set and a restored computer only for the files that the save holds
 - [x] 5.30 Leave a registry key alone that an exception names below a target of today
+- [x] 5.31 Name an entry on Linux and macOS that its module does not know while others of it run
+- [x] 5.32 Name such an entry, and an exception, only when the setup has its file, folder or value
+- [x] 5.33 Find the targets that meet, and the module of each entry, in time that grows with the list and not with its square, with the same answers
+- [x] 5.34 Count only entries whose file the setup has, and name the option only in `terminalHint`
+- [x] 5.35 Tell two targets apart by their names on a drive that gives its files no numbers
+- [x] 5.36 Say that a setting stays in the setup only when the setup has it, and ask for the long name where a drive cannot tell what a short name means
+- [x] 5.37 Give each row of `restoreEntries` with a module the name that the catalogue has for it
+
+Known limits of 5.31, which this change leaves as they are:
+
+- No warning comes when a file stays behind although an entry that runs seems to bring it: a folder entry that excludes the file, or an entry with the same target that reads another file of the setup.
+- When a module knows none of its entries in the save, `apply` says that they are not carried to this system, and `plan` gives no warning.
+
+Known limit of 5.35: when a restore replaces a folder and Endstate keeps its state on the same drive without file numbers, the check that the folder does not contain the state can refuse it wrongly. Nothing is written then.
 
 ## 6. Release
 

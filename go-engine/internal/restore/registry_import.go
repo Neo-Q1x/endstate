@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Artexis10/endstate/go-engine/internal/configdoc"
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/registryfile"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -123,7 +125,10 @@ func readRegistryImport(source, target string, leaveOut []manifest.RegistryKeyLe
 	if _, err := registryfile.ImportPlace(target); err != nil {
 		return nil, nil, err
 	}
-	data, _, err := safepath.ReadRegularFile(source)
+	data, _, err := safepath.ReadRegularFileBounded(source, configdoc.RegistryBytes)
+	if errors.Is(err, safepath.ErrByteLimit) {
+		return nil, nil, configdoc.TooLarge(source)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("read registry import safely: %w", err)
 	}
@@ -395,10 +400,10 @@ func restoreRegistryImportValidation(result *RestoreResult, place registryfile.P
 		result.Error = fmt.Sprintf("validate registry import source: %v", err)
 		return result, nil
 	}
-	sourceData, err := boundary.readFile("registry-import-source-read", source)
+	sourceData, err := boundary.readFile("registry-import-source-read", source, configdoc.RegistryBytes)
 	if err != nil {
 		result.Status = "failed"
-		result.Error = fmt.Sprintf("read registry import safely: %v", err)
+		result.Error = sourceFailure("read registry import safely", err)
 		return result, nil
 	}
 	semanticDesired, err := registryfile.RewriteSubtree(sourceData, semanticKey, semanticKey)
@@ -453,7 +458,7 @@ func restoreRegistryImportValidation(result *RestoreResult, place registryfile.P
 			result.Error = fmt.Sprintf("validate registry state: reg export failed: %v", err)
 			return result, nil
 		}
-		exported, err := boundary.readFile("registry-import-current-export-read", exportPath)
+		exported, err := boundary.readFile("registry-import-current-export-read", exportPath, math.MaxInt64-1)
 		if err != nil {
 			result.Status = "failed"
 			result.Error = fmt.Sprintf("validate registry state: read disposable export: %v", err)

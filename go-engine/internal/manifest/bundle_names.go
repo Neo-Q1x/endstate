@@ -21,12 +21,20 @@ const bundleMetadataEntry = "metadata.json"
 // BundleEntryPath gives the path that an entry of a bundle has below the folder of an
 // extraction. The extraction and the readers of the archive both use it, so they get the
 // same manifest and the same metadata.
-func BundleEntryPath(name string) (string, error) {
-	entry := bundleEntryPath(runtime.GOOS, name)
-	if runtime.GOOS == "windows" && hasNamelessPart(entry) {
+func BundleEntryPath(name string) (string, error) { return bundleEntryPathOn(runtime.GOOS, name) }
+
+func bundleEntryPathOn(goos, name string) (string, error) {
+	entry := bundleEntryPath(goos, name)
+	if goos == "windows" && hasNamelessPart(entry) {
 		return "", fmt.Errorf("%w: a name in the entry %q has only dots and spaces", ErrBundleEntries, name)
 	}
 	return filepath.FromSlash(entry), nil
+}
+
+// IsBundleManifest says that an entry of a bundle is its manifest, by the name that every reader uses.
+func IsBundleManifest(name string) bool {
+	entry, err := BundleEntryPath(name)
+	return err == nil && entry == BundleManifestEntry
 }
 
 // hasNamelessPart reports a name of only dots and spaces, other than the two that every path can

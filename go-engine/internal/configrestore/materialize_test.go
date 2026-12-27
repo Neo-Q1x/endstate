@@ -84,7 +84,7 @@ func TestMaterializeBuildsDeterministicSnapshotRequiredActionsWithoutMutation(t 
 	if string(got.Actions[1].DesiredContent) != "{\n  \"new\": 2,\n  \"old\": 1\n}\n" {
 		t.Errorf("JSON desired content = %q", got.Actions[1].DesiredContent)
 	}
-	if string(got.Actions[2].DesiredContent) != "[settings]\nnew=2\nold=1" {
+	if string(got.Actions[2].DesiredContent) != "[settings]\nold=1\nnew=2\n" {
 		t.Errorf("INI desired content = %q", got.Actions[2].DesiredContent)
 	}
 	if string(got.Actions[3].DesiredContent) != "alpha\nbeta\ngamma\n" {

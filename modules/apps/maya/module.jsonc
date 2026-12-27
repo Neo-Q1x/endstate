@@ -514,7 +514,10 @@
   "secrets": {
     "files": [
       // Every plug-in and script keeps its options here with optionVar, also logins (sfApiToken of the Sketchfab exporter)
-      "%USERPROFILE%\\Documents\\maya\\**\\userPrefs.mel"
+      // Not below every folder of maya: projects holds the scenes of the person and can be very big.
+      // The stars around the name also take a copy under a longer name, such as userPrefs.mel.old
+      "%USERPROFILE%\\Documents\\maya\\20*\\**\\*userPrefs.mel*",
+      "%USERPROFILE%\\Documents\\maya\\*\\prefs\\userPrefs.mel"
     ],
     "warning": "userPrefs.mel holds the options of Maya and of every plug-in and script, and a script can keep a login there. It is not captured or restored, and the data files of the scripts are not either. Set the options and sign in again after a rebuild.",
     "restorer": "warn-only"

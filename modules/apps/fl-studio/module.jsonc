@@ -8,9 +8,14 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["ImageLine.FLStudio"],
+    // Winget has had no FL Studio since October 2024
+    "winget": [],
     "exe": ["FL64.exe", "FL.exe"],
-    "uninstallDisplayName": ["^FL Studio"]
+    // Not FL Studio ASIO, the audio driver
+    "uninstallDisplayName": ["^FL Studio( \\d|$)"],
+    "pathExists": [
+      "%ProgramFiles%\\Image-Line\\FL Studio*\\FL64.exe"
+    ]
   },
 
   "verify": [

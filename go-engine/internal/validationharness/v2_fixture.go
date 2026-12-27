@@ -315,10 +315,10 @@ func compileV2FixtureAt(repoRoot string, mod *modules.Module, scenario validatio
 				return failFixture(CodeMigrationContract, shape.RestoreCoordinate, "file-move edge does not bind the source capture to a distinct target restore")
 			}
 		}
-		if shape.Kind == fixtureKindFile && (strings.Contains(capture.Source, "${instance.root}") || strings.Contains(restore.Target, "${instance.root}")) {
+		if shape.Kind == fixtureKindFile && (isV2InstanceRoot(capture.Source) || isV2InstanceRoot(restore.Target)) {
 			return unsupported(shape.CaptureCoordinate, "instance-root capture must declare a directory tree")
 		}
-		if shape.Kind == fixtureKindDirectory && capture.Source != "${instance.root}" {
+		if shape.Kind == fixtureKindDirectory && !withinV2InstanceRoot(capture.Source) {
 			return unsupported(shape.CaptureCoordinate, "directory tree fixture must be anchored by the production instance root")
 		}
 		entry := v2CompiledEntry{Shape: shape, Capture: capture, Restore: restore}
@@ -426,6 +426,16 @@ func loadV2SourceModule(repoRoot, authored, moduleID string, detector modules.In
 		}
 	}
 	return nil, nil
+}
+
+const v2InstanceRoot = "${instance.root}"
+
+func isV2InstanceRoot(authored string) bool { return strings.EqualFold(authored, v2InstanceRoot) }
+
+// withinV2InstanceRoot reports a path that names the folder of the instance or
+// something below it.
+func withinV2InstanceRoot(authored string) bool {
+	return isV2InstanceRoot(authored) || strings.HasPrefix(strings.ToLower(catalogPath(authored)), v2InstanceRoot+"/")
 }
 
 func failFixture(code, coordinate, detail string) (v2CompiledFixture, *Failure) {

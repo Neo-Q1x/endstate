@@ -32,28 +32,28 @@
     // --- Renoise 3.5.4 (current stable) ---
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.4/Config.xml",
+      "source": "./payload/apps/renoise/V3.5.4-Config.xml",
       "target": "%APPDATA%\\Renoise\\V3.5.4\\Config.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.4/KeyBindings.xml",
+      "source": "./payload/apps/renoise/V3.5.4-KeyBindings.xml",
       "target": "%APPDATA%\\Renoise\\V3.5.4\\KeyBindings.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.4/Themes",
+      "source": "./payload/apps/renoise/V3.5.4-Themes",
       "target": "%APPDATA%\\Renoise\\V3.5.4\\Themes",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.4/Scripts",
+      "source": "./payload/apps/renoise/V3.5.4-Scripts",
       "target": "%APPDATA%\\Renoise\\V3.5.4\\Scripts",
       "backup": true,
       "optional": true
@@ -61,28 +61,28 @@
     // --- Renoise 3.5.0 ---
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.0/Config.xml",
+      "source": "./payload/apps/renoise/V3.5.0-Config.xml",
       "target": "%APPDATA%\\Renoise\\V3.5.0\\Config.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.0/KeyBindings.xml",
+      "source": "./payload/apps/renoise/V3.5.0-KeyBindings.xml",
       "target": "%APPDATA%\\Renoise\\V3.5.0\\KeyBindings.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.0/Themes",
+      "source": "./payload/apps/renoise/V3.5.0-Themes",
       "target": "%APPDATA%\\Renoise\\V3.5.0\\Themes",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.5.0/Scripts",
+      "source": "./payload/apps/renoise/V3.5.0-Scripts",
       "target": "%APPDATA%\\Renoise\\V3.5.0\\Scripts",
       "backup": true,
       "optional": true
@@ -90,28 +90,28 @@
     // --- Renoise 3.4.4 ---
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.4/Config.xml",
+      "source": "./payload/apps/renoise/V3.4.4-Config.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.4\\Config.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.4/KeyBindings.xml",
+      "source": "./payload/apps/renoise/V3.4.4-KeyBindings.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.4\\KeyBindings.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.4/Themes",
+      "source": "./payload/apps/renoise/V3.4.4-Themes",
       "target": "%APPDATA%\\Renoise\\V3.4.4\\Themes",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.4/Scripts",
+      "source": "./payload/apps/renoise/V3.4.4-Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.4\\Scripts",
       "backup": true,
       "optional": true
@@ -119,28 +119,28 @@
     // --- Renoise 3.4.3 ---
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.3/Config.xml",
+      "source": "./payload/apps/renoise/V3.4.3-Config.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.3\\Config.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.3/KeyBindings.xml",
+      "source": "./payload/apps/renoise/V3.4.3-KeyBindings.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.3\\KeyBindings.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.3/Themes",
+      "source": "./payload/apps/renoise/V3.4.3-Themes",
       "target": "%APPDATA%\\Renoise\\V3.4.3\\Themes",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.3/Scripts",
+      "source": "./payload/apps/renoise/V3.4.3-Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.3\\Scripts",
       "backup": true,
       "optional": true
@@ -148,28 +148,28 @@
     // --- Renoise 3.4.0 ---
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.0/Config.xml",
+      "source": "./payload/apps/renoise/V3.4.0-Config.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.0\\Config.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.0/KeyBindings.xml",
+      "source": "./payload/apps/renoise/V3.4.0-KeyBindings.xml",
       "target": "%APPDATA%\\Renoise\\V3.4.0\\KeyBindings.xml",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.0/Themes",
+      "source": "./payload/apps/renoise/V3.4.0-Themes",
       "target": "%APPDATA%\\Renoise\\V3.4.0\\Themes",
       "backup": true,
       "optional": true
     },
     {
       "type": "copy",
-      "source": "./payload/apps/renoise/V3.4.0/Scripts",
+      "source": "./payload/apps/renoise/V3.4.0-Scripts",
       "target": "%APPDATA%\\Renoise\\V3.4.0\\Scripts",
       "backup": true,
       "optional": true
@@ -179,34 +179,34 @@
   "capture": {
     "files": [
       // --- Renoise 3.5.4 (current stable) ---
-      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Config.xml", "dest": "apps/renoise/V3.5.4/Config.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.4\\KeyBindings.xml", "dest": "apps/renoise/V3.5.4/KeyBindings.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Themes", "dest": "apps/renoise/V3.5.4/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Scripts", "dest": "apps/renoise/V3.5.4/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
+      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Config.xml", "dest": "apps/renoise/V3.5.4-Config.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.4\\KeyBindings.xml", "dest": "apps/renoise/V3.5.4-KeyBindings.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Themes", "dest": "apps/renoise/V3.5.4-Themes", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.4\\Scripts", "dest": "apps/renoise/V3.5.4-Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.5.0 ---
-      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Config.xml", "dest": "apps/renoise/V3.5.0/Config.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.0\\KeyBindings.xml", "dest": "apps/renoise/V3.5.0/KeyBindings.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Themes", "dest": "apps/renoise/V3.5.0/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Scripts", "dest": "apps/renoise/V3.5.0/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
+      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Config.xml", "dest": "apps/renoise/V3.5.0-Config.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.0\\KeyBindings.xml", "dest": "apps/renoise/V3.5.0-KeyBindings.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Themes", "dest": "apps/renoise/V3.5.0-Themes", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.5.0\\Scripts", "dest": "apps/renoise/V3.5.0-Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.4 ---
-      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Config.xml", "dest": "apps/renoise/V3.4.4/Config.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.4\\KeyBindings.xml", "dest": "apps/renoise/V3.4.4/KeyBindings.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Themes", "dest": "apps/renoise/V3.4.4/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Scripts", "dest": "apps/renoise/V3.4.4/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
+      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Config.xml", "dest": "apps/renoise/V3.4.4-Config.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.4\\KeyBindings.xml", "dest": "apps/renoise/V3.4.4-KeyBindings.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Themes", "dest": "apps/renoise/V3.4.4-Themes", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.4\\Scripts", "dest": "apps/renoise/V3.4.4-Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.3 ---
-      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Config.xml", "dest": "apps/renoise/V3.4.3/Config.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.3\\KeyBindings.xml", "dest": "apps/renoise/V3.4.3/KeyBindings.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Themes", "dest": "apps/renoise/V3.4.3/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Scripts", "dest": "apps/renoise/V3.4.3/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
+      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Config.xml", "dest": "apps/renoise/V3.4.3-Config.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.3\\KeyBindings.xml", "dest": "apps/renoise/V3.4.3-KeyBindings.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Themes", "dest": "apps/renoise/V3.4.3-Themes", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.3\\Scripts", "dest": "apps/renoise/V3.4.3-Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] },
 
       // --- Renoise 3.4.0 ---
-      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Config.xml", "dest": "apps/renoise/V3.4.0/Config.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.0\\KeyBindings.xml", "dest": "apps/renoise/V3.4.0/KeyBindings.xml", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Themes", "dest": "apps/renoise/V3.4.0/Themes", "optional": true },
-      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Scripts", "dest": "apps/renoise/V3.4.0/Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] }
+      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Config.xml", "dest": "apps/renoise/V3.4.0-Config.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.0\\KeyBindings.xml", "dest": "apps/renoise/V3.4.0-KeyBindings.xml", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Themes", "dest": "apps/renoise/V3.4.0-Themes", "optional": true },
+      { "source": "%APPDATA%\\Renoise\\V3.4.0\\Scripts", "dest": "apps/renoise/V3.4.0-Scripts", "optional": true, "includeGlobs": ["*.lua", "manifest.xml", "*.png", "*.bmp", "*.svg", "*.wav", "*.flac", "*.ogg", "*.xrni", "*.xrnt", "*.xrdp", "*.xrnz"] }
     ],
     "excludeGlobs": [
       // Plugin / device scan caches and databases — machine-specific, regenerated on launch

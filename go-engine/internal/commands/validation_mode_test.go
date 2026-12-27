@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Artexis10/endstate/go-engine/internal/arp"
 	"github.com/Artexis10/endstate/go-engine/internal/bootstrap"
 	"github.com/Artexis10/endstate/go-engine/internal/driver"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
@@ -20,6 +21,7 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 	"github.com/Artexis10/endstate/go-engine/internal/restore"
+	"github.com/Artexis10/endstate/go-engine/internal/snapshot"
 	"github.com/Artexis10/endstate/go-engine/internal/validationmode"
 )
 
@@ -383,7 +385,7 @@ func TestValidationModeStoreCaptureNeverCallsProductionNameResolver(t *testing.T
 	})
 	originalResolver := resolveStoreDisplayNamesFn
 	restored := false
-	resolveStoreDisplayNamesFn = func() map[string]string {
+	resolveStoreDisplayNamesFn = func(snapshot.Reader) map[string]string {
 		restored = true
 		panic("production Store name resolver was called")
 	}
@@ -412,7 +414,7 @@ func TestValidationModeStoreCaptureNeverCallsProductionNameResolver(t *testing.T
 				t.Fatal("restored production Store resolver did not run sentinel")
 			}
 		}()
-		_ = resolveStoreDisplayNamesFn()
+		_ = resolveStoreDisplayNamesFn(snapshot.Reader{})
 	}()
 	if !restored {
 		t.Fatal("production Store resolver was not restored")
@@ -530,6 +532,11 @@ func TestValidationModeCaptureUsesOrdinarySelectionAndModuleMatching(t *testing.
 	}
 	t.Cleanup(func() { _ = restoreEnvironment() })
 
+	inventory := readARPInventoryFn
+	readARPInventoryFn = func() []arp.Entry {
+		return []arp.Entry{{Key: "HostProgram", DisplayName: "Host Program", Publisher: "Example Software", DisplayVersion: "1.0"}}
+	}
+	t.Cleanup(func() { readARPInventoryFn = inventory })
 	originalResolver := resolveCaptureEnumeratorFn
 	originalCatalogLoader := loadCaptureModuleCatalogFn
 	resolveCaptureEnumeratorFn = func(string, bool) (driver.InstalledEnumerator, error) {
@@ -585,6 +592,9 @@ func TestValidationModeCaptureUsesOrdinarySelectionAndModuleMatching(t *testing.
 		t.Fatalf("RunCapture: %+v", captureErr)
 	}
 	result := raw.(*CaptureResult)
+	if len(result.Warnings) != 1 || result.Warnings[0].Code != warningUnowned || result.Counts.TotalFound != 1 {
+		t.Fatalf("the uninstall list of the host is in the capture: %d apps, warnings %+v", result.Counts.TotalFound, result.Warnings)
+	}
 	if len(result.AppsIncluded) != 1 || result.AppsIncluded[0].ID != "Vendor.NotepadPlusPlus" || result.AppsIncluded[0].ManifestID != "vendor-notepadplusplus" {
 		t.Fatalf("captured apps = %+v", result.AppsIncluded)
 	}
@@ -599,5 +609,9 @@ func TestValidationModeCaptureUsesOrdinarySelectionAndModuleMatching(t *testing.
 	}
 	if session.IsolationError() != nil {
 		t.Fatalf("unexpected isolation error: %v", session.IsolationError())
+	}
+	// The harness demands the exact fields of the manifest.
+	if leftOut, read, computer := savedRecord(t, result.OutputPath); leftOut != nil || read != nil || computer != "" {
+		t.Fatalf("a validation run recorded leftOut %q, readSources %q, computerId %q", leftOut, read, computer)
 	}
 }

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "moduleId": "apps.helm",
-  "moduleRevision": "fa3cc5b2e3fc9f2b9ae5bd08896d88d2d2753c47b3a42477c3ca913ebcd409ae",
+  "moduleRevision": "3297e8224a4e73f904f5ebc5592fc1846cb0a58a6aa724ab14f15e0c9aa74eb7",
   "synthetic": {
     "scenarios": [
       {

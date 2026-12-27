@@ -86,9 +86,11 @@ type capturedManifestFile struct {
 	Name     string `json:"name"`
 	Captured string `json:"captured"`
 	Apps     []struct {
-		ID      string            `json:"id"`
-		Refs    map[string]string `json:"refs"`
-		Version string            `json:"version"`
+		ID          string            `json:"id"`
+		Refs        map[string]string `json:"refs"`
+		Version     string            `json:"version"`
+		SeenVersion string            `json:"seenVersion"`
+		SeenSource  string            `json:"seenSource"`
 	} `json:"apps"`
 	ConfigCaptures []struct {
 		ModuleID string `json:"moduleId"`
@@ -232,9 +234,9 @@ func TestRunCaptureRealizer_EmitsBareAttrHostKeyedRefs(t *testing.T) {
 		if len(a.Refs) != 1 {
 			t.Errorf("app %q: expected exactly the host ref, got %+v", a.ID, a.Refs)
 		}
-		// Version is now populated from the store path ("1.0.0" in the nixSet fixture).
-		if a.Version != "1.0.0" {
-			t.Errorf("app %q: version = %q, want 1.0.0 (parsed from store path)", a.ID, a.Version)
+		// The version comes from the store path ("1.0.0" in the nixSet fixture).
+		if a.Version != "" || a.SeenVersion != "1.0.0" {
+			t.Errorf("app %q: version = %q, seenVersion = %q, want 1.0.0 as seen only", a.ID, a.Version, a.SeenVersion)
 		}
 	}
 }
@@ -258,7 +260,7 @@ func TestRunCaptureRealizer_NamesAndVersionsAppsThatEndstateInstalled(t *testing
 		t.Fatalf("runCaptureRealizer: %+v", eerr)
 	}
 	apps := readCapturedManifest(t, out).Apps
-	if len(apps) != 1 || apps[0].ID != "search" || apps[0].Version != "14.1.1" {
+	if len(apps) != 1 || apps[0].ID != "search" || apps[0].SeenVersion != "14.1.1" {
 		t.Fatalf("captured apps = %+v, want search at 14.1.1", apps)
 	}
 	if strings.Contains(buf.String(), `"p0"`) || !strings.Contains(buf.String(), "Detected search") {
@@ -633,6 +635,51 @@ func TestRunCaptureRealizer_EmitsConfigOverGeneratedFlake(t *testing.T) {
 	}
 }
 
+// A save can name a file for Home Manager that it does not hold. The capture says so.
+func TestACaptureSaysWhenTheSaveDoesNotHoldTheHomeConfiguration(t *testing.T) {
+	const notHeld = "The new save names the file ./home.nix for homeManager.config and does not hold it. Endstate looks for it only in the save. Until the save has it, `apply --enable-restore` and `rebuild` can stop with an error before they install anything."
+	fr := &fakeRealizer{currentSet: nixSet("ripgrep")}
+	fr.homeObservation = realizer.HomeObservation{Present: true, Generation: 4, ActivationOutput: "/nix/store/legacy-home-output"}
+	folder := func(files map[string]string) string {
+		dir := t.TempDir()
+		files["manifest.jsonc"] = `{"version":1,"name":"demo","captureOs":"` + captureGOOSFn() + `","apps":[{"id":"ripgrep","refs":{"` + captureGOOSFn() + `":"ripgrep"}}],"homeManager":{"config":"./home.nix"}}`
+		writeTree(t, dir, files)
+		return dir
+	}
+	for name, c := range map[string]struct {
+		config, update, want string
+		named                bool
+	}{
+		"a first capture":                {config: "./home.nix", want: notHeld, named: true},
+		"an absolute path":               {config: "/demo/home.nix", want: "The new save does not have the entry for homeManager.config, because its source /demo/home.nix is not a plain path in the folder of your setup."},
+		"an update of a save with it":    {config: "./home.nix", update: zipFolder(t, folder(map[string]string{"home.nix": "{ }"})), named: true},
+		"an update of a save without it": {config: "./home.nix", update: zipFolder(t, folder(map[string]string{})), want: notHeld, named: true},
+		"an update of a folder with it":  {config: "./home.nix", update: filepath.Join(folder(map[string]string{"home.nix": "{ }"}), "manifest.jsonc"), named: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "demo.jsonc")
+			var said []string
+			withFakeGenerations([]*provision.Generation{hmGenConfig(c.config, "/demo/generated#demo", 4)}, nil, func() {
+				raw, err := runCaptureRealizer(CaptureFlags{Out: out, Update: c.update != "", Manifest: c.update}, fr, noopEmitter())
+				if err != nil {
+					t.Fatalf("%+v", err)
+				}
+				for _, w := range raw.(*CaptureResult).Warnings {
+					if w.Code == WarningConfigNotCarried {
+						said = append(said, w.Message)
+					}
+				}
+			})
+			if got := strings.Join(said, "|"); got != c.want {
+				t.Errorf("warnings:\n got %q\nwant %q", got, c.want)
+			}
+			if home := readCapturedManifest(t, out).HomeManager; (home != nil && home.Config != "") != c.named {
+				t.Errorf("the save has %+v", home)
+			}
+		})
+	}
+}
+
 // A flake-declared apply still captures as homeManager.flake (no regression).
 func TestRunCaptureRealizer_FlakeDeclared_StillEmitsFlake(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "hmflake.jsonc")
@@ -779,8 +826,7 @@ func nixSetNoStorePaths(name string) realizer.Set {
 	}
 }
 
-// Version is parsed from the store path and emitted into the captured manifest
-// App.Version field.
+// The version is parsed from the store path and recorded as seen, not as asked for.
 func TestRunCaptureRealizer_Version_PopulatedFromStorePath(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ver.jsonc")
 	fr := &fakeRealizer{currentSet: nixSetWithVersion("ripgrep", "14.1.0")}
@@ -794,12 +840,12 @@ func TestRunCaptureRealizer_Version_PopulatedFromStorePath(t *testing.T) {
 	if len(mf.Apps) != 1 {
 		t.Fatalf("expected 1 app, got %d", len(mf.Apps))
 	}
-	if mf.Apps[0].Version != "14.1.0" {
-		t.Errorf("app version = %q, want 14.1.0", mf.Apps[0].Version)
+	if mf.Apps[0].Version != "" || mf.Apps[0].SeenVersion != "14.1.0" {
+		t.Errorf("app = %+v, want 14.1.0 as seen only", mf.Apps[0])
 	}
 }
 
-// When the element has no store paths, the captured App.Version is empty and
+// When the element has no store paths, the app has no version at all and
 // the run does NOT fail.
 func TestRunCaptureRealizer_Version_EmptyWhenNoStorePaths(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "nover.jsonc")
@@ -818,7 +864,7 @@ func TestRunCaptureRealizer_Version_EmptyWhenNoStorePaths(t *testing.T) {
 	if len(mf.Apps) != 1 {
 		t.Fatalf("expected 1 app, got %d", len(mf.Apps))
 	}
-	if mf.Apps[0].Version != "" {
-		t.Errorf("app version = %q, want empty when no store paths", mf.Apps[0].Version)
+	if mf.Apps[0].Version != "" || mf.Apps[0].SeenVersion != "" || mf.Apps[0].SeenSource != "nix" {
+		t.Errorf("app = %+v, want the source without a version", mf.Apps[0])
 	}
 }

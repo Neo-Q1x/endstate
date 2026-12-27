@@ -22,6 +22,17 @@
     // Verify only checks Starship is installed, not that the config exists
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "starship" },
+      "equivalents": { "apt": ["starship"], "pacman": ["starship"], "zypper": ["starship"] },
+      "verify": [
+        { "type": "command-exists", "command": "starship" }
+      ]
+    }
+  },
+
   "restore": [
     {
       "type": "copy",
@@ -35,7 +46,7 @@
   "capture": {
     "files": [
       // Single TOML config (default location; honors STARSHIP_CONFIG override)
-      { "source": "%USERPROFILE%\\.config\\starship.toml", "dest": "apps/starship/starship.toml", "optional": true }
+      { "source": "%USERPROFILE%\\.config\\starship.toml", "dest": "apps/starship/starship.toml", "optional": true, "across": { "linux": "~/.config/starship.toml" } }
     ],
     "excludeGlobs": [
       // Session logs / cache (~/.cache/starship or STARSHIP_CACHE)
@@ -45,5 +56,5 @@
     ]
   },
 
-  "notes": "Captures the single Starship prompt config at %USERPROFILE%\\.config\\starship.toml (the default location; respects STARSHIP_CONFIG override). Starship stores no settings in the registry. Session logs under ~/.cache/starship are excluded. Confidence: high - default config path and single-TOML model confirmed by official Starship docs (starship.rs/config)."
+  "notes": "Captures the single Starship prompt config at %USERPROFILE%\\.config\\starship.toml (the default location; respects STARSHIP_CONFIG override). Starship stores no settings in the registry. Session logs under ~/.cache/starship are excluded. A save from Windows brings the file to Linux, to ~/.config/starship.toml, the same place on every system (https://starship.rs/config/). A hosted run of the app on Linux read invented files there, before its first start and after it: https://github.com/substrate-systems/endstate/actions/runs/51729710157. At its first start in an empty home the app makes no file at these places. Confidence: high - default config path and single-TOML model confirmed by official Starship docs (starship.rs/config)."
 }

@@ -1,0 +1,43 @@
+name: Catalog IDs
+
+# Compares the package IDs of the catalog with the public package lists. It only
+# reports: an ID that a list dropped is no fault of a pull request, so nothing
+# here blocks a merge. Read the summary of the run.
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly on Monday at 05:40 UTC.
+    - cron: '40 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-ids:
+    name: Catalog IDs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # For the packages of nixpkgs. Without it they are "not checked".
+      - name: Install Nix (Determinate Systems — flakes enabled by default)
+        uses: DeterminateSystems/nix-installer-action@9383ce2bf08796b65508822f5982f49151badc4e # main
+        continue-on-error: true
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26'
+          cache-dependency-path: go-engine/go.sum
+
+      - name: Compare with the public lists
+        run: |
+          (cd go-engine && go build -o "$RUNNER_TEMP/endstate-catalog-ids" ./cmd/endstate-catalog-ids)
+          status=0
+          "$RUNNER_TEMP/endstate-catalog-ids" --repo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/report.txt" || status=$?
+          cat "$RUNNER_TEMP/report.txt"
+          { echo '```text'; cat "$RUNNER_TEMP/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # 1 says that an ID is gone, which the report has. Anything else is a fault of the tool.
+          [ "$status" -le 1 ]

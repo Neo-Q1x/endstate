@@ -16,6 +16,14 @@
     { "type": "file-exists", "path": "%ProgramFiles%\\Neovim\\bin\\nvim.exe" }
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "neovim" },
+      "equivalents": { "apt": ["neovim"], "dnf": ["neovim"], "pacman": ["neovim"], "zypper": ["neovim"] }
+    }
+  },
+
   "restore": [
     {
       // The start files
@@ -143,12 +151,12 @@
   "capture": {
     "files": [
       // The start files
-      { "source": "%LOCALAPPDATA%\\nvim\\init.lua", "dest": "apps/neovim/init.lua", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\init.lua", "dest": "apps/neovim/init.lua", "optional": true, "across": { "linux": "${xdg.config}/nvim/init.lua" } },
       { "source": "%LOCALAPPDATA%\\nvim\\init.vim", "dest": "apps/neovim/init.vim", "optional": true },
       { "source": "%LOCALAPPDATA%\\nvim\\ginit.vim", "dest": "apps/neovim/ginit.vim", "optional": true },
-      { "source": "%LOCALAPPDATA%\\nvim\\filetype.lua", "dest": "apps/neovim/filetype.lua", "optional": true },
+      { "source": "%LOCALAPPDATA%\\nvim\\filetype.lua", "dest": "apps/neovim/filetype.lua", "optional": true, "across": { "linux": "${xdg.config}/nvim/filetype.lua" } },
       // The folders that Neovim itself reads (runtimepath)
-      { "source": "%LOCALAPPDATA%\\nvim\\lua", "dest": "apps/neovim/lua", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\lua", "dest": "apps/neovim/lua", "optional": true, "includeGlobs": ["*.lua", "*.vim"], "across": { "linux": "${xdg.config}/nvim/lua" } },
       { "source": "%LOCALAPPDATA%\\nvim\\after", "dest": "apps/neovim/after", "optional": true, "includeGlobs": ["*.lua", "*.vim", "*.scm"] },
       { "source": "%LOCALAPPDATA%\\nvim\\autoload", "dest": "apps/neovim/autoload", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
       { "source": "%LOCALAPPDATA%\\nvim\\colors", "dest": "apps/neovim/colors", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
@@ -156,8 +164,8 @@
       { "source": "%LOCALAPPDATA%\\nvim\\ftdetect", "dest": "apps/neovim/ftdetect", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
       { "source": "%LOCALAPPDATA%\\nvim\\ftplugin", "dest": "apps/neovim/ftplugin", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
       { "source": "%LOCALAPPDATA%\\nvim\\indent", "dest": "apps/neovim/indent", "optional": true, "includeGlobs": ["*.lua", "*.vim"] },
-      { "source": "%LOCALAPPDATA%\\nvim\\lsp", "dest": "apps/neovim/lsp", "optional": true, "includeGlobs": ["*.lua"] },
-      { "source": "%LOCALAPPDATA%\\nvim\\queries", "dest": "apps/neovim/queries", "optional": true, "includeGlobs": ["*.scm"] },
+      { "source": "%LOCALAPPDATA%\\nvim\\lsp", "dest": "apps/neovim/lsp", "optional": true, "includeGlobs": ["*.lua"], "across": { "linux": "${xdg.config}/nvim/lsp" } },
+      { "source": "%LOCALAPPDATA%\\nvim\\queries", "dest": "apps/neovim/queries", "optional": true, "includeGlobs": ["*.scm"], "across": { "linux": "${xdg.config}/nvim/queries" } },
       { "source": "%LOCALAPPDATA%\\nvim\\snippets", "dest": "apps/neovim/snippets", "optional": true },
       { "source": "%LOCALAPPDATA%\\nvim\\spell", "dest": "apps/neovim/spell", "optional": true },
       { "source": "%LOCALAPPDATA%\\nvim\\syntax", "dest": "apps/neovim/syntax", "optional": true, "includeGlobs": ["*.lua", "*.vim"] }
@@ -180,5 +188,5 @@
     "restorer": "warn-only"
   },
 
-  "notes": "Captures the start files (init.lua, init.vim, ginit.vim, filetype.lua) and the folders that Neovim itself reads (lua, after, autoload, colors, compiler, ftdetect, ftplugin, indent, lsp, queries, snippets, spell, syntax) from %LOCALAPPDATA%\\nvim. Other files of this folder do not travel, because plug-ins write there freely: coc-settings.json, the lock files and plugin. The plug-ins come back at the first start. A login that you type into a start file or a script is saved as it is. From these folders only .lua, .vim and .scm files travel, apart from snippets and spell, which travel as they are. Confidence: high - Neovim manual (runtimepath)."
+  "notes": "Captures the start files (init.lua, init.vim, ginit.vim, filetype.lua) and the folders that Neovim itself reads (lua, after, autoload, colors, compiler, ftdetect, ftplugin, indent, lsp, queries, snippets, spell, syntax) from %LOCALAPPDATA%\\nvim. Other files of this folder do not travel, because plug-ins write there freely: coc-settings.json, the lock files and plugin. The plug-ins come back at the first start. A login that you type into a start file or a script is saved as it is. From these folders only .lua, .vim and .scm files travel, apart from snippets and spell, which travel as they are. A save from Windows brings init.lua, filetype.lua and the folders lua, lsp and queries to Linux, to nvim in the configuration folder (https://github.com/neovim/neovim/blob/eb2e20ec92/runtime/doc/starting.txt#L1410-L1418). Every other file stays, because a Vim script with the line endings of Windows stops at its first command on Linux (https://vimhelp.org/repeat.txt.html), and the other folders can hold one that Neovim runs by itself. In the folder lua Neovim runs a Vim script only when another script names it. When init.lua names a colour scheme from the folder colors, Neovim reports an error and leaves out the rest of init.lua until that scheme is there. When the folder on Linux has an init.vim, Neovim reads the restored init.lua only and reports E5422 at each start. A plug-in or a scheme that init.lua loads and that is not there stops init.lua at that line, and Neovim starts with the lines before it. A hosted run of the app on Linux on 25 December 2026 read invented files there, before its first start and after it. At its first start in an empty home the app makes no file at these places. Confidence: high - Neovim manual (runtimepath)."
 }

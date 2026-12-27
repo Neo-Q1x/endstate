@@ -9,7 +9,7 @@
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["marktext.marktext"],
+    "winget": ["MarkText.MarkText"],
     "exe": ["MarkText.exe"],
     "uninstallDisplayName": ["^MarkText"]
   },
@@ -17,6 +17,13 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\marktext\\preferences.json" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.github.marktext.marktext", "driver": "flatpak" }
+    }
+  },
 
   "restore": [
     {
@@ -47,7 +54,7 @@
       // Main preferences (editor, markdown, theme, spelling, image settings)
       { "source": "%APPDATA%\\marktext\\preferences.json", "dest": "apps/marktext/preferences.json", "optional": true },
       // Keybinding overrides (id/accelerator pairs)
-      { "source": "%APPDATA%\\marktext\\keybindings.json", "dest": "apps/marktext/keybindings.json", "optional": true },
+      { "source": "%APPDATA%\\marktext\\keybindings.json", "dest": "apps/marktext/keybindings.json", "optional": true, "across": { "linux": "~/.var/app/com.github.marktext.marktext/config/marktext/keybindings.json" } },
       // User-installed export themes (themes/export/*.css)
       { "source": "%APPDATA%\\marktext\\themes", "dest": "apps/marktext/themes", "optional": true }
     ],
@@ -67,5 +74,13 @@
     ]
   },
 
-  "notes": "Captures MarkText user configuration from %APPDATA%\\marktext: preferences.json (editor/markdown/theme/spelling/image settings), keybindings.json (accelerator overrides), and the themes\\ directory (user-installed export themes). Electron/Chromium runtime artifacts (Cache, GPUCache, Code Cache, Crashpad, logs, Local/Session Storage, Dictionaries) are excluded. No credentials are stored; preferences.json holds only a lastOpenedFolder session path. Confidence: high - all paths confirmed by official MarkText docs (APPLICATION_DATA_DIRECTORY.md, PREFERENCES.md, KEYBINDINGS.md, EXPORT_THEMES.md)."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\marktext\\dataCenter.json"
+    ],
+    "warning": "MarkText keeps the options of its picture upload in dataCenter.json and the login for it in the credential store of Windows. Neither is captured nor restored. Set the picture upload up again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures MarkText user configuration from %APPDATA%\\marktext: preferences.json (editor/markdown/theme/spelling/image settings), keybindings.json (accelerator overrides), and the themes\\ directory (user-installed export themes). Electron/Chromium runtime artifacts (Cache, GPUCache, Code Cache, Crashpad, logs, Local/Session Storage, Dictionaries) are excluded. No login is saved; dataCenter.json, with the options of the picture upload, stays behind. preferences.json names the folder that was open last. A save from Windows brings keybindings.json to Linux, to ~/.var/app/com.github.marktext.marktext/config/marktext (https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/APPLICATION_DATA_DIRECTORY.md#L5-L6, https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/KEYBINDINGS.md#L7). preferences.json can name a folder of the old PC, so it stays. A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes no file at this place. Confidence: high - all paths confirmed by official MarkText docs (APPLICATION_DATA_DIRECTORY.md, PREFERENCES.md, KEYBINDINGS.md, EXPORT_THEMES.md)."
 }

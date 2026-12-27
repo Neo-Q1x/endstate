@@ -27,7 +27,7 @@ func applyINIOperation(root string, operation modules.MigrationOperationDef) err
 	if !info.Mode().IsRegular() {
 		return localError(CodeUnsupportedFileType, fmt.Errorf("INI target is not a regular file"))
 	}
-	data, mode, err := safepath.ReadRegularFile(target)
+	data, mode, err := configdoc.SavedLines.Read(target)
 	if err != nil {
 		return mapPathError(err)
 	}

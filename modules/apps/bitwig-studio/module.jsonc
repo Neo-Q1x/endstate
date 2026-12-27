@@ -9,7 +9,7 @@
   "sensitivity": "medium",
 
   "matches": {
-    "winget": ["Bitwig.BitwigStudio"],
+    "winget": ["bitwig.bitwig"],
     "exe": ["BitwigStudio.exe", "Bitwig Studio.exe"],
     "uninstallDisplayName": ["^Bitwig Studio"]
   },
@@ -17,6 +17,13 @@
   "verify": [
     { "type": "file-exists", "path": "%ProgramFiles%\\Bitwig Studio\\Bitwig Studio.exe" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "com.bitwig.BitwigStudio", "driver": "flatpak" }
+    }
+  },
 
   "restore": [
     {

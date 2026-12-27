@@ -1,15 +1,14 @@
 {
   // Config Module: QOwnNotes
-  // Provides verify/capture configuration for QOwnNotes (plain-text note-taking with Nextcloud sync)
-  // Capture-only module — no shipped payload; restore entries intentionally empty.
-  // Settings live at %APPDATA%\PBE\QOwnNotes\QOwnNotes.ini (Qt INI format).
+  // Plain-text notes with Nextcloud sync. Its only settings file can hold the login of the
+  // server, so "secrets" keeps it out of a save.
 
   "id": "apps.qownnotes",
   "displayName": "QOwnNotes",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["PBE.QOwnNotes"],
+    "winget": ["pbek.QOwnNotes"],
     "exe": ["QOwnNotes.exe"],
     "uninstallDisplayName": ["^QOwnNotes"]
   },
@@ -17,6 +16,14 @@
   "verify": [
     { "type": "file-exists", "path": "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini" }
   ],
+
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "org.qownnotes.QOwnNotes", "driver": "flatpak" },
+      "equivalents": { "dnf": ["qownnotes"] }
+    }
+  },
 
   "restore": [],
 
@@ -38,13 +45,12 @@
 
   "secrets": {
     "files": [
-      // QOwnNotes.ini may embed Nextcloud server URL, username, and encrypted password.
-      // The INI is captured above because it also holds non-credential preferences;
-      // it MUST NOT be auto-restored on a new machine without manual review.
+      // One file for the options and the login of a Nextcloud server
       "%APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini"
     ],
+    "warning": "QOwnNotes.ini holds the options together with the login of a Nextcloud server. It is not captured or restored. Set the options and connect the server again after a rebuild.",
     "restorer": "warn-only"
   },
 
-  "notes": "Captures QOwnNotes user preferences from %APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini (Qt INI). The same file may contain Nextcloud credentials; marked warn-only in secrets to prevent silent restore. Confidence: high — path confirmed from QOwnNotes Qt platform docs and community reports."
+  "notes": "Nothing is saved. QOwnNotes keeps its options in one file, %APPDATA%\\PBE\\QOwnNotes\\QOwnNotes.ini, together with the login of a Nextcloud server, so a save leaves the file out. Set the options and connect the server again on a new PC. The notes are in a folder that a person chose, and they do not travel either. Confidence: high — path confirmed from QOwnNotes Qt platform docs and community reports."
 }

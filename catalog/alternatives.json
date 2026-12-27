@@ -150,6 +150,18 @@
       "note": "Set up remotes separately. The command-line tool does not start synchronization automatically."
     },
     {
+      "id": "kopia-ui", "name": "KopiaUI", "platform": "linux",
+      "from": ["winget:Kopia.KopiaCLI"],
+      "moduleId": "apps.kopia",
+      "note": "The desktop app. It does not add a `kopia` command to the terminal. Connect to the repository again."
+    },
+    {
+      "id": "syncthing", "name": "Syncthing", "platform": "linux",
+      "from": ["winget:GermanCoding.SyncTrayzor", "winget:SyncTrayzor.SyncTrayzor"],
+      "moduleId": "apps.syncthing",
+      "note": "The sync program without the Windows tray program. It does not start by itself. Add the folders and devices again."
+    },
+    {
       "id": "ansible-core", "name": "Ansible", "platform": "linux",
       "from": ["apt:ansible"],
       "install": {"ref": "ansible"},

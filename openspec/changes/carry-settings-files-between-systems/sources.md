@@ -1,0 +1,174 @@
+# Sources for each place
+
+This list has the evidence for the places in `modules.md`. Each link names the version of the
+source that was read. Without a link, no file gets a place. The two runs of task 1.1 are
+[here](https://github.com/substrate-systems/endstate/actions/runs/51701883792) and
+[here](https://github.com/substrate-systems/endstate/actions/runs/51704705431), and
+[a third one](https://github.com/substrate-systems/endstate/actions/runs/51722881646) started
+each app in an empty home. `modules.md` says what they have shown.
+
+## How to read it
+
+- **Flatpak.** A Flatpak finds its configuration in `~/.var/app/<app>/config` and its data in
+  `~/.var/app/<app>/data`
+  ([conventions](https://docs.flatpak.org/en/latest/conventions.html)). `config` and `data` below
+  stand for these two, and for `${xdg.config}` and `${xdg.data}` in every other copy.
+- **A folder that a Flatpak keeps for itself.** The entry `--persist` works only for an app
+  without access to the person's home folder
+  ([metadata](https://github.com/flatpak/flatpak/blob/c06edb5f49/doc/flatpak-metadata.xml#L621-L630)). An
+  app with that access reads the real folder.
+- **Limits**: the versions that read the file in this form. "–" means that the source shows no
+  limit.
+- **At the end**: whether the app writes the file when it ends. "yes" needs a closed app.
+- **Login**: whether a login can be in the file. "typed" means that the file has a field that a
+  person fills with an address, a command, a script or free text, so a login can stand there.
+  "no" means that it has no such field. The save holds it today for the same system, and
+  `docs/what-a-save-holds.md` says so.
+- **Verdict**: "proven" means that the source is enough, or that a run has shown it too. "place
+  proven" means that the source shows the place, and a run is open. "not proven" means that no
+  source of the maker names the place.
+
+## First slice
+
+| Module | Files | On Windows | On Linux | Limits | At the end | Login | Verdict |
+|---|---|---|---|---|---|---|---|
+| bat | `config`, `themes`, `syntaxes` | `%APPDATA%\bat` | `config/bat` ([directories.rs](https://github.com/sharkdp/bat/blob/61398f0338/src/bin/bat/directories.rs#L16-L28), [README](https://github.com/sharkdp/bat/blob/61398f0338/README.md#L573-L608)) | – | no | typed, in the options: the pager is a command | proven. Themes and syntaxes need `bat cache --build`. An unknown theme gives the default one ([assets.rs](https://github.com/sharkdp/bat/blob/61398f0338/src/assets.rs#L213)) |
+| cursor | `settings.json`, `keybindings.json`, `snippets` | `%APPDATA%\Cursor\User` | `config/Cursor/User`. No page or source of the maker names it | – | no. In both runs, Cursor changed `settings.json` after its start and kept the values. In the first run, with the file put there after a start, the SHA-256 of the new file is that of the invented file with one more line, `"window.autoDetectColorScheme": true` | typed | proven by the run for the first two. `snippets`: Cursor looked into the folder, and VS Code and VSCodium, with the same code, read theirs |
+| joplin | `keymap-desktop.json`, `userstyle.css`, `userchrome.css`, `plugins` | `%USERPROFILE%\.config\joplin-desktop` | `~/.config/joplin-desktop` ([user_profile.md](https://github.com/laurent22/joplin/blob/a0341e1787/readme/dev/spec/user_profile.md#L9-L29)). The Flatpak opens this folder of the person ([manifest](https://github.com/flathub/net.cozic.joplin_desktop/blob/f0a252825a/net.cozic.joplin_desktop.yml#L20)) | – | no | typed, in a style sheet. A plug-in can hold what its maker put there | proven |
+| kdenlive | the folder `kdenlive` | `%APPDATA%\kdenlive` | `data/kdenlive`: the source asks Qt for `AppDataLocation` ([effects](https://github.com/KDE/kdenlive/blob/910b36245a/src/effects/effectsrepository.cpp#L210-L235), [profiles](https://github.com/KDE/kdenlive/blob/910b36245a/src/profiles/profilerepository.cpp#L82-L98), [Qt](https://doc.qt.io/qt-6/qstandardpaths.html)) | – | no | typed, in an effect, a title or a render profile. `resourceproviders` has a field for a key (`clientkey`), and Kdenlive reads every file of the folder ([providersrepository.cpp](https://github.com/KDE/kdenlive/blob/910b36245a/src/onlineresources/providersrepository.cpp#L51-L68)), so the whole folder stays out of the save and does not cross | proven. The run showed an effect and a profile |
+| krita | the resource folders, `input`, `shortcuts`, `color-schemes`, `templates`, `tags`, `workspaces` | `%APPDATA%\krita` | `data/krita` ([manual](https://docs.krita.org/en/reference_manual/resource_management.html)) | – | yes | typed, in a template: a picture with text | proven. The first start copies only a file that is not there ([KisResourceLocator.cpp](https://github.com/KDE/krita/blob/dd8726dc78/libs/resources/KisResourceLocator.cpp#L1070-L1115)). The scheme that the options name is read from `shortcuts` ([list](https://github.com/KDE/krita/blob/dd8726dc78/libs/widgetutils/xmlgui/kshortcutschemeshelper.cpp#L32-L47), [reader](https://github.com/KDE/krita/blob/dd8726dc78/libs/widgetutils/kis_action_registry.cpp#L187-L236)) |
+| krita | `kritashortcutsrc` | `%LOCALAPPDATA%` | `config`, beside `kritarc` ([kis_action_registry.cpp](https://github.com/KDE/krita/blob/dd8726dc78/libs/widgetutils/kis_action_registry.cpp#L155), [FAQ](https://docs.krita.org/en/KritaFAQ.html)) | – | yes | no | proven |
+| shotcut | `presets`, `profiles`, `transitions` | `%LOCALAPPDATA%\Meltytech\Shotcut` | `data/Meltytech/Shotcut` ([FAQ](https://www.shotcut.org/FAQ/), [presets](https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/qmltypes/qmlfilter.cpp#L569-L589), [profiles](https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/mainwindow.cpp#L3479-L3490), [transitions](https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/widgets/lumamixtransition.cpp#L329)) | – | no | typed, in a preset for HTML or text. A preset for the network source holds the address of a stream ([networkproducerwidget.cpp](https://github.com/mltframework/shotcut/blob/0aa8d786f0/src/widgets/networkproducerwidget.cpp#L46-L50)), so the folder `NetworkProducerWidget` stays out of the save and does not cross | proven for `profiles` by the run. For `presets` the source shows the list and the reading. The run did not open one |
+| vscode | `settings.json`, `keybindings.json`, `snippets`, `tasks.json` | `%APPDATA%\Code\User` | `config/Code/User` ([page](https://code.visualstudio.com/docs/configure/settings), [userDataPath.ts](https://github.com/microsoft/vscode/blob/f5b2b95fc5/src/vs/platform/environment/node/userDataPath.ts#L80-L105)) | – | no | typed | proven |
+| vscodium | as vscode | `%APPDATA%\VSCodium\User` | `config/VSCodium/User` ([migration.md](https://github.com/VSCodium/vscodium/blob/822731d026/docs/migration.md#L14-L24)) | – | no | typed | proven |
+
+`extensions.json` of the three editors stays. It names the folder of each extension on the old
+computer.
+
+## Second slice
+
+| Module | Files | On Windows | On Linux | Limits | At the end | Login | Verdict |
+|---|---|---|---|---|---|---|---|
+| alacritty | `alacritty.toml`, `themes` | `%APPDATA%\alacritty` | `config/alacritty` ([page](https://alacritty.org/config-alacritty.html)) | 0.13 brought this format ([changelog](https://github.com/alacritty/alacritty/blob/407c3980a8/CHANGELOG.md#L243-L275)) | no | typed, in a command | proven. `alacritty.toml` names the files in `themes`, and it crosses too |
+| arduino-ide | `keymaps.json` | `%USERPROFILE%\.arduinoIDE` | `~/.arduinoIDE` ([advanced-usage.md](https://github.com/arduino/arduino-ide/blob/f467a6a497/docs/advanced-usage.md#L42-L47)). The Flatpak has access to the home folder ([manifest](https://github.com/flathub/cc.arduino.IDE2/blob/86aea4b006/cc.arduino.IDE2.json#L19)) | – | no | typed, in a key binding with arguments | proven by the hosted run of 25 December 2026 |
+| beekeeper-studio | `user.config.ini` | `%APPDATA%\beekeeper-studio` | `config/beekeeper-studio` ([page](https://docs.beekeeperstudio.io/user_guide/configuration/)) | – | no | typed | the app reads it, by the hosted run of 25 December 2026. Not declared: the module restores it with `merge-ini`, which keeps only the last line of a list, and the app writes its lists so ([default.config.ini](https://github.com/beekeeper-studio/beekeeper-studio/blob/v5.8.1/apps/studio/default.config.ini)) |
+| bitwig-studio | `Controller Scripts` | `Documents\Bitwig Studio` | `~/Bitwig Studio` ([page](https://www.bitwig.com/support/technical_support/how-do-i-add-a-controller-extension-or-script-17/)). The Flatpak has access to the home folder, so its `--persist` for this folder has no effect ([manifest](https://github.com/flathub/com.bitwig.BitwigStudio/blob/d01f3a2727/com.bitwig.BitwigStudio.yaml#L30-L35)) | – | no | typed, in a script. A script can hold what its maker put there | place proven |
+| calibre | `shortcuts` | `%APPDATA%\calibre` | `config/calibre` ([constants.py](https://github.com/kovidgoyal/calibre/blob/3631acb69c/src/calibre/constants.py#L406-L415), [keyboard.py](https://github.com/kovidgoyal/calibre/blob/3631acb69c/src/calibre/gui2/keyboard.py#L161-L164)) | – | no | no | proven |
+| cherrytree | `styles` | `%LOCALAPPDATA%\cherrytree` | `config/cherrytree` ([ct_filesystem.cc](https://github.com/giuspen/cherrytree/blob/1d4923ea09/src/ct/ct_filesystem.cc#L543-L600), [GLib](https://docs.gtk.org/glib/func.get_user_config_dir.html)) | – | no | no | proven |
+| claude-code | `CLAUDE.md`, `commands` | `%USERPROFILE%\.claude` | `~/.claude` ([settings](https://code.claude.com/docs/en/settings), [folder](https://code.claude.com/docs/en/claude-directory)) | – | no | typed | proven |
+| code-blocks | `UserTemplates` | `%APPDATA%\CodeBlocks` | `config/codeblocks` ([templatemanager.cpp](https://github.com/arnholm/codeblocks_sfmirror/blob/0b9352b639/src/sdk/templatemanager.cpp#L64), [configmanager.cpp](https://github.com/arnholm/codeblocks_sfmirror/blob/0b9352b639/src/sdk/configmanager.cpp#L1546-L1559)) | – | no | typed, in a project: its commands | place proven, reading not: the hosted run of 25 December 2026 ended at the question for a folder, before the app reads the template ([templatemanager.cpp](https://github.com/arnholm/codeblocks_sfmirror/blob/0b9352b639/src/sdk/templatemanager.cpp#L134-L160)) |
+| copyq | `themes` | `%APPDATA%\copyq` | `config/copyq` ([faq.rst](https://github.com/hluk/CopyQ/blob/d2f24b4082/docs/faq.rst#L420-L422), [theme.cpp](https://github.com/hluk/CopyQ/blob/d2f24b4082/src/gui/theme.cpp#L751)) | – | no | typed, in a style sheet | proven |
+| darktable | `shortcutsrc`, `user.css`, `luarc`, `lua` | `%LOCALAPPDATA%\darktable` | `config/darktable`, also for the Flatpak ([config-directory.md](https://github.com/darktable-org/dtdocs/blob/89b1b36de2/content/preferences-settings/config-directory.md#L12-L34)) | – | yes | typed, in a script | proven |
+| dolphin-emulator | `GameSettings`, `Styles`, `Themes` | `%USERPROFILE%\Documents\Dolphin Emulator`, then `%APPDATA%\Dolphin Emulator` ([UICommon.cpp](https://github.com/dolphin-emu/dolphin/blob/232654f2b7/Source/Core/UICommon/UICommon.cpp#L311-L400)) | `data/dolphin-emu` ([UICommon.cpp](https://github.com/dolphin-emu/dolphin/blob/232654f2b7/Source/Core/UICommon/UICommon.cpp#L384-L460), [FileUtil.cpp](https://github.com/dolphin-emu/dolphin/blob/232654f2b7/Source/Core/Common/FileUtil.cpp#L848-L876)) | – | no | typed, in a style sheet | proven by the hosted run of 25 December 2026 |
+| emacs | `early-init.el`, `abbrev_defs`, `user-lisp` | `%APPDATA%\.emacs.d` ([msdos.texi](https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/msdos.texi#L484-L487)) | `~/.emacs.d` ([custom.texi](https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/custom.texi#L2573-L2600), [abbrevs.texi](https://github.com/emacs-mirror/emacs/blob/04b6424ee6/doc/emacs/abbrevs.texi#L364), [startup.el](https://github.com/emacs-mirror/emacs/blob/04b6424ee6/lisp/startup.el#L1191-L1225)). The Flatpak has access to the home folder ([manifest](https://github.com/flathub/org.gnu.emacs/blob/2e65196778/org.gnu.emacs.json#L15)) | `user-lisp`: Emacs 31, which the Flatpak has | `abbrev_defs` | typed | proven |
+| emacs | `lisp`, `themes`, `snippets` | the same | No default of Emacs names these folders. Only an init file does, and no init file is in the save | – | no | typed | not proven: they stay |
+| espanso | `config`, `match` | `%APPDATA%\espanso` | `config/espanso` ([basics.md](https://github.com/espanso/website/blob/f01c822970/docs/configuration/basics.md#L36-L38)) | – | no | typed, in a text. A text without a shell of its own runs its command in PowerShell on Windows and in Bash on Linux ([shell.rs](https://github.com/espanso/espanso/blob/a87d1723f4/espanso-render/src/extension/shell.rs)) | proven by the hosted run of 25 December 2026 |
+| eza | `theme.yml` | `%APPDATA%\eza` | `config/eza` ([README](https://github.com/eza-community/eza/blob/471bfbc7b0/README.md#L206-L207), [theme.rs](https://github.com/eza-community/eza/blob/471bfbc7b0/src/options/theme.rs#L52-L54)) | – | no | no | proven. eza reads `%USERPROFILE%\.config\eza` only when a variable names it |
+| fastfetch | `config.jsonc` | `%USERPROFILE%\.config\fastfetch`, then `%APPDATA%\fastfetch` ([FFPlatform_windows.c](https://github.com/fastfetch-cli/fastfetch/blob/009de93b6b/src/common/impl/FFPlatform_windows.c#L98-L101)) | `config/fastfetch` ([FFPlatform_unix.c](https://github.com/fastfetch-cli/fastfetch/blob/009de93b6b/src/common/impl/FFPlatform_unix.c#L245-L246)) | – | no | typed, in a command or an address | proven |
+| gajim | `shortcuts.json`, `theme` | `%APPDATA%\Gajim` | `config/gajim` ([configpaths.py](https://github.com/gajim/gajim/blob/2f307c03c7/src/gajim/common/configpaths.py#L168-L247)) | – | no | typed, in a style sheet | proven |
+| gimp | `brushes` | `%APPDATA%\GIMP\2.10` | `config/GIMP/2.10` ([gimpenv.c](https://github.com/GNOME/gimp/blob/b2325c1df8/libgimpbase/gimpenv.c#L247-L249)) | GIMP 3 takes the folder over at its first start only ([gimp-user-install.c](https://github.com/GNOME/gimp/blob/b2325c1df8/app/core/gimp-user-install.c#L300-L380)) | no | no | place proven |
+| github-cli | `config.yml` | `%APPDATA%\GitHub CLI` | `config/gh` ([help_topic.go](https://github.com/cli/cli/blob/0c8853fe5d/pkg/cmd/root/help_topic.go#L106-L110)) | – | no | typed, in an alias. The logins are in `hosts.yml`, which stays | proven |
+| godot | `text_editor_themes`, `script_templates`, `feature_profiles` | `%APPDATA%\Godot` | `config/godot` ([data_paths.rst](https://github.com/godotengine/godot-docs/blob/a272665d44/tutorials/io/data_paths.rst#L153-L155), [editor_paths.cpp](https://github.com/godotengine/godot/blob/1d0a6fe97e/editor/file_system/editor_paths.cpp#L103-L115)) | – | no | typed, in a script | proven |
+| handbrake | `presets.json` | `%APPDATA%\HandBrake` | `config/ghb` ([presets.c](https://github.com/HandBrake/HandBrake/blob/6b5c0a13ce/gtk/src/presets.c#L738-L765)) | The library reads the version in the file and converts an older one ([preset.c](https://github.com/HandBrake/HandBrake/blob/6b5c0a13ce/libhb/preset.c#L4139-L4322)) | no | no | proven by the hosted run of 25 December 2026, with a file in the form of the program for Windows and of an older version |
+| helix | `config.toml`, `languages.toml`, `themes` | `%APPDATA%\helix` | `config/helix` ([configuration.md](https://github.com/helix-editor/helix/blob/ffcec2edeb/book/src/configuration.md#L5-L6), [themes.md](https://github.com/helix-editor/helix/blob/ffcec2edeb/book/src/themes.md#L18), [languages.md](https://github.com/helix-editor/helix/blob/ffcec2edeb/book/src/languages.md#L14)) | – | no | typed | proven |
+| inkscape | `keys`, `templates` | `%APPDATA%\inkscape` | `config/inkscape` ([resource.cpp](https://gitlab.com/inkscape/inkscape/-/blob/884f5fe4aa/src/io/resource.cpp#L93-453)) | – | no | typed, in a template: a picture with text | proven |
+| k9s | `aliases.yaml`, `hotkeys.yaml`, `views.yaml`, `skins` | `%LOCALAPPDATA%\k9s` | `config/k9s` ([README](https://github.com/derailed/k9s/blob/28f399b6e1/README.md#L461), [files.go](https://github.com/derailed/k9s/blob/28f399b6e1/internal/config/files.go#L141-L160)) | – | no | no | proven |
+| lazydocker | `config.yml` | `%APPDATA%\lazydocker` | `config/lazydocker` ([Config.md](https://github.com/jesseduffield/lazydocker/blob/596fd59df6/docs/Config.md#L12-L13)) | – | no | typed, in a command | proven |
+| lazygit | `config.yml` | `%APPDATA%\jesseduffield\lazygit`, then `%LOCALAPPDATA%\lazygit`, then `%APPDATA%\lazygit` ([app_config.go](https://github.com/jesseduffield/lazygit/blob/v0.66.3/pkg/config/app_config.go), [paths_windows.go](https://github.com/adrg/xdg/blob/v0.5.3/paths_windows.go)) | `config/lazygit` ([Config.md](https://github.com/jesseduffield/lazygit/blob/b289ceba9c/docs/Config.md#L5-L13)) | – | no | typed, in a command | proven |
+| marktext | `keybindings.json` | `%APPDATA%\marktext` | `config/marktext` ([folder](https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/APPLICATION_DATA_DIRECTORY.md#L5-L6), [key bindings](https://github.com/marktext/marktext/blob/b35418715b/packages/website/content/docs/end-user/KEYBINDINGS.md#L7)) | – | no | no | proven |
+| mixxx | `Custom.kbd.cfg`, `controllers`, `effects.xml` | `%LOCALAPPDATA%\Mixxx` | `~/.mixxx`. The Flatpak keeps a folder of its own ([manual](https://manual.mixxx.org/2.5/en/chapters/appendix/settings_directory), [manifest](https://github.com/flathub/org.mixxx.Mixxx/blob/03d2a97fa3/org.mixxx.Mixxx.yaml#L43)) | – | `effects.xml` ([effectsmanager.cpp](https://github.com/mixxxdj/mixxx/blob/d7148f6ed9/src/effects/effectsmanager.cpp#L52-L55)) | typed, in a script | proven by the hosted run of 25 December 2026 |
+| mongodb-compass | `FavoriteQueries`, `SavedPipelines` | `%APPDATA%\MongoDB Compass` | `config/MongoDB Compass` ([storage-path.ts](https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-user-data/src/storage-path.ts#L12), [user-data.ts](https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-user-data/src/user-data.ts#L146-L149)) | – | no | typed, in a query. The file names the server without a login ([query-bar-store.ts](https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-query-bar/src/stores/query-bar-store.ts#L169), [saved-pipeline.ts](https://github.com/mongodb-js/compass/blob/5f16c4d3ec/packages/compass-aggregations/src/modules/saved-pipeline.ts#L200-L201)) | proven by the hosted run of 25 December 2026 |
+| neovim | `init.lua`, `filetype.lua`, `lua`, `lsp`, `queries` | `%LOCALAPPDATA%\nvim` | `config/nvim` ([starting.txt](https://github.com/neovim/neovim/blob/eb2e20ec92/runtime/doc/starting.txt#L1410-L1418)) | – | no | typed, in a script | proven by the hosted run of 25 December 2026. A Vim script with Windows line endings stopped at its first command in that run ([Vim](https://vimhelp.org/repeat.txt.html)), so the folders that Neovim runs by itself stay |
+| nextcloud | `sync-exclude.lst` | `%APPDATA%\Nextcloud` | `config/Nextcloud` ([configfile.cpp](https://github.com/nextcloud/desktop/blob/a101630b06/src/libsync/configfile.cpp#L405-L452)) | – | no | no | place proven |
+| nushell | `config.nu`, `env.nu`, `login.nu`, `autoload` | `%APPDATA%\nushell` | `config/nushell` ([page](https://www.nushell.sh/book/configuration.html)) | – | no | typed | proven |
+| openscad | `libraries` | `Documents\OpenSCAD` ([PlatformUtils-win.cc](https://github.com/openscad/openscad/blob/b668247d84/src/platform/PlatformUtils-win.cc#L66-L77)) | `~/.local/share/OpenSCAD`. The app asks for no variable ([PlatformUtils-posix.cc](https://github.com/openscad/openscad/blob/b668247d84/src/platform/PlatformUtils-posix.cc#L102-L112)). The Flatpak has access to the home folder ([manifest](https://github.com/flathub/org.openscad.OpenSCAD/blob/65c127589e/org.openscad.OpenSCAD.yaml#L18)) | – | no | typed, in a script | proven |
+| openscad | `templates`, `color-schemes` | `%LOCALAPPDATA%\OpenSCAD` | `config/OpenSCAD` ([PlatformUtils-posix.cc](https://github.com/openscad/openscad/blob/b668247d84/src/platform/PlatformUtils-posix.cc#L114-L123)) | – | no | typed, in a template: a script | proven |
+| pcsx2 | `gamesettings`, `cheats`, `patches` | `Documents\PCSX2` | `config/PCSX2` ([Pcsx2Config.cpp](https://github.com/PCSX2/pcsx2/blob/a06903e805/pcsx2/Pcsx2Config.cpp#L2235-L2262)) | – | no | no | place proven |
+| powershell-profile | the two profiles of PowerShell 7 | `Documents\PowerShell` | `config/powershell` ([page](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_profiles?view=powershell-7.6)) | PowerShell 6 and later | no | typed | proven |
+| rawtherapee | `profiles`, `camconst.json` | `%LOCALAPPDATA%\RawTherapee` | `config/RawTherapee` ([options.cc](https://github.com/RawTherapee/RawTherapee/blob/ed85e6628f/rtgui/options.cc#L2900-L2915), [camconst.cc](https://github.com/RawTherapee/RawTherapee/blob/ed85e6628f/rtengine/camconst.cc#L880-L890)) | – | no | typed, in the texts of a profile | proven |
+| retroarch | `config`, `retroarch-core-options.cfg` | `%APPDATA%\RetroArch` ([platform_win32.c](https://github.com/libretro/RetroArch/blob/5ac2c8a8f5/frontend/drivers/platform_win32.c#L1739-L1742)) | `config/retroarch` ([platform_unix.c](https://github.com/libretro/RetroArch/blob/5ac2c8a8f5/frontend/drivers/platform_unix.c#L3209-L3214)) | – | yes | open: the options for one game can repeat every option, also a password | place proven |
+| rstudio | `rstudio-prefs.json`, `keybindings`, `snippets`, `templates`, `themes` | `%APPDATA%\RStudio` | `config/rstudio` ([page](https://docs.posit.co/ide/user/ide/guide/productivity/custom-settings.html), [Xdg.cpp](https://github.com/rstudio/rstudio/blob/9d25bc9d75/src/cpp/core/system/Xdg.cpp#L340-L372)) | – | no | typed, in a snippet or in the address of a package server ([schema](https://github.com/rstudio/rstudio/blob/9d25bc9d75/src/cpp/session/resources/schema/user-prefs-schema.json#L33-L79)) | proven by the hosted run of 25 December 2026 |
+| smplayer | `themes` | `%USERPROFILE%\.smplayer` | `config/smplayer` ([paths.cpp](https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/paths.cpp#L154-L172), [images.cpp](https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/images.cpp#L70-L74)) | – | no | no | proven. The person chooses the theme again, because the options stay |
+| smplayer | `styles.ass`, `shortcuts` | the same | SMPlayer writes `styles.ass` from its options for the player ([core.cpp](https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/core.cpp#L1930-L1947)). It looks for key files in the folder of the program ([actionseditor.cpp](https://github.com/smplayer-dev/smplayer/blob/1564fe0f03/src/actionseditor.cpp#L163)) | – | no | no | not proven: they stay |
+| starship | `starship.toml` | `%USERPROFILE%\.config` | `~/.config` ([page](https://starship.rs/config/)) | – | no | typed | proven |
+| sublime-text | the options, the key map and the mouse map | `%APPDATA%\Sublime Text\Packages\User` | `config/sublime-text/Packages/User` ([folder](https://www.sublimetext.com/docs/side_by_side.html), [options](https://www.sublimetext.com/docs/settings.html), [key maps](https://www.sublimetext.com/docs/key_bindings.html)) | the folder `sublime-text` since version 4 | no | typed | proven |
+| typora | `conf.user.json`, `themes` | `%APPDATA%\Typora` | `config/Typora/conf` and `config/Typora/themes`. The maker has pages for the [key bindings](https://support.typora.io/Shortcut-Keys/) and the [themes](https://support.typora.io/About-Themes/), and neither names a folder on Linux | – | no | typed, in the address of a search service or in a style sheet | proven by the hosted run of 25 December 2026 for `conf.user.json`. `themes`: Typora looked into the folder, which gives its menu Themes |
+| vagrant | `Vagrantfile`, `aliases` | `%USERPROFILE%\.vagrant.d` | `~/.vagrant.d` ([Vagrantfile](https://developer.hashicorp.com/vagrant/docs/vagrantfile), [aliases](https://developer.hashicorp.com/vagrant/docs/cli/aliases), [folder](https://developer.hashicorp.com/vagrant/docs/other/environmental-variables)) | – | no | typed | proven |
+| wireshark | the filter, colour and name lists without `vlans` | `%APPDATA%\Wireshark` | `config/wireshark` ([guide](https://www.wireshark.org/docs/wsug_html_chunked/ChAppFilesConfigurationSection.html), [filesystem.c](https://github.com/wireshark/wireshark/blob/6aae7897f1/wsutil/filesystem.c#L1534-L1545)) | – | no | typed, in a filter | proven |
+| yazi | `yazi.toml`, `keymap.toml`, `theme.toml` | `%APPDATA%\yazi\config` | `config/yazi` ([page](https://yazi-rs.github.io/docs/configuration/overview/)) | – | no | typed | proven |
+| zed | `keymap.json`, `themes`, `snippets` | `%APPDATA%\Zed` | `config/zed` ([paths.rs](https://github.com/zed-industries/zed/blob/51241d4560/crates/paths/src/paths.rs#L122-L134), [snippets.md](https://github.com/zed-industries/zed/blob/51241d4560/docs/src/snippets.md#L10)) | – | no | typed, in a snippet | proven by the hosted run of 25 December 2026 |
+| zellij | `config.kdl`, `layouts`, `themes` | `%APPDATA%\Zellij\config` ([home_windows.rs](https://github.com/zellij-org/zellij/blob/f9f665b2fd/zellij-utils/src/home_windows.rs#L3-L6)) | `~/.config/zellij` ([home_unix.rs](https://github.com/zellij-org/zellij/blob/f9f665b2fd/zellij-utils/src/home_unix.rs#L5-L14)) | – | no | typed | proven |
+| zettlr | `custom.css`, `dict` | `%APPDATA%\Zettlr` | `config/Zettlr` ([css](https://github.com/Zettlr/Zettlr/blob/661e6292c8/source/app/service-providers/css/index.ts#L30), [dictionary](https://github.com/Zettlr/Zettlr/blob/661e6292c8/source/app/service-providers/dictionary/index.ts#L59-L93)) | – | no | typed, in a style sheet | proven |
+
+## Open questions with an answer
+
+| Module | Answer | Verdict |
+|---|---|---|
+| drawio-desktop | `config.json` holds the options together with the size of the window and a list of opened files ([electron.js](https://github.com/jgraph/drawio-desktop/blob/c61b0cea1f/src/main/electron.js#L54), [window](https://github.com/jgraph/drawio-desktop/blob/c61b0cea1f/src/main/electron.js#L861), [files](https://github.com/jgraph/drawio-desktop/blob/c61b0cea1f/src/main/electron.js#L326)) | does not cross |
+| ardour | The folder has the version in its name ([filesystem_paths.cc](https://github.com/Ardour/ardour/blob/060b6c53ff/libs/ardour/filesystem_paths.cc#L49-L56)). The module names 7 and 8, and the Flatpak installs 9 | a new version needs its own folder in the module first |
+| audacity | Version 4 makes `Macros` in `data/audacity4` ([FileNames.cpp](https://github.com/audacity/audacity/blob/f29cf3d922/au3/libraries/au3-files/FileNames.cpp#L265-L366)). It takes nothing from the folder of version 3 there. Version 4.0.2 has the source of the old macros in `au3/src`, but builds only `au3/libraries` ([au3wrap](https://github.com/audacity/audacity/blob/7472497768/src/au3wrap/CMakeLists.txt#L87)). The branch for the next version has a new window for macros | version 4.0.2 reads no macro. A run of a later version has to show that it runs one of version 3 |
+| freeplane | The folder has the version in its name. A new version copies the folder of an older one at its first start only ([UserPropertiesUpdater.java](https://github.com/freeplane/freeplane/blob/eeef22bd2a/freeplane/src/main/java/org/freeplane/main/application/UserPropertiesUpdater.java#L44-L52)) | a run has to show which older folder it takes |
+| kicad | The import from an older version leaves out the key bindings and the library tables ([manual](https://docs.kicad.org/9.0/en/kicad/kicad.html)) | crosses only between equal versions |
+| libreoffice | The place is `config/libreoffice/4/user` ([Paths.xcu](https://github.com/LibreOffice/core/blob/3522c0c1d1/officecfg/registry/data/org/openoffice/Office/Paths.xcu#L27-L59), [common_brand.scp](https://github.com/LibreOffice/core/blob/3522c0c1d1/scp2/source/ooo/common_brand.scp#L335-L341), [security.cxx](https://github.com/LibreOffice/core/blob/3522c0c1d1/sal/osl/unx/security.cxx#L423-L431)). The first start copies presets over the files that are there ([userinstall.cxx](https://github.com/LibreOffice/core/blob/3522c0c1d1/desktop/source/app/userinstall.cxx#L89-L165)), and both runs have shown it. After a start, LibreOffice read the files | crosses in a later slice, after the separate correction for its first start |
+| lapce | The source asks a library for a folder with the name of the build ([directory.rs](https://github.com/lapce/lapce/blob/6578bdc19d/lapce-core/src/directory.rs#L55-L57)). No page names the result | not proven |
+
+The other modules under "Needs a check" have no clear answer in a source yet.
+
+## What the sync of the editors leaves out
+
+**VS Code** has no single list. It leaves out each setting that is registered with the scope
+`machine` or `machine-overridable`, or with `ignoreSync`, and what the person excludes
+([userDataSync.ts](https://github.com/microsoft/vscode/blob/1.151.1/src/vs/platform/userDataSync/common/userDataSync.ts#L54-L69),
+[page](https://code.visualstudio.com/docs/configure/settings-sync)). The scopes stand in
+[configurationRegistry.ts](https://github.com/microsoft/vscode/blob/1.151.1/src/vs/platform/configuration/common/configurationRegistry.ts#L192-L221).
+
+| Where the setting is registered | Examples |
+|---|---|
+| In the core, beside the feature | `window.zoomLevel`, `workbench.browser.pageZoom`, `remote.tunnels.access.hostNameOverride`, `chat.pluginLocations`, `settingsSync.ignoredSettings` |
+| In the `package.json` of a built-in extension | `git.path`, `git.defaultCloneDirectory`, `emmet.extensionsPath`, `php.validate.executablePath`, `typescript.npm`, `typescript.tsserver.pluginPaths` |
+| In the `package.json` of every other extension | what its author marked |
+
+- The list is no filter for logins. `http.proxy` and `http.proxyAuthorization` go through the sync.
+- So `settings.json` can cross as a whole. What the sync leaves out is a path, a size of one screen
+  or a choice for one computer. A path of the other system gets the warning of design part 5.
+- `keybindings.json` is kept apart for each system by default, with the option
+  `settingsSync.keybindingsPerPlatform`.
+
+**VSCodium** registers the same settings.
+
+**Cursor** has no such sync. Its page about moving to another computer describes an export and an
+import of the profile
+([page](https://cursor.com/docs/configuration/migrations/vscode)). Its rules for all projects are in
+its options, and no page names a folder for them
+([page](https://cursor.com/docs/context/rules)).
+
+**Zed** has no sync. A request for it is open
+([issue](https://github.com/zed-industries/zed/issues/59978)).
+
+## Files that an app makes itself at its first start
+
+An app replaces only files that it makes itself (design part 3). Two hosted runs started
+each app in a home that already held the invented files.
+[A third run](https://github.com/substrate-systems/endstate/actions/runs/51722881646) started
+each app once in an empty home and listed what it made there.
+
+| App | Files that it makes at the declared places | What shows that it keeps a file that is there |
+|---|---|---|
+| VS Code, VSCodium, Joplin and bat | none | – |
+| Cursor | `settings.json` | Both runs: Cursor read the file and kept its values |
+| Kdenlive | none | – |
+| Shotcut | none | – |
+| calibre, GitHub CLI, Helix, Inkscape, PowerShell 7, Starship and Sublime Text ([run](https://github.com/substrate-systems/endstate/actions/runs/51729710157)) | none | – |
+| RawTherapee (the same run) | none. It makes `options`, which does not cross | – |
+| alacritty, arduino-ide, copyq, dolphin-emulator, emacs, eza, fastfetch, gajim, godot, marktext, mongodb-compass, neovim, openscad, rstudio, smplayer, vagrant, wireshark, yazi, zed and zettlr (hosted run of 25 December 2026) | none | – |
+| cherrytree (hosted run of 25 December 2026) | `styles/user-style-1.xml`, `styles/user-style-2.xml` | The run: the app read the first one, and its bytes were the same in both rounds. Its source makes only a file that is not there ([ct_config.cc](https://github.com/giuspen/cherrytree/blob/1d4923ea09/src/ct/ct_config.cc#L841-L849)) |
+| darktable (hosted run of 25 December 2026) | `shortcutsrc` | The run: the app read the file and kept its values in both rounds |
+| espanso (hosted run of 25 December 2026) | `config/default.yml`, `match/base.yml` | The run, as for darktable |
+| handbrake (hosted run of 25 December 2026) | `presets.json` | The run, as for darktable |
+| k9s (hosted run of 25 December 2026) | `aliases.yaml` | The run, as for darktable |
+| lazydocker, lazygit (hosted run of 25 December 2026) | `config.yml` | The run, as for darktable |
+| mixxx (hosted run of 25 December 2026) | none. It makes `effects/chains`, `broadcast_profiles` and `soundconfig.xml`, which do not cross. Its source writes `effects.xml` at the end | The run: the app read the files and kept them |
+| nushell (hosted run of 25 December 2026) | `config.nu`, `env.nu` | The run, as for darktable |
+| typora (hosted run of 25 December 2026) | `conf.user.json`, and its own themes, such as `themes/github.css` | The run: the app read the `conf.user.json` of the person and changed nothing in it, and it kept the theme of the person. It writes its own themes again, so a theme with such a name gives way to it |
+| zellij (hosted run of 25 December 2026) | `config.kdl` | The run, as for darktable |
+| Krita | palettes and gradients, such as `palettes/default.gpl`. It makes no file at its other places | Its source copies only a file that is not there ([KisResourceLocator.cpp](https://github.com/KDE/krita/blob/dd8726dc78/libs/resources/KisResourceLocator.cpp#L1070-L1115)) |

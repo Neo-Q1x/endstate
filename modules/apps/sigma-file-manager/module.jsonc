@@ -1,29 +1,56 @@
 {
   // Config Module: Sigma File Manager
-  // Open-source Electron/Vue file manager by Aleksey Hoffman
-  // Curated module - captures the app-storage JSON settings only; excludes bundled
-  // binaries, media, thumbnails, search data, caches and telemetry
+  // Open-source file manager by Aleksey Hoffman
+  // Version 2 is another program with another folder, and it does not read the files
+  // of version 1. The module keeps the settings files of both. It excludes bundled
+  // binaries, media, thumbnails, search data, caches and the usage history
 
   "id": "apps.sigma-file-manager",
   "displayName": "Sigma File Manager",
   "sensitivity": "low",
 
   "matches": {
-    "winget": ["AlekseyHoffman.Sigma-File-Manager"],
-    "exe": ["Sigma file manager.exe"],
+    // The second ID is the earlier one, until August 2026; saves can have it
+    "winget": ["AlekseyHoffman.SigmaFileManager", "AlekseyHoffman.Sigma-File-Manager"],
+    "exe": ["sigma-file-manager.exe", "Sigma file manager.exe"],
     "uninstallDisplayName": ["^Sigma [Ff]ile [Mm]anager"],
     "pathExists": [
+      "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-settings.json",
       "%APPDATA%\\Sigma file manager\\app storage\\settings.json"
     ]
   },
 
+  "platforms": {
+    "windows": {
+      "class": "exact",
+      "install": { "ref": "AlekseyHoffman.SigmaFileManager", "driver": "winget" }
+    }
+  },
+
   "verify": [
-    { "type": "file-exists", "path": "%APPDATA%\\Sigma file manager\\app storage\\settings.json" }
+    // The package is version 2, which writes this file at its first start
+    { "type": "file-exists", "path": "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-settings.json" }
   ],
 
   "restore": [
     {
-      // Main app settings (theme, navigator, date/time, text, app properties)
+      // Version 2: language, theme, shortcuts, navigator, terminals
+      "type": "copy",
+      "source": "./payload/apps/sigma-file-manager/user-settings.json",
+      "target": "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-settings.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Version 2: workspaces with their tabs and actions
+      "type": "copy",
+      "source": "./payload/apps/sigma-file-manager/user-workspaces.json",
+      "target": "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-workspaces.json",
+      "backup": true,
+      "optional": true
+    },
+    {
+      // Version 1, as are the entries after it: main app settings (theme, navigator, date/time, text, app properties)
       "type": "copy",
       "source": "./payload/apps/sigma-file-manager/settings.json",
       "target": "%APPDATA%\\Sigma file manager\\app storage\\settings.json",
@@ -66,6 +93,8 @@
 
   "capture": {
     "files": [
+      { "source": "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-settings.json", "dest": "apps/sigma-file-manager/user-settings.json", "optional": true },
+      { "source": "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-workspaces.json", "dest": "apps/sigma-file-manager/user-workspaces.json", "optional": true },
       { "source": "%APPDATA%\\Sigma file manager\\app storage\\settings.json", "dest": "apps/sigma-file-manager/settings.json", "optional": true },
       { "source": "%APPDATA%\\Sigma file manager\\app storage\\workspaces.json", "dest": "apps/sigma-file-manager/workspaces.json", "optional": true },
       { "source": "%APPDATA%\\Sigma file manager\\app storage\\pinned.json", "dest": "apps/sigma-file-manager/pinned.json", "optional": true },
@@ -97,5 +126,16 @@
     ]
   },
 
-  "notes": "Captures Sigma File Manager's app-storage settings JSON files under %APPDATA%\\Sigma file manager\\app storage\\ (Electron userData for productName \"Sigma file manager\"): settings.json (theme, navigator, date/time, text, app properties), workspaces.json (workspaces/tabs and default paths), pinned.json, protected.json, and notes.json (user notes). Verified against the aleksey-hoffman/sigma-file-manager v1.7.0 source: src/store.js persists each storageData entry to `${appPaths.storageDirectories.appStorage}/${fileName}` and src/appPaths.js defines appStorage = join(getPath('userData'), 'app storage'). stats.json (usage timeline) is excluded as non-portable telemetry, and the bundled bin/ binaries, media/ (thumbnails + home-banner + notes media), and search data/ index are excluded as large, machine-tied, rebuildable data. No credential or token files are written by this app, so no secrets block is declared; note that settings.json embeds an appPaths object of absolute machine paths that the app regenerates from the live environment on launch. Confidence: high for the v1.x layout (the only line shipped via winget, ids 1.0.0–1.7.0); the in-development v2 rewrite restructured storage and is not distributed through winget."
+  "secrets": {
+    "files": [
+      "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-extensions.json",
+      "%APPDATA%\\com.sigma-file-manager.app\\user-data\\user-extensions.json.backup",
+      // The name of the same file in earlier builds of version 2
+      "%APPDATA%\\com.sigma-file-manager.app\\user-data\\extensions.json"
+    ],
+    "warning": "An extension of Sigma File Manager can keep any value in user-extensions.json, a login or a key too. The file is neither captured nor restored. Add the extensions again after a rebuild.",
+    "restorer": "warn-only"
+  },
+
+  "notes": "Captures the settings of version 2 and of version 1, which are two programs with two folders. Version 2 has user-settings.json (language, theme, shortcuts, navigator, terminals) and user-workspaces.json (workspaces, tabs and actions) in %APPDATA%\\com.sigma-file-manager.app\\user-data. Version 1 has settings.json, workspaces.json, pinned.json, protected.json and notes.json in %APPDATA%\\Sigma file manager\\app storage. Version 2 does not read the files of version 1, and Winget has version 2: after a move from version 1, set the new one up by hand. The favourites and tags of version 2 stay behind, because they share one file with the history of opened files. The extensions stay behind too, because an extension can keep a login with its settings. The captured files name folders of the old PC. Window state, media, the bundled programs, the search index and the usage history are not captured. Confidence: high - the source of versions 1.7.0 and 2.3.0 names the folders and the files."
 }

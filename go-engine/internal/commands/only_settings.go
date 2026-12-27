@@ -149,7 +149,9 @@ func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, only
 	}
 	unknown = slices.DeleteFunc(unknown, func(id string) bool {
 		if !slices.Contains(saved, id) {
-			return false
+			if id = modules.CurrentID(id); !slices.Contains(saved, id) {
+				return false
+			}
 		}
 		chosen.modules[id] = true
 		return true
@@ -197,13 +199,18 @@ func limitToOnly(mf *manifest.Manifest, r onlyRequest) (*manifest.Manifest, only
 	}
 	chosen.leftOut(mf, r.runs, owned, len(filter) > 0)
 	if !chosen.own {
-		limited.HomeManager = nil
+		limited.HomeManager, limited.HomeOutside, limited.DroppedChecks = nil, nil, false
+	}
+	if mf.DroppedConfig { // the answer names these
+		limited.DroppedModules = slices.DeleteFunc(slices.Clone(mf.DroppedModules), func(id string) bool { return !chosen.modules[id] })
 	}
 	return &limited, chosen, nil
 }
 
-func (chosen *onlySettings) warn(module, message string) {
-	chosen.warnings = append(chosen.warnings, CommandWarning{Code: WarningOnlySettingsLeftOut, ModuleID: module, Message: message})
+// warn adds a warning. message is for everybody and names no option; hint is for a person at a
+// terminal.
+func (chosen *onlySettings) warn(module, message, hint string) {
+	chosen.warnings = append(chosen.warnings, CommandWarning{Code: WarningOnlySettingsLeftOut, ModuleID: module, Message: message, TerminalHint: hint})
 }
 
 // leftOut warns about the settings that a run without --only restores from the
@@ -211,7 +218,7 @@ func (chosen *onlySettings) warn(module, message string) {
 // setup's own part. With a filter, the filter leaves that part out and says so.
 func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.RestoreEntry, owned map[string][]string, filtered bool) {
 	var ids []string
-	nobody := 0
+	nobody, held := 0, 0
 	for _, entry := range runs {
 		names := chosen.names(entry)
 		switch {
@@ -219,8 +226,11 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 			if !slices.ContainsFunc(names, func(id string) bool { return chosen.modules[id] || len(owned[id]) > 0 }) {
 				ids = append(ids, names[0])
 			}
-		case chosen.owners == nil || chosen.owners.withheld(entry) == nil:
+		case chosen.owners == nil || chosen.owners.withheld(entry) == nil && !chosen.owners.lacks(entry):
 			nobody++
+			if chosen.owners == nil || chosen.owners.stays(entry) {
+				held++
+			}
 		}
 	}
 	if !filtered && chosen.owners != nil {
@@ -233,19 +243,22 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 	slices.Sort(ids)
 	for _, id := range slices.Compact(ids) {
 		if id != "" && !chosen.modules[id] && len(owned[id]) == 0 {
-			chosen.warn(id, fmt.Sprintf("No app in this file is known to use the settings of %s, so --only left them out. Add %s to --only to bring them too.", moduleLabel(chosen.catalog, id), id))
+			chosen.warn(id, fmt.Sprintf("This run does not bring the settings of %s, because it takes only a part of the setup, and no app in the setup is known to use them. ", moduleLabel(chosen.catalog, id))+staysInSetup,
+				"Add "+id+" to --only to bring them too.")
 		}
 	}
 	if chosen.own || filtered {
 		return
 	}
-	bring := " Name " + manifestEntriesWord + " in --restore-filter, beside the modules that you want, to bring %s too."
+	bring := "Name " + manifestEntriesWord + " in --restore-filter, beside the modules that you want, to bring %s too."
 	if nobody > 0 {
-		chosen.warn("", fmt.Sprintf("--only left out %d restore %s to no module of the catalogue. "+staysInSetup+bring,
-			nobody, plural(nobody, "entry that belongs", "entries that belong"), plural(nobody, "it", "them")))
+		chosen.warn("", fmt.Sprintf("This run does not bring %d other %s in the setup, because it takes only a part of the setup, and Endstate does not know which app %s to.",
+			nobody, plural(nobody, "setting", "settings"), plural(nobody, "it belongs", "they belong"))+whatStays(nobody, held),
+			fmt.Sprintf(bring, plural(nobody, "it", "them")))
 	}
 	if mf.HomeManager != nil {
-		chosen.warn("", fmt.Sprintf("--only left out the Home Manager configuration of the setup."+bring, "it"))
+		chosen.warn("", "This run does not bring the Home Manager configuration in the setup, because it takes only a part of the setup. It stays in the setup.",
+			fmt.Sprintf(bring, "it"))
 	}
 }
 
@@ -254,10 +267,12 @@ func (chosen *onlySettings) leftOut(mf *manifest.Manifest, runs []manifest.Resto
 // of which it has only a preference.
 func modulesOfRows(mf *manifest.Manifest, catalog map[string]*modules.Module, packages map[string]string) map[string][]string {
 	users, owned, rows := newModuleUsers(catalog, mf.Settings), map[string][]string{}, map[string]bool{}
+	listed := map[[2]string]bool{} // module and row
 	add := func(app manifest.App, identities ...string) {
 		rows[app.ID] = true
 		for id := range users.of(app, identities...) {
-			if !slices.Contains(owned[id], app.ID) {
+			if pair := [2]string{id, app.ID}; !listed[pair] {
+				listed[pair] = true
 				owned[id] = append(owned[id], app.ID)
 			}
 		}

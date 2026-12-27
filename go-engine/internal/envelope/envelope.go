@@ -6,11 +6,13 @@
 package envelope
 
 import (
-	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/jsontext"
 )
 
 // Envelope is the top-level JSON output structure emitted by every --json command.
@@ -102,7 +104,12 @@ func NewFailureWithData(command, runID, schemaVersion, cliVersion string, data i
 }
 
 // Marshal serializes the envelope to a single-line compact JSON byte slice.
-// Uses json.Marshal (not MarshalIndent) per the design rules.
+// It has no indent, per the design rules, and jsontext says how it writes "<".
 func Marshal(env *Envelope) ([]byte, error) {
-	return json.Marshal(env)
+	return jsontext.Marshal(env)
+}
+
+// Write gives out the text of Marshal as one line.
+func Write(out io.Writer, env *Envelope) error {
+	return jsontext.Write(out, env)
 }

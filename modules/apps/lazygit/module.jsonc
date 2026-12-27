@@ -19,6 +19,17 @@
     // Verify only checks lazygit is installed, not that user config exists.
   ],
 
+  "platforms": {
+    "linux": {
+      "class": "exact",
+      "install": { "ref": "lazygit" },
+      "equivalents": { "apt": ["lazygit"], "pacman": ["lazygit"], "zypper": ["lazygit"] },
+      "verify": [
+        { "type": "command-exists", "command": "lazygit" }
+      ]
+    }
+  },
+
   "restore": [
     // Default location on modern Windows installs
     {
@@ -49,11 +60,11 @@
   "capture": {
     "files": [
       // Primary user config (keybindings, custom commands, theme, gui options).
-      // lazygit may resolve its config dir to either %LOCALAPPDATA% or %APPDATA%;
-      // capture all candidate locations so the user's actual file is picked up.
-      { "source": "%LOCALAPPDATA%\\lazygit\\config.yml", "dest": "apps/lazygit/config-localappdata.yml", "optional": true },
-      { "source": "%APPDATA%\\lazygit\\config.yml", "dest": "apps/lazygit/config-appdata.yml", "optional": true },
-      { "source": "%APPDATA%\\jesseduffield\\lazygit\\config.yml", "dest": "apps/lazygit/config-legacy.yml", "optional": true }
+      // The order is the one in which lazygit looks for the file. The first file that a save
+      // holds goes to Linux.
+      { "source": "%APPDATA%\\jesseduffield\\lazygit\\config.yml", "dest": "apps/lazygit/config-legacy.yml", "optional": true, "across": { "linux": "${xdg.config}/lazygit/config.yml" } },
+      { "source": "%LOCALAPPDATA%\\lazygit\\config.yml", "dest": "apps/lazygit/config-localappdata.yml", "optional": true, "across": { "linux": "${xdg.config}/lazygit/config.yml" } },
+      { "source": "%APPDATA%\\lazygit\\config.yml", "dest": "apps/lazygit/config-appdata.yml", "optional": true, "across": { "linux": "${xdg.config}/lazygit/config.yml" } }
     ],
     "excludeGlobs": [
       // Runtime state (recent repos, window geometry, startup popup version) - not portable user config
@@ -63,5 +74,5 @@
     ]
   },
 
-  "notes": "Captures lazygit's user config.yml (keybindings, custom commands, theme, gui options) from all candidate Windows locations (%LOCALAPPDATA%\\lazygit, %APPDATA%\\lazygit, and the legacy %APPDATA%\\jesseduffield\\lazygit). Runtime state (state.yml: recent repos, window geometry) and logs are excluded. lazygit stores no credentials of its own - it delegates authentication to git, so nothing sensitive is captured. Confidence: high - config path resolution confirmed by official lazygit docs/Config.md and project discussions."
+  "notes": "Captures lazygit's user config.yml (keybindings, custom commands, theme, gui options) from all candidate Windows locations (%LOCALAPPDATA%\\lazygit, %APPDATA%\\lazygit, and the legacy %APPDATA%\\jesseduffield\\lazygit). Runtime state (state.yml: recent repos, window geometry) and logs are excluded. lazygit stores no credentials of its own - it delegates authentication to git, so nothing sensitive is captured. A save from Windows brings one config.yml to Linux, to ${xdg.config}/lazygit (https://github.com/jesseduffield/lazygit/blob/b289ceba9c/docs/Config.md#L5-L13). It is the one that lazygit reads: it looks in %APPDATA%\\jesseduffield\\lazygit first, then in %LOCALAPPDATA%\\lazygit, then in %APPDATA%\\lazygit (https://github.com/jesseduffield/lazygit/blob/v0.66.3/pkg/config/app_config.go). A hosted run of the app on Linux on 25 December 2026 read an invented file there, before its first start and after it. At its first start in an empty home the app makes a config.yml, and it keeps one that is there. Confidence: high - config path resolution confirmed by official lazygit docs/Config.md and project discussions."
 }

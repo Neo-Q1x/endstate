@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -239,12 +238,31 @@ func renderSecondField(kind fieldKind, v any) string {
 // home.nix, stages any declared files beside it, and reuses the wrapper's flake
 // generation — returning the <dir>#<name> flakeref the existing ActivateHome
 // consumes. File sources are resolved relative to manifestDir.
-func GenerateHomeFlakeFromSettings(stateDir string, s *manifest.HomeManagerSettings, manifestDir string, secrets []manifest.HomeManagerSecret) (string, error) {
+func GenerateHomeFlakeFromSettings(stateDir string, s *manifest.HomeManagerSettings, manifestDir string, secrets []manifest.HomeManagerSecret) (GeneratedHome, error) {
 	homeNix, staged, err := CompileHomeNix(s, manifestDir)
 	if err != nil {
-		return "", err
+		return GeneratedHome{}, err
 	}
 	return writeHomeFlake(stateDir, homeNix, staged, secrets)
+}
+
+// HomeSource gives the path of a file that the homeManager section of a setup in manifestDir names. It
+// expands variables and "~", as in the source of a restore entry, so source is a text of the setup and
+// not a path that the engine found.
+func HomeSource(manifestDir, source string) string {
+	source = config.ExpandPath(source)
+	if !filepath.IsAbs(source) {
+		source = filepath.Join(manifestDir, source)
+	}
+	return source
+}
+
+func homeSourcesOf(files map[string]string, manifestDir string) map[string]string {
+	found := make(map[string]string, len(files))
+	for target, source := range files {
+		found[target] = HomeSource(manifestDir, source)
+	}
+	return found
 }
 
 // HomeFilePlacement carries one staged regular file to its resolved target.
@@ -272,43 +290,39 @@ func HomeRelativeTarget(target string) (string, error) {
 // GenerateHomeFlakeWithPlacements clones explicit settings before joining staged
 // files. The persistent wrapper owns bytes, never disposable staging paths. Typed
 // settings join as a separate module beside the explicit configuration.
-func GenerateHomeFlakeWithPlacements(stateDir string, settings *manifest.HomeManagerSettings, manifestDir string, files []HomeFilePlacement, configPath string, secrets []manifest.HomeManagerSecret, typed []TypedSetting) (string, error) {
+func GenerateHomeFlakeWithPlacements(stateDir string, settings *manifest.HomeManagerSettings, manifestDir string, files []HomeFilePlacement, configPath string, secrets []manifest.HomeManagerSecret, typed []TypedSetting) (GeneratedHome, error) {
 	owned := &manifest.HomeManagerSettings{}
 	if settings != nil {
 		data, err := json.Marshal(settings)
 		if err != nil {
-			return "", err
+			return GeneratedHome{}, err
 		}
 		if err := json.Unmarshal(data, owned); err != nil {
-			return "", err
+			return GeneratedHome{}, err
 		}
 	}
-	if owned.Files == nil {
-		owned.Files = map[string]string{}
-	}
+	owned.Files = homeSourcesOf(owned.Files, manifestDir)
 	for _, file := range files {
 		relative, err := HomeRelativeTarget(file.Target)
 		if err != nil {
-			return "", err
+			return GeneratedHome{}, err
 		}
 		if _, exists := owned.Files[relative]; exists {
-			return "", ErrHomeFileCollision
+			return GeneratedHome{}, ErrHomeFileCollision
 		}
 		owned.Files[relative] = file.Source
 	}
-	homeNix, staged, err := CompileHomeNix(owned, manifestDir)
+	sources := newHomeSources()
+	homeNix, staged, err := compileHomeNix(owned, sources)
 	if err != nil {
-		return "", err
+		return GeneratedHome{}, err
 	}
 	// home.nix becomes an import list when another module joins the generated one.
 	var imports []string
 	if configPath != "" {
-		if !filepath.IsAbs(configPath) {
-			configPath = filepath.Join(manifestDir, configPath)
-		}
-		explicit, err := os.ReadFile(configPath)
+		explicit, err := sources.read(HomeSource(manifestDir, configPath))
 		if err != nil {
-			return "", err
+			return GeneratedHome{}, err
 		}
 		staged["explicit.nix"] = explicit
 		imports = append(imports, "./explicit.nix")
@@ -316,7 +330,7 @@ func GenerateHomeFlakeWithPlacements(stateDir string, settings *manifest.HomeMan
 	if len(typed) > 0 {
 		module, canonical, err := compileTypedModule(typed)
 		if err != nil {
-			return "", err
+			return GeneratedHome{}, err
 		}
 		staged[typedModule] = module
 		for name, content := range canonical {
@@ -345,6 +359,13 @@ var optionPath = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_'-]*(\.[A-Za-z_][A-Za-
 // home.file placements (the sources are read here, resolved relative to
 // manifestDir). Output is deterministic (sorted keys/targets).
 func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte, map[string][]byte, error) {
+	found := *s
+	found.Files = homeSourcesOf(s.Files, manifestDir)
+	return compileHomeNix(&found, newHomeSources())
+}
+
+// compileHomeNix takes the paths in s.Files as they are.
+func compileHomeNix(s *manifest.HomeManagerSettings, sources *homeSources) ([]byte, map[string][]byte, error) {
 	staged := map[string][]byte{}
 	var stmts []string
 	var expectations []string
@@ -427,14 +448,9 @@ func CompileHomeNix(s *manifest.HomeManagerSettings, manifestDir string) ([]byte
 		}
 		sort.Strings(targets)
 		for _, target := range targets {
-			srcRel := s.Files[target]
-			srcPath := srcRel
-			if !filepath.IsAbs(srcPath) {
-				srcPath = filepath.Join(manifestDir, srcPath)
-			}
-			content, err := os.ReadFile(srcPath)
+			content, err := sources.read(s.Files[target])
 			if err != nil {
-				return nil, nil, fmt.Errorf("homeManager.settings.files: read source %q: %w", srcRel, err)
+				return nil, nil, fmt.Errorf("homeManager.settings.files: read source %q: %w", s.Files[target], err)
 			}
 			placement, placementTarget, err := homeManagerFilePlacement(target)
 			if err != nil {

@@ -4,12 +4,15 @@
 package nix
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode"
 
 	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/safepath"
@@ -25,6 +28,50 @@ const defaultStateVersion = "24.05"
 const HomeImportModule = "default.nix"
 
 var writeGeneratedHomeFile = safepath.AtomicWriteFile
+
+// generatedHomePrefix starts the name of each folder that writeHomeFlake makes.
+const generatedHomePrefix = "generated-"
+
+func generatedHomes(stateDir string) string { return filepath.Join(stateDir, "home-manager") }
+
+// GeneratedHome is a Home Manager configuration that this run wrote. Only writeHomeFlake makes one that
+// is not empty, so its folder comes from the call that made the folder and never from a text.
+type GeneratedHome struct{ dir, name string }
+
+// Ref is the flake reference for Nix, <folder>#<name>.
+func (h GeneratedHome) Ref() string {
+	if h.dir == "" {
+		return ""
+	}
+	return escapeFlakePath(h.dir) + "#" + h.name
+}
+
+// Module is the file that another configuration can import.
+func (h GeneratedHome) Module() string {
+	if h.dir == "" {
+		return ""
+	}
+	return filepath.Join(h.dir, HomeImportModule)
+}
+
+// Remove deletes the folder. It refuses one that is not where the generated configurations of stateDir are.
+func (h GeneratedHome) Remove(stateDir string) error {
+	if h.dir == "" || filepath.Dir(h.dir) != filepath.Join(generatedHomes(stateDir), h.name) || !strings.HasPrefix(filepath.Base(h.dir), generatedHomePrefix) {
+		return fmt.Errorf("%q is no generated Home Manager configuration of %q", h.dir, stateDir)
+	}
+	return os.RemoveAll(h.dir)
+}
+
+// escapeFlakePath writes a folder for a flake reference. Nix reads "#", "?" and "%" there as in a URL and
+// refuses a space, so a folder with one of them needs the percent form.
+func escapeFlakePath(dir string) string {
+	if !strings.ContainsFunc(dir, func(c rune) bool {
+		return c != filepath.Separator && !strings.ContainsRune("/:._-~+@=,", c) && (c > unicode.MaxASCII || !unicode.IsLetter(c) && !unicode.IsDigit(c))
+	}) {
+		return dir
+	}
+	return (&url.URL{Path: filepath.ToSlash(dir)}).EscapedPath()
+}
 
 // HomeIdentity is the machine identity the engine injects into a generated flake
 // so the user's home.nix never hardcodes machine-specific values (the moat).
@@ -151,39 +198,63 @@ func renderHomeFlake(s HomeFlakeSpec) string {
 // source of truth. Later generation leaves this directory unchanged so an owner
 // can safely import it. Relative dependencies of configPath are not relocated.
 // Each fresh directory resolves its own lock; release defaults remain pinned.
-func GenerateHomeFlake(stateDir, configPath string, secrets []manifest.HomeManagerSecret) (string, error) {
-	body, err := os.ReadFile(configPath)
+func GenerateHomeFlake(stateDir, configPath string, secrets []manifest.HomeManagerSecret) (GeneratedHome, error) {
+	body, err := newHomeSources().read(configPath)
 	if err != nil {
-		return "", fmt.Errorf("read home-manager config %q: %w", configPath, err)
+		return GeneratedHome{}, fmt.Errorf("read home-manager config %q: %w", configPath, err)
 	}
 	// Copy the user's config in (pure-eval forbids an absolute path module ref).
 	return writeHomeFlake(stateDir, body, nil, secrets)
+}
+
+// maxHomeSources limits the files for Home Manager together, because all of them are in memory at once. A
+// file counts each time that the setup names it. A capture takes at most 1 MiB for each of these files
+// (settingscodec.MaxContentSize).
+const maxHomeSources = 64 << 20
+
+// ErrHomeSourcesTooLarge is a sentence for people.
+//
+//lint:ignore ST1005 a person reads this sentence
+var ErrHomeSourcesTooLarge = errors.New("The files that this setup has for Home Manager are larger than 64 MiB together.")
+
+// homeSources reads the files for one generated configuration.
+type homeSources struct{ left int64 }
+
+func newHomeSources() *homeSources { return &homeSources{left: maxHomeSources} }
+
+func (s *homeSources) read(path string) ([]byte, error) {
+	content, err := safepath.ReadOrdinaryFile(path, s.left)
+	if errors.Is(err, safepath.ErrByteLimit) {
+		return nil, ErrHomeSourcesTooLarge
+	}
+	s.left -= int64(len(content))
+	return content, err
 }
 
 // writeHomeFlake writes a self-contained, inspectable flake to
 // a unique directory below <stateDir>/home-manager/<name>/ — flake.nix, home.nix,
 // their shared import entry, and any extra
 // files to stage (relative path within the flake dir → content) — and returns the
-// <dir>#<name> flakeref. It is the shared core of GenerateHomeFlake (config-file
+// directory with its flakeref. It is the shared core of GenerateHomeFlake (config-file
 // input) and GenerateHomeFlakeFromSettings (declarative catalog). <name> (and the
 // state subdir) is the current username, matching the injected home.username.
 //
 // The directory persists after success. Only an incomplete directory from this
 // run is removed on failure; callers receive no path before every write succeeds.
-func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, secrets []manifest.HomeManagerSecret) (ref string, resultErr error) {
+func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, secrets []manifest.HomeManagerSecret) (home GeneratedHome, resultErr error) {
 	ident, err := homeIdentityFn()
 	if err != nil {
-		return "", err
+		return GeneratedHome{}, err
 	}
 	name := ident.Username
 
-	parent := filepath.Join(stateDir, "home-manager", name)
+	parent := filepath.Join(generatedHomes(stateDir), name)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return "", fmt.Errorf("create generated flake parent %q: %w", parent, err)
+		return GeneratedHome{}, fmt.Errorf("create generated flake parent %q: %w", parent, err)
 	}
-	dir, err := os.MkdirTemp(parent, "generated-")
+	dir, err := os.MkdirTemp(parent, generatedHomePrefix)
 	if err != nil {
-		return "", fmt.Errorf("create generated flake directory: %w", err)
+		return GeneratedHome{}, fmt.Errorf("create generated flake directory: %w", err)
 	}
 	defer func() {
 		if resultErr != nil {
@@ -191,7 +262,7 @@ func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, s
 		}
 	}()
 	if err := writeGeneratedHomeFile(filepath.Join(dir, "home.nix"), homeNix, 0o644); err != nil {
-		return "", fmt.Errorf("write generated home.nix in %q: %w", dir, err)
+		return GeneratedHome{}, fmt.Errorf("write generated home.nix in %q: %w", dir, err)
 	}
 
 	// Phase-1 documented-boundary secrets compose with the engine-generated home
@@ -201,7 +272,7 @@ func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, s
 	imports := []string{"./home.nix"}
 	if mod, ok := compileSecretsModule(secrets); ok {
 		if err := writeGeneratedHomeFile(filepath.Join(dir, "secrets.nix"), []byte(mod), 0o644); err != nil {
-			return "", fmt.Errorf("write generated secrets.nix in %q: %w", dir, err)
+			return GeneratedHome{}, fmt.Errorf("write generated secrets.nix in %q: %w", dir, err)
 		}
 		imports = append(imports, "./secrets.nix")
 	}
@@ -211,15 +282,15 @@ func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, s
 	for rel, content := range staged {
 		dest := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return "", fmt.Errorf("create staged dir for %q: %w", rel, err)
+			return GeneratedHome{}, fmt.Errorf("create staged dir for %q: %w", rel, err)
 		}
 		if err := writeGeneratedHomeFile(dest, content, 0o644); err != nil {
-			return "", fmt.Errorf("stage file %q: %w", rel, err)
+			return GeneratedHome{}, fmt.Errorf("stage file %q: %w", rel, err)
 		}
 	}
 	entry := []byte("{ ... }:\n{ imports = [ " + strings.Join(imports, " ") + " ]; }\n")
 	if err := writeGeneratedHomeFile(filepath.Join(dir, HomeImportModule), entry, 0o644); err != nil {
-		return "", fmt.Errorf("write generated import entry in %q: %w", dir, err)
+		return GeneratedHome{}, fmt.Errorf("write generated import entry in %q: %w", dir, err)
 	}
 
 	spec := HomeFlakeSpec{
@@ -232,8 +303,8 @@ func writeHomeFlake(stateDir string, homeNix []byte, staged map[string][]byte, s
 		HomeManagerPin: defaultHomePin(),
 	}
 	if err := writeGeneratedHomeFile(filepath.Join(dir, "flake.nix"), []byte(renderHomeFlake(spec)), 0o644); err != nil {
-		return "", fmt.Errorf("write generated flake.nix in %q: %w", dir, err)
+		return GeneratedHome{}, fmt.Errorf("write generated flake.nix in %q: %w", dir, err)
 	}
 
-	return dir + "#" + name, nil
+	return GeneratedHome{dir: dir, name: name}, nil
 }

@@ -20,21 +20,25 @@ import (
 // is added later.
 type commandNotes struct {
 	warnings []CommandWarning
+	// changed holds the messages of warnings that an error repeats: what a recovery or an undo did on
+	// this computer, and what it left.
+	changed []string
 	// kept holds the desktop values that the recovery left, because something changed them
 	// after the restore. No lane of the same command writes over one.
 	kept []configrestore.Action
 }
 
-// answer runs a command and puts its notes in the result and in the error that it ends
-// with. An error is often all that a person reads, so it repeats what the result says.
+// answer runs a command and puts its notes in the result. An error is often all that a person reads,
+// so it repeats what a recovery or an undo did. It repeats nothing else: other notes name apps and files as
+// the save does, and in an error such a text reads as words of Endstate.
 func answer(run func(notes *commandNotes) (interface{}, *envelope.Error)) (interface{}, *envelope.Error) {
 	notes := &commandNotes{}
 	data, envErr := run(notes)
 	appendCommandWarnings(data, notes.warnings)
 	if envErr != nil {
-		for _, warning := range notes.warnings {
-			if !strings.Contains(envErr.Message, warning.Message) {
-				envErr.Message += " " + warning.Message
+		for _, message := range notes.changed {
+			if !strings.Contains(envErr.Message, message) {
+				envErr.Message += " " + message
 			}
 		}
 	}
@@ -44,6 +48,14 @@ func answer(run func(notes *commandNotes) (interface{}, *envelope.Error)) (inter
 func (notes *commandNotes) add(warnings ...CommandWarning) {
 	if len(warnings) > 0 { // a restore session outside a command has no notes
 		notes.warnings = append(notes.warnings, warnings...)
+	}
+}
+
+// addChanged is add for what a recovery or an undo did. An error of the command says it too.
+func (notes *commandNotes) addChanged(warnings ...CommandWarning) {
+	notes.add(warnings...)
+	for _, warning := range warnings {
+		notes.changed = append(notes.changed, warning.Message)
 	}
 }
 
@@ -111,9 +123,9 @@ func (notes *commandNotes) recovered(actions []configrestore.GenerationRevertAct
 		if dryRun {
 			message = "An earlier restore was interrupted, so this command would first undo what it can. It would change back: " + strings.Join(targets, ", ") + ". The preview shows them as they are now."
 		}
-		notes.add(CommandWarning{Code: "interrupted_restore_undone", Message: message})
+		notes.addChanged(CommandWarning{Code: "interrupted_restore_undone", Message: message})
 	}
-	notes.add(kept...)
+	notes.addChanged(kept...)
 }
 
 // stoppedRestoreStep is what a command that is not a revert says about the next step. The command can
@@ -124,7 +136,7 @@ const stoppedRestoreStep = "A restore of the same manifest finishes it. To undo 
 // person can do about one that is in the history.
 func (notes *commandNotes) stoppedEarly(restores []configrestore.StoppedRestore, step string, dryRun bool) {
 	for _, stopped := range restores {
-		notes.add(CommandWarning{Code: "restore_stopped_early", Message: describeStoppedRestore(stopped, step, dryRun)})
+		notes.addChanged(CommandWarning{Code: "restore_stopped_early", Message: describeStoppedRestore(stopped, step, dryRun)})
 	}
 }
 

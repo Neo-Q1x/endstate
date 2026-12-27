@@ -17,11 +17,12 @@ type SecretRules interface {
 	ExcludesValue(key, valueName string) bool
 }
 
-// FilterReport counts what FilterSecrets removed. A value inside a removed key
+// FilterReport counts what FilterSecrets removed, and the keys that it left. A value inside a removed key
 // counts only as part of that key.
 type FilterReport struct {
 	KeysRemoved   int
 	ValuesRemoved int
+	KeysLeft      int // 0 says that the result writes nothing
 }
 
 // Removed is the number of secret registry items that left the export.
@@ -105,6 +106,7 @@ func FilterSecrets(data []byte, root string, rules SecretRules) ([]byte, FilterR
 				report.KeysRemoved++
 				continue
 			}
+			report.KeysLeft++
 		} else if dropSection {
 			continue
 		} else if rules.ExcludesValue(entry.key, entry.name) {

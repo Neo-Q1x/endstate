@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,23 +30,85 @@ func withoutLogins(apps []capturedApp) ([]capturedApp, []CommandWarning) {
 			kept = append(kept, app)
 			continue
 		}
-		name := app.ID
-		if addresses.HoldsLogin(name) {
-			name = "without a usable name"
-		}
-		warnings = append(warnings, CommandWarning{Code: warningInputProvenance,
-			Message: "Package " + name + " was left out, because its address holds a password or a token. Add it again with an address without one."})
+		warnings = append(warnings, leftOutForLogin(app.ID))
 	}
 	return kept, warnings
 }
 
-func appHoldsLogin(app capturedApp) bool {
-	for _, ref := range app.Refs {
-		if addresses.HoldsLogin(ref) {
-			return true
+func withoutPortableSource(id string) CommandWarning {
+	return CommandWarning{Code: warningInputProvenance, Message: "Package " + id + " has no portable immutable source; its native runtime reference was omitted."}
+}
+
+func leftOutForLogin(name string) CommandWarning {
+	if addresses.HoldsLogin(name) {
+		name = "without a usable name"
+	}
+	return CommandWarning{Code: warningInputProvenance,
+		Message: "Package " + name + " was left out, because its address can hold a password or a token. Add it again with an address without one."}
+}
+
+// leaveOutSavedLogins does the same with an earlier save that a run writes again.
+func leaveOutSavedLogins(save *manifest.Manifest) (warnings []CommandWarning) {
+	save.Apps = slices.DeleteFunc(save.Apps, func(app manifest.App) bool {
+		holds := appHoldsLogin(savedAppOf(app).capturedApp)
+		if holds {
+			warnings = append(warnings, leftOutForLogin(app.ID))
+		}
+		return holds
+	})
+	for i := range save.LeftOut {
+		save.LeftOut[i].Also = slices.DeleteFunc(save.LeftOut[i].Also, listedWithLogin)
+	}
+	for _, list := range []*[]manifest.LeftOutApp{&save.LeftOut, &save.UnreadApps} {
+		*list = slices.DeleteFunc(*list, listedWithLogin)
+	}
+	save.WaitingApps = slices.DeleteFunc(save.WaitingApps, func(w manifest.WaitingApp) bool {
+		holds := waitsWithLogin(w)
+		if app, ok := w.Entry(); holds && ok {
+			warnings = append(warnings, leftOutForLogin(app.ID))
+		}
+		return holds
+	})
+	return warnings
+}
+
+// waitsWithLogin says the same of an app that waits, and of the entry that it can be.
+func waitsWithLogin(w manifest.WaitingApp) bool {
+	app, ok := w.Entry()
+	return listedWithLogin(w.MayBe) || ok && appHoldsLogin(savedAppOf(app).capturedApp)
+}
+
+func listedWithLogin(app manifest.LeftOutApp) bool {
+	return addresses.HoldsLogin(app.Ref) || addresses.HoldsLogin(app.Name) || slices.ContainsFunc(app.Also, listedWithLogin)
+}
+
+// saveHoldsLogin says that no capture of this version can have written save.
+func saveHoldsLogin(save *manifest.Manifest) bool {
+	home, _ := homeWithoutLogins(save.HomeManager)
+	return home != save.HomeManager || slices.ContainsFunc(slices.Concat(save.LeftOut, save.UnreadApps), listedWithLogin) ||
+		slices.ContainsFunc(save.WaitingApps, waitsWithLogin) ||
+		slices.ContainsFunc(save.Apps, func(app manifest.App) bool { return appHoldsLogin(savedAppOf(app).capturedApp) })
+}
+
+// hideLogins empties what a row would show of an address with a login. Only a saved app can have one.
+func (row *ScanApp) hideLogins() {
+	texts := []*string{&row.Ref, &row.Name}
+	if row.Saved != nil {
+		texts = append(texts, &row.Saved.Ref, &row.Saved.ID)
+	}
+	for _, text := range texts {
+		if addresses.HoldsLogin(*text) {
+			*text = ""
 		}
 	}
-	return addresses.HoldsLogin(app.ID) || addresses.HoldsLogin(app.Name) || addresses.HoldsLogin(app.Source)
+}
+
+func appHoldsLogin(app capturedApp) bool {
+	return holdsLogin(app.Refs, app.ID, app.Name, app.Source)
+}
+
+func holdsLogin(refs map[string]string, others ...string) bool {
+	return slices.ContainsFunc(slices.AppendSeq(others, maps.Values(refs)), addresses.HoldsLogin)
 }
 
 // homeWithoutLogins gives the Home Manager declaration without what holds an address with a
@@ -55,7 +119,7 @@ func homeWithoutLogins(home *manifest.HomeManagerConfig) (*manifest.HomeManagerC
 		return nil, nil
 	}
 	warn := func(what string) []CommandWarning {
-		return []CommandWarning{{Code: warningInputProvenance, Message: "The Home Manager " + what + " left out, because an address there holds a password or a token. Add it again without one."}}
+		return []CommandWarning{{Code: warningInputProvenance, Message: "The Home Manager " + what + " left out, because an address there can hold a password or a token. Add it again without one."}}
 	}
 	if addresses.HoldsLogin(home.Flake) || addresses.HoldsLogin(home.Config) {
 		return nil, warn("configuration was")

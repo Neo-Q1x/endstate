@@ -230,7 +230,7 @@ func TestProjectLegacyConfigRestoresAnonymousOnlyInputRemainsConfigFree(t *testi
 		result.ConfigResultFields = NewConfigResultFields(projection.Plan.Sets, projection.RestoreItems)
 	}
 	assertLegacyExactJSON(t, result,
-		`{"dryRun":false,"manifest":{"path":"","name":"","hash":""},"summary":{"total":0,"success":0,"skipped":0,"failed":0},"actions":null}`)
+		`{"dryRun":false,"manifest":{"path":"","name":"","hash":""},"summary":{"total":0,"success":0,"skipped":0,"failed":0},"actions":null,"staying":null}`)
 }
 
 func TestProjectLegacyConfigRestoresOrdersLanesAndItemsDeterministically(t *testing.T) {

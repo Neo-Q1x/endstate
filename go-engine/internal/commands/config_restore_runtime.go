@@ -10,9 +10,11 @@ import (
 	"github.com/Artexis10/endstate/go-engine/internal/bundle"
 	"github.com/Artexis10/endstate/go-engine/internal/envelope"
 	"github.com/Artexis10/endstate/go-engine/internal/hmregistry"
+	"github.com/Artexis10/endstate/go-engine/internal/manifest"
 	"github.com/Artexis10/endstate/go-engine/internal/modules"
 	"github.com/Artexis10/endstate/go-engine/internal/packagecatalog"
 	"github.com/Artexis10/endstate/go-engine/internal/planner"
+	"github.com/Artexis10/endstate/go-engine/internal/restore"
 )
 
 type configRestoreCatalogLoader func(string) (map[string]*modules.Module, []modules.CatalogDiagnostic, error)
@@ -57,12 +59,19 @@ type configCatalogSnapshot struct {
 type configRestoreRuntime struct {
 	inputs  configRestoreInputs
 	catalog configCatalogSnapshot
+	// installs has the apps that the run installs when they are missing. Only a preview has
+	// it, because a run looks for the folders after the installation.
+	installs []manifest.App
 	// notes are those of the command. The execution adds what no config set carries: what
 	// the recovery of an earlier restore did, and an inline entry that such a restore holds.
 	notes *commandNotes
 	// itemFailed says that a restore item failed. The execution sets it, because an
 	// inline entry has no config set, and without one the result lists no items.
 	itemFailed bool
+	// items are the results of the restore, and journaled says that revert can undo what it
+	// wrote. The text of a run needs them where the result lists no items.
+	items     []restore.RestoreResult
+	journaled bool
 }
 
 // newConfigRestoreRuntime builds the immutable manifest snapshot first, then
@@ -130,8 +139,9 @@ func markInvalidConfigCaptureSnapshots(request configRestoreBuildRequest, inputs
 	bundleRoot := filepath.Dir(request.ManifestPath)
 	invalidCaptureIDs := make(map[string]struct{})
 	linkedCaptureIDs := make(map[string]bool)
+	var snapshots bundle.ModuleSnapshots
 	for _, capture := range request.Manifest.ConfigCaptures {
-		linked, err := bundle.VerifyModuleSnapshotLink(bundleRoot, capture)
+		linked, err := snapshots.VerifyLink(bundleRoot, capture)
 		linkedCaptureIDs[capture.CaptureID] = linked
 		if err != nil {
 			invalidCaptureIDs[capture.CaptureID] = struct{}{}
@@ -245,6 +255,7 @@ func cloneConfigModule(value *modules.Module) *modules.Module {
 		secrets.Files = cloneConfigSlice(value.Secrets.Files)
 		secrets.RegistryKeys = cloneConfigSlice(value.Secrets.RegistryKeys)
 		secrets.RegistryValues = cloneConfigSlice(value.Secrets.RegistryValues)
+		secrets.UnnamedFilesIn = cloneConfigSlice(value.Secrets.UnnamedFilesIn)
 		cloned.Secrets = &secrets
 	}
 	cloned.Config = cloneConfigModuleConfigDef(value.Config)

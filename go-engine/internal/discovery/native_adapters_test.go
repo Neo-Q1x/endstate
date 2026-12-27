@@ -9,6 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Artexis10/endstate/go-engine/internal/realizer"
 )
 
 func TestRPMAdapterUsesUserInstalledLedgerAndDNFFallback(t *testing.T) {
@@ -93,7 +96,7 @@ func TestRPMSourceReportsBoundedFallbackAttempts(t *testing.T) {
 	}{
 		{name: "first success", results: []sequenceResult{{output: []byte("ripgrep\t14\tx86_64\n")}}, state: SourceSucceeded, queries: 1},
 		{name: "absent then success", results: []sequenceResult{{err: ErrNotAvailable}, {output: []byte("ripgrep\t14\tx86_64\n")}}, state: SourceSucceeded, retries: 1, queries: 2},
-		{name: "failed then success", results: []sequenceResult{{err: &CommandError{Path: "dnf5", ExitCode: 1}}, {}}, state: SourceSucceeded, retries: 1, queries: 2},
+		{name: "failed then success", results: []sequenceResult{{err: &CommandError{Path: "dnf5", ExitCode: 1}}, {output: []byte("ripgrep\t14\tx86_64\n")}}, state: SourceSucceeded, retries: 1, queries: 2},
 		{name: "exhausted", results: []sequenceResult{{err: &CommandError{Path: "dnf5", ExitCode: 1}}, {err: &CommandError{Path: "dnf", ExitCode: 2}}}, state: SourceFailed, retries: 1, queries: 2},
 		{name: "both unavailable", results: []sequenceResult{{err: ErrNotAvailable}, {err: ErrNotAvailable}}, state: SourceNotAvailable, retries: 1, queries: 2},
 		{name: "output bound", results: []sequenceResult{{err: &OutputLimitError{Path: "dnf5", Limit: MaxCommandOutputBytes}}}, state: SourceFailed, queries: 1},
@@ -109,8 +112,8 @@ func TestRPMSourceReportsBoundedFallbackAttempts(t *testing.T) {
 				t.Errorf("source report = %+v, want state=%s retries=%d", result.Sources, test.state, test.retries)
 			}
 			want := []Command{
-				{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
-				{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes},
+				{Path: "dnf5", Args: []string{"--disable-repo=*", "repoquery", "--userinstalled", "--queryformat=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true},
+				{Path: "dnf", Args: []string{"--disablerepo=*", "repoquery", "--userinstalled", "--qf=%{name}\t%{evr}\t%{arch}\n"}, MaxOutputBytes: MaxCommandOutputBytes, NamesErrors: true},
 			}
 			if !reflect.DeepEqual(runner.commands, want[:test.queries]) {
 				t.Fatalf("query sequence = %+v, want %+v", runner.commands, want[:test.queries])
@@ -163,6 +166,37 @@ func TestFlatpakAdapterFiltersAndCountsRuntimes(t *testing.T) {
 	}
 	if len(runnerWithSequence.commands) != 2 || !reflect.DeepEqual(runnerWithSequence.commands[0].Args, []string{"list", "--app", "--columns=application,version,installation"}) || !reflect.DeepEqual(runnerWithSequence.commands[1].Args, []string{"list", "--runtime", "--columns=application"}) {
 		t.Fatalf("commands = %+v", runnerWithSequence.commands)
+	}
+}
+
+// A computer with one of these package managers has packages. One that cannot open its data can answer
+// with nothing and exit code 0, and every app of a save would then be gone.
+func TestAListWithoutAPackageIsNoAnswer(t *testing.T) {
+	const one = "ripgrep\t14.1.0-1\tii \tno\toptional\tutils\n"
+	for name, test := range map[string]struct {
+		adapter func(CommandRunner) Adapter
+		outputs map[string][]byte
+	}{
+		"dnf":           {func(r CommandRunner) Adapter { return RPMAdapter{Runner: r} }, nil},
+		"apt":           {func(r CommandRunner) Adapter { return DebianAdapter{Runner: r} }, map[string][]byte{"dpkg-query": []byte(one)}},
+		"apt with dpkg": {func(r CommandRunner) Adapter { return DebianAdapter{Runner: r} }, map[string][]byte{"apt-mark": []byte("ripgrep\n")}},
+		"pacman":        {func(r CommandRunner) Adapter { return ArchAdapter{Runner: r} }, map[string][]byte{"pacman": []byte("\n")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			adapter := test.adapter(&fixtureRunner{outputs: test.outputs})
+			result, err := (Orchestrator{Adapters: []Adapter{adapter}}).Discover(context.Background(), Request{})
+			if err == nil || len(result.Sources) != 1 || result.Sources[0].State != SourceFailed {
+				t.Fatalf("source = %+v, error %v", result.Sources, err)
+			}
+			if got := result.Sources[0].Diagnostic; got == nil || got.Code != "empty_list" {
+				t.Errorf("diagnostic = %+v", got)
+			}
+		})
+	}
+	// Every package of this computer belongs to the system. That is an answer.
+	runner := &fixtureRunner{outputs: map[string][]byte{"apt-mark": []byte("base\n"), "dpkg-query": []byte("base\t1\tii \tyes\trequired\tadmin\n")}}
+	if inventory, err := (DebianAdapter{Runner: runner}).Inventory(context.Background()); err != nil || len(inventory.Items) != 0 || inventory.Ignored != 1 {
+		t.Errorf("inventory = %+v, error %v", inventory, err)
 	}
 }
 
@@ -262,4 +296,43 @@ func (runner *sequenceRunner) Run(_ context.Context, command Command) ([]byte, e
 	result := runner.results[0]
 	runner.results = runner.results[1:]
 	return result.output, result.err
+}
+
+// slowProfile is a package profile that ends only with its time.
+type slowProfile struct{ realizer.Realizer }
+
+func (slowProfile) Current() (realizer.Set, error) { return realizer.Set{}, nil }
+
+func (slowProfile) CurrentWithin(ctx context.Context) (realizer.Set, error) {
+	<-ctx.Done()
+	return realizer.Set{}, ctx.Err()
+}
+
+func TestTheProfileOfEndstateHasTheLimitOfASource(t *testing.T) {
+	ctx, stop := context.WithTimeout(context.Background(), time.Millisecond)
+	defer stop()
+	if _, err := (RealizerInventoryAdapter{Realizer: slowProfile{}}).Inventory(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want the end of the time", err)
+	}
+}
+
+// A package manager can skip a damaged record, say so and succeed. What it gave is right, and the
+// source does not count as read.
+func TestAListWithADamagedRecordIsReadInPart(t *testing.T) {
+	list := func(text string) CommandRunner {
+		return &sequenceRunner{results: []sequenceResult{{output: []byte(text), err: ErrIncomplete}}}
+	}
+	for _, adapter := range []Adapter{
+		RPMAdapter{Runner: list("ripgrep\t14.1-1\tx86_64\n")},
+		ZypperAdapter{Runner: list("S  | Repository | Name | Version | Arch\n---+---+---+---+---\ni+ | @System | ripgrep | 14.1-1 | x86_64\n")},
+		ArchAdapter{Runner: list("ripgrep 14.1-1\n")},
+	} {
+		result, err := Orchestrator{Adapters: []Adapter{adapter}, Catalog: testPackageCatalog(t)}.Discover(context.Background(), Request{})
+		if err != nil || len(result.Sources) != 1 || len(result.Unresolved) != 1 || len(result.Warnings) != 1 {
+			t.Fatalf("%s: %+v, %v", adapter.ID(), result, err)
+		}
+		if source := result.Sources[0]; source.State != SourceFailed || source.Diagnostic == nil || source.Discovered != 1 {
+			t.Errorf("%s: %+v", adapter.ID(), source)
+		}
+	}
 }
